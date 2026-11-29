@@ -166,6 +166,8 @@ export const tournaments = pgTable('tournaments', {
   state: text('state'),
   // Informativo (aparece nas telas); quem fecha as inscrições continua sendo o ciclo de vida.
   registrationDeadline: date('registration_deadline'),
+  // Quadras do torneio para a distribuição dinâmica (gravado pela agenda automática). Nulo: sem distribuição.
+  courtCount: integer('court_count'),
   pointsAwarded: boolean('points_awarded').notNull().default(false),
   ...softDelete,
   ...timestamps,

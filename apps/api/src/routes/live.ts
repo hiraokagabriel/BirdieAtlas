@@ -14,6 +14,7 @@ import {
   findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE, type Executor,
   scoringOfDraw,
 } from '../services/match-result.js'
+import { fillFreeCourts } from '../services/court-allocation.js'
 
 // Placar ao vivo. Escritas (POST) exigem modo admin pelo guard global; leituras e o stream SSE são
 // públicos e só devolvem nomes de atletas.
@@ -242,6 +243,8 @@ export async function liveRoutes(app: FastifyInstance) {
       await tx.update(matches)
         .set({ status: 'in_progress', courtNumber: court, updatedAt: new Date() })
         .where(eq(matches.id, matchId))
+      // Começou em outra quadra: a que estava reservada para ela fica livre para a próxima da fila.
+      if (match.courtNumber !== null && match.courtNumber !== court) await fillFreeCourts(tx, tournamentId)
       return { ok: true, value: { view: await currentView(tx, matchId), tournamentId } }
     })
 

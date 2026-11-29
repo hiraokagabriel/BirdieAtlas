@@ -267,12 +267,28 @@ describe('planSchedule: partidas já agendadas', () => {
     expect(hhmm(r.assignments[0]!.scheduledAt)).toBe('11:40')
   })
 
-  it('horário sem quadra é replanejado, com aviso', () => {
+  it('horário sem quadra (distribuição dinâmica) é mantido, sem aviso', () => {
     const ms = bracket('d1', ['r1', 'r2'])
     ms[0]!.scheduledAt = at('15:00')
     const r = plan({ matches: ms })
+    expect(r.assignments).toEqual([])
+    expect(r.warnings).toEqual([])
+  })
+
+  it('pendente só com horário ocupa uma quadra na simulação', () => {
+    const ms = [...bracket('d1', ['r1', 'r2']), ...bracket('d2', ['r3', 'r4'])]
+    ms[0]!.scheduledAt = at('09:00')
+    const r = plan({ matches: ms, courts: 1 })
+    expect(r.assignments).toHaveLength(1)
+    expect(hhmm(r.assignments[0]!.scheduledAt)).not.toBe('09:00')
+  })
+
+  it('quadra sem horário é replanejada, com aviso', () => {
+    const ms = bracket('d1', ['r1', 'r2'])
+    ms[0]!.courtNumber = 2
+    const r = plan({ matches: ms })
     expect(hhmm(r.assignments[0]!.scheduledAt)).toBe('09:00')
-    expect(r.warnings.join(' ')).toContain('só horário ou só quadra')
+    expect(r.warnings.join(' ')).toContain('quadra sem horário')
   })
 
   it('sem reschedule nada já agendado entra na proposta', () => {

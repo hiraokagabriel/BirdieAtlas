@@ -38,7 +38,7 @@ export interface PlanScheduleInput {
   startAt: Date
   matchMinutes: number
   restMinutes: number
-  /** Replaneja as partidas pendentes que já têm horário e quadra. Em andamento e encerradas nunca mudam. */
+  /** Replaneja as partidas pendentes que já têm horário. Em andamento e encerradas nunca mudam. */
   reschedule?: boolean
   /** "HH:mm" no fuso de `utcOffsetMinutes`. Padrão: a hora de `startAt`. */
   dayStartsAt?: string
@@ -211,6 +211,20 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
     const interval: Interval = { start, end: start + duration, matchId: m.id }
     for (const athleteId of potentialAthletes(m)) push(athleteIntervals, athleteId, interval)
     if (court !== null) push(courtIntervals, court, interval)
+    else virtualCourtPending.push(interval)
+  }
+  // Pendente só com horário (distribuição dinâmica) ocupa, na simulação, a menor quadra livre no horário dela.
+  const virtualCourtPending: Interval[] = []
+  const placeVirtualCourts = () => {
+    for (const iv of virtualCourtPending.sort((a, b) => a.start - b.start)) {
+      for (let court = 1; court <= courts; court++) {
+        const list = courtIntervals.get(court) ?? []
+        if (list.every((o) => iv.start >= o.end || iv.end <= o.start)) {
+          push(courtIntervals, court, iv)
+          break
+        }
+      }
+    }
   }
 
   // Classificação: ignoradas, fixas (obstáculos) e a planejar.
@@ -227,19 +241,21 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
       }
       continue
     }
-    const hasBoth = m.scheduledAt !== null && m.courtNumber !== null
-    if (!reschedule && hasBoth) {
+    // Com a distribuição dinâmica, a pendente guarda só o horário estimado; a quadra vem quando fica livre.
+    if (!reschedule && m.scheduledAt !== null) {
       fixedStart.set(m.id, (m.scheduledAt as Date).getTime())
       fixedPending.push(m)
       occupy(m, (m.scheduledAt as Date).getTime(), m.courtNumber)
       continue
     }
-    if (!reschedule && (m.scheduledAt !== null || m.courtNumber !== null)) partial++
+    if (!reschedule && m.courtNumber !== null) partial++
     toPlan.push(m)
   }
   if (partial > 0) {
-    warnings.push(`${partial} partida(s) tinham só horário ou só quadra e foram replanejadas por completo.`)
+    warnings.push(`${partial} partida(s) tinham quadra sem horário e foram replanejadas por completo.`)
   }
+
+  placeVirtualCourts()
 
   // Ordem: fase (primeira fase antes, final por último), depois chave e posição.
   const phase = (m: ScheduleMatch) => (maxRoundByDraw.get(m.drawId) ?? m.round) - m.round

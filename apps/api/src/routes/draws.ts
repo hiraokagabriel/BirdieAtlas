@@ -18,6 +18,7 @@ import { selectRegistrations } from '../db/registrations.js'
 import { publicRegistrations } from './registrations.js'
 import { compareCategoriesForPublication } from '../domain/bracket-order.js'
 import { findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE } from '../services/match-result.js'
+import { fillFreeCourts } from '../services/court-allocation.js'
 import { getLiveMatchView, liveBus } from '../services/live-match.js'
 
 const upsertMatchResultSchema = z.object({
@@ -384,9 +385,17 @@ export async function drawsRoutes(app: FastifyInstance) {
     const body = scheduleMatchSchema.parse(request.body)
     const [match] = await db.select().from(matches).where(eq(matches.id, matchId))
     if (!match) return reply.status(404).send({ error: 'Match not found' })
-    const [updated] = await db.update(matches)
-      .set({ scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null, courtNumber: body.courtNumber, updatedAt: new Date() })
-      .where(eq(matches.id, matchId)).returning()
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx.update(matches)
+        .set({ scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null, courtNumber: body.courtNumber, updatedAt: new Date() })
+        .where(eq(matches.id, matchId)).returning()
+      // A quadra antiga ficou livre: a distribuição dinâmica chama a próxima da fila.
+      if (match.courtNumber !== null && match.courtNumber !== body.courtNumber) {
+        const owner = await findOwnerTournament(tx, match.drawId)
+        if (owner) await fillFreeCourts(tx, owner.id)
+      }
+      return row
+    })
     // Quadra mudou com a partida ao vivo: o painel público acompanha.
     if (updated && updated.status === 'in_progress') {
       const view = await getLiveMatchView(db, matchId)

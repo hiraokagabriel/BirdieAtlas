@@ -141,7 +141,7 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
             Gerar agenda automática
           </DialogTitle>
           <DialogDescription>
-            Distribui as partidas pelas quadras respeitando a ordem da chave e o descanso dos atletas. Pré-visualize antes de aplicar.
+            Estima o horário das partidas respeitando a ordem da chave e o descanso dos atletas. As quadras da prévia são uma estimativa: ao aplicar, cada quadra livre recebe a próxima partida da fila, e uma nova é chamada quando a anterior termina.
           </DialogDescription>
         </DialogHeader>
 
@@ -289,7 +289,7 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
                   <CalendarCheck className="w-8 h-8 mx-auto mb-3 opacity-30" aria-hidden="true" />
                   <p className="font-medium">Nenhuma partida para agendar</p>
                   <p className="text-sm">
-                    Todas as partidas pendentes já têm horário e quadra. Marque «Reagendar» para refazer a agenda.
+                    Todas as partidas pendentes já têm horário estimado. Marque «Reagendar» para refazer a agenda.
                   </p>
                 </div>
               )}

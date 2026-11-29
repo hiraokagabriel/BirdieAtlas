@@ -120,6 +120,13 @@
       "when": 1795674051248,
       "tag": "0016_category_config",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795929621182,
+      "tag": "0017_tournament_court_count",
+      "breakpoints": true
     }
   ]
 }
