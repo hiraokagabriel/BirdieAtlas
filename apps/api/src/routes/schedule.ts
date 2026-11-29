@@ -4,14 +4,16 @@ import { autoScheduleBodySchema, utcOffsetMinutesFromIso, type AutoScheduleBody 
 import { db } from '../db/index.js'
 import { athletes, draws, matches, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
 import { selectRegistrations } from '../db/registrations.js'
+import { fillFreeCourts } from '../services/court-allocation.js'
 import { planSchedule, resolveDayWindowMinutes, matchRoundLabel, type ScheduleMatch } from '../domain/schedule.js'
 
-// Agenda automática: propõe (dryRun) ou grava (dryRun: false) quadra e horário das partidas do
-// torneio. Não há mudança de schema: quadras, início, duração e descanso são parâmetros da chamada.
+// Agenda automática: propõe (dryRun) ou grava (dryRun: false) o horário estimado das partidas do
+// torneio. A quadra da proposta é só estimativa: ao aplicar, grava o número de quadras no torneio e
+// as quadras são distribuídas conforme ficam livres (`services/court-allocation.ts`).
 // Como as rotas vizinhas de torneio (`/tournaments/:id/...`), o torneio não é filtrado por tenant:
 // a busca é só por id e `deletedAt`.
 
-type Executor = Pick<typeof db, 'select' | 'update'>
+type Executor = Pick<typeof db, 'select' | 'update' | 'execute'>
 
 interface SchedulePreviewMatch {
   matchId: string
@@ -149,13 +151,19 @@ async function runAutoSchedule(ex: Executor, tournamentId: string, body: AutoSch
     }
   }
 
-  if (!body.dryRun && result.assignments.length) {
+  if (!body.dryRun) {
+    // A agenda grava só o horário estimado; a quadra é distribuída conforme as quadras ficam livres.
     const now = new Date()
+    // Toda pendente devolve a quadra (inclusive as de agendas antigas, várias por quadra); a distribuição chama de novo.
+    const pendingIds = matchRows.filter((m) => m.status === 'pending' && m.courtNumber !== null).map((m) => m.id)
+    if (pendingIds.length) await ex.update(matches).set({ courtNumber: null, updatedAt: now }).where(inArray(matches.id, pendingIds))
     for (const a of result.assignments) {
       await ex.update(matches)
-        .set({ scheduledAt: a.scheduledAt, courtNumber: a.courtNumber, updatedAt: now })
+        .set({ scheduledAt: a.scheduledAt, courtNumber: null, updatedAt: now })
         .where(eq(matches.id, a.matchId))
     }
+    await ex.update(tournaments).set({ courtCount: body.courts, updatedAt: now }).where(eq(tournaments.id, tournamentId))
+    await fillFreeCourts(ex, tournamentId)
   }
 
   const { dryRun, ...params } = body

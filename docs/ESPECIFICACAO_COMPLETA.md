@@ -191,7 +191,7 @@ Tabelas:
 | `athletes` | Atleta global; nome, gênero, ano de nascimento (opcional), nacionalidade |
 | `athlete_affiliations` | Vínculo histórico atleta ↔ clube ↔ tenant (`startedAt`, `endedAt`) |
 | `pairs` | Dupla de dois atletas numa disciplina |
-| `tournaments` | Torneio de um tenant, com status, nível e `pointsAwarded`; slug único |
+| `tournaments` | Torneio de um tenant, com status, nível, `pointsAwarded` e `courtCount` (quadras da distribuição dinâmica); slug único |
 | `tournament_categories` | Categoria de um torneio: disciplina, formato, limite de inscrições, número de cabeças de chave, pontuação (`points_per_set`, `set_point_cap`, `sets_to_win`) e padrão do sorteio (`draw_config`) |
 | `tournament_registrations` | Inscrição numa categoria: `athleteId` (simples) XOR `pairId` (duplas, constraint `registrations_athlete_xor_pair`), seed, `status` e `notes`. Índices únicos parciais impedem o mesmo atleta ou dupla duas vezes na categoria (recusadas e excluídas não ocupam a vaga) |
 | `draws` | Chave de uma categoria; `published` bloqueia o ressorteio |
@@ -325,7 +325,7 @@ draft → registration_open → registration_closed → in_progress → complete
 
 ### Agenda automática
 
-`POST /tournaments/:id/schedule/auto` propõe ou grava quadra e horário (`scheduledAt`, `courtNumber`) das partidas do torneio, sem mudança de schema: quadras, início, duração e descanso são parâmetros da chamada. Como toda escrita, exige modo admin (inclusive a pré-visualização, que é um `POST`). A regra é pura e mora em `apps/api/src/domain/schedule.ts` (`planSchedule`); a rota (`routes/schedule.ts`) só carrega os dados e grava. O corpo é validado por `autoScheduleBodySchema` (`packages/validators/src/schedule.ts`).
+`POST /tournaments/:id/schedule/auto` propõe ou grava o horário estimado (`scheduledAt`) das partidas do torneio: quadras, início, duração e descanso são parâmetros da chamada. A quadra da proposta é só estimativa: ao aplicar, a rota grava `courts` em `tournaments.court_count` (migration `0017_tournament_court_count.sql`), limpa a quadra das partidas planejadas e chama a distribuição dinâmica de quadras (abaixo). Como toda escrita, exige modo admin (inclusive a pré-visualização, que é um `POST`). A regra é pura e mora em `apps/api/src/domain/schedule.ts` (`planSchedule`); a rota (`routes/schedule.ts`) só carrega os dados e grava. O corpo é validado por `autoScheduleBodySchema` (`packages/validators/src/schedule.ts`).
 
 Corpo:
 
@@ -364,12 +364,22 @@ Regras do algoritmo:
 - Entram as partidas pendentes que não são bye. Bye é a regra de sempre: primeira fase com um único inscrito em `walkover` (primeira fase vazia também é ignorada). Em andamento e encerradas nunca são alteradas.
 - Ordem: fase (a primeira fase antes, a final por último, contando por chave), depois chave e posição. Uma partida só começa depois que as duas partidas que a alimentam (`nextMatchId`) terminam, mais `restMinutes`, usando o horário já gravado ou o recém-planejado.
 - Um atleta (os dois parceiros de uma dupla) nunca fica em duas partidas sobrepostas e tem pelo menos `restMinutes` entre elas, contando as partidas já agendadas ou encerradas de todas as categorias do torneio. Como o vencedor de uma partida futura ainda não existe, ela é tratada como se qualquer atleta que pode chegar a ela jogasse (decisão conservadora: garante a ausência de conflito, ao custo de mais espera nas fases finais).
-- Cada partida vai para a quadra de menor número livre no primeiro horário possível. Partidas encerradas ou em andamento com horário e quadra, e as pendentes que já têm horário e quadra (com `reschedule: false`), ocupam atletas e quadras como obstáculos e entram em `warnings` se conflitarem entre si. Com `reschedule: true`, as pendentes são replanejadas do zero. Pendente com só horário ou só quadra é replanejada, com aviso.
+- Cada partida vai para a quadra de menor número livre no primeiro horário possível (simulação para estimar o horário). Partidas encerradas ou em andamento com horário, e as pendentes que já têm horário (com `reschedule: false`), ocupam atletas e quadra como obstáculos (sem quadra gravada, a menor livre naquele horário) e entram em `warnings` se conflitarem entre si. Com `reschedule: true`, as pendentes são replanejadas do zero. Pendente com quadra e sem horário é replanejada, com aviso.
 - A duração das partidas já gravadas é `matchMinutes` (o schema não guarda a duração). O resultado é determinístico para a mesma entrada.
 - O deslocamento de fuso do `startAt` vale para toda a agenda (sem horário de verão).
 - `unscheduled` lista o que não coube, com o motivo em português (dependência sem horário, janela diária menor que a partida, nenhum horário livre).
 
-Erros: `409 TOURNAMENT_LOCKED` com torneio encerrado ou cancelado (mesma regra do resultado de partida); `404` com torneio inexistente ou excluído; `422 NO_MATCHES` sem chaves geradas; `400 VALIDATION_ERROR` no corpo. Aplicar (`dryRun: false`) lê, planeja e grava numa transação só, com o torneio travado. Como as demais rotas de torneio, a busca é por id e não filtra por tenant (lacuna conhecida, fora do escopo desta entrega). No web, a aba Agenda tem o botão "Gerar agenda automática": pré-visualiza (`dryRun: true`) agrupando por dia e quadra e só então aplica.
+Erros: `409 TOURNAMENT_LOCKED` com torneio encerrado ou cancelado (mesma regra do resultado de partida); `404` com torneio inexistente ou excluído; `422 NO_MATCHES` sem chaves geradas; `400 VALIDATION_ERROR` no corpo. Aplicar (`dryRun: false`) lê, planeja e grava numa transação só, com o torneio travado. Como as demais rotas de torneio, a busca é por id e não filtra por tenant (lacuna conhecida, fora do escopo desta entrega). No web, a aba Agenda tem o botão "Gerar agenda automática": pré-visualiza (`dryRun: true`) agrupando por dia e quadra estimada e só então aplica.
+
+#### Distribuição dinâmica de quadras
+
+As partidas não nascem com quadra. Com `tournaments.court_count` definido (pela agenda automática aplicada), cada quadra livre recebe a próxima partida pronta da fila. Regra pura em `apps/api/src/domain/court-allocation.ts` (`allocateCourts`); a gravação em `services/court-allocation.ts` (`fillFreeCourts`).
+
+- Quadra ocupada: há partida `in_progress`, ou `pending` com os dois lados, do torneio com aquele `courtNumber`. Partida encerrada (inclusive W.O. e desistência) libera a quadra. Pendente que perdeu um lado na cascata (o vencedor anterior mudou) devolve a quadra.
+- Partida pronta: `pending`, sem quadra, com os dois lados definidos e nenhum atleta (os dois parceiros de uma dupla) em partida em andamento ou já chamada para quadra.
+- Fila: horário estimado (sem horário por último), fase (primeira fase antes), chave, posição. Cada quadra livre, da menor para a maior, recebe a primeira partida pronta.
+- Quando roda: ao aplicar a agenda automática (que antes tira a quadra de toda pendente), a cada resultado gravado (`saveMatchResult`: diálogo do admin e encerramento ao vivo), quando a partida começa em outra quadra (`live/start`) e quando o `PATCH` de agenda muda ou tira a quadra. Sempre na transação de quem disparou, sob uma trava consultiva por torneio (`pg_advisory_xact_lock`), para duas quadras liberadas juntas não chamarem a mesma partida. Geração de rodada do suíço ou da eliminatória dos grupos não dispara: a quadra é preenchida no próximo resultado. Torneio encerrado ou cancelado, ou sem `court_count`, não distribui nada. A quadra atribuída não gera evento no stream ao vivo; as telas a veem no próximo polling.
+- O descanso mínimo não é verificado na hora da distribuição (o horário estimado já o considera). A quadra atribuída continua editável à mão (`PATCH` de agenda) e o operador ainda pode iniciar em outra quadra (`live/start` com `courtNumber`).
 
 ### Placar ao vivo
 

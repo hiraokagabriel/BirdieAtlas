@@ -5,6 +5,7 @@ import {
   draws, matches, matchLiveStates, matchResultEvents, matchResults, tournamentCategories, tournaments,
 } from '../db/schema.js'
 import { getSlotForPosition } from '../domain/bracket.js'
+import { fillFreeCourts } from './court-allocation.js'
 import { DEFAULT_SCORING, validateSets, type ScoringRule } from '@birdie-atlas/validators'
 
 // Resultado oficial de uma partida: grava os sets, faz o vencedor avançar e desfaz em cascata o que
@@ -13,7 +14,7 @@ import { DEFAULT_SCORING, validateSets, type ScoringRule } from '@birdie-atlas/v
 // é lido aqui nem pelos cálculos de colocação e pontos.
 
 /** `db` ou uma transação. */
-export type Executor = Pick<typeof db, 'select' | 'insert' | 'update' | 'delete'>
+export type Executor = Pick<typeof db, 'select' | 'insert' | 'update' | 'delete' | 'execute'>
 
 export interface ResultSetInput {
   setNumber: number
@@ -169,6 +170,9 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
     nextSets: setsOf(body.sets),
     resetMatchCount: undoneMatchIds.length,
   })
+
+  // A quadra desta partida pode ter ficado livre e o vencedor pode ter completado a próxima: distribui as quadras.
+  if (owner) await fillFreeCourts(ex, owner.id)
 
   return { ok: true, match: { ...match, status: body.status }, results, tournamentId: owner?.id ?? null, resetMatchIds }
 }
