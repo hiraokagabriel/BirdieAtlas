@@ -39,6 +39,7 @@ import {
   rankingTournaments,
   rankingEntries,
 } from '../db/schema.js'
+import { candidateCodes, pickFreeCodes } from '../domain/athlete-code.js'
 import { buildMatchDefs, buildSlots, getSlotForPosition } from '../domain/bracket.js'
 import { computePlacements } from '../domain/placements.js'
 
@@ -196,11 +197,14 @@ async function seed() {
   // Usamos onConflictDoNothing para reaproveitar os existentes entre execuções.
   // -------------------------------------------------------------------------
   console.log('👥 Criando tenants...')
+  // Todos os dados de negócio ficam no fpb-sp; o cbb-br é um perfil de confederação, sem dados.
   const tenantDefs = [
-    { id: uid(), name: 'Confederação Brasileira de Badminton', slug: 'cbb-br', country: 'BR' },
-    { id: uid(), name: 'Federação Paulista de Badminton', slug: 'fpb-sp', country: 'BR' },
+    { id: uid(), name: 'Confederação Brasileira de Badminton', slug: 'cbb-br', country: 'BR', type: 'confederation' as const },
+    { id: uid(), name: 'Federação Paulista de Badminton', slug: 'fpb-sp', country: 'BR', type: 'federation' as const },
   ]
-  await db.insert(tenants).values(tenantDefs).onConflictDoNothing()
+  for (const t of tenantDefs) {
+    await db.insert(tenants).values(t).onConflictDoUpdate({ target: tenants.slug, set: { type: t.type } })
+  }
 
   // Busca os IDs reais (podem ser de uma inserção anterior)
   const [tenant, tenant2] = await Promise.all([
@@ -218,7 +222,7 @@ async function seed() {
   console.log('🏢 Criando clubes...')
   const clubData: typeof clubs.$inferInsert[] = []
   for (let i = 0; i < VOL.clubs; i++) {
-    const tenantRef = i % 3 === 0 ? tenant2.id : tenant.id
+    const tenantRef = tenant2.id
     const baseName = `${CLUB_PREFIXES[i % CLUB_PREFIXES.length]} ${CLUB_NAMES[i % CLUB_NAMES.length]}`
     const city = CITIES[i % CITIES.length]
     const state = STATES[i % STATES.length]
@@ -240,6 +244,9 @@ async function seed() {
   // -------------------------------------------------------------------------
   console.log('🏃 Criando atletas...')
   const athleteData: typeof athletes.$inferInsert[] = []
+  // Códigos públicos livres, sem repetir os já gravados em execuções anteriores.
+  const takenCodes = new Set((await db.select({ code: athletes.publicCode }).from(athletes)).map((r) => r.code))
+  const publicCodes = pickFreeCodes(candidateCodes(VOL.athletes * 2), takenCodes, VOL.athletes)
   for (let i = 0; i < VOL.athletes; i++) {
     const gender = i % 2 === 0 ? 'M' : 'F'
     const firstName = gender === 'M'
@@ -250,6 +257,8 @@ async function seed() {
     const birthYear = 1980 + (i % 25)
     athleteData.push({
       id: uid(),
+      tenantId: tenant2.id,
+      publicCode: publicCodes[i]!,
       name,
       gender: gender as 'M' | 'F',
       birthYear,
@@ -297,7 +306,7 @@ async function seed() {
     ]
     tournamentData.push({
       id: uid(),
-      tenantId: i % 3 === 0 ? tenant2.id : tenant.id,
+      tenantId: tenant2.id,
       name: `${name} [${RUN_ID}]`,
       slug: `${slugify(name)}-${RUN_ID}-${i}`,
       status: statuses[i % statuses.length],
@@ -513,7 +522,7 @@ async function seed() {
     const name = `Ranking ${disc} ${year} [${RUN_ID}]`
     rankingData.push({
       id: uid(),
-      tenantId: i % 2 === 0 ? tenant.id : tenant2.id,
+      tenantId: tenant2.id,
       name,
       slug: `ranking-${disc.toLowerCase()}-${year}-${RUN_ID}-${i}`,
       description: `Ranking oficial da modalidade ${disc} para o ano ${year}`,

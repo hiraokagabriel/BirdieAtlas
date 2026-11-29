@@ -7,6 +7,7 @@ import { athletes, pairs, tournamentCategories, tournamentRegistrations, tournam
 import { selectRegistrations } from '../db/registrations.js'
 import { checkRegistrationEligibility } from '../domain/eligibility.js'
 import { canEditRegistration } from '../domain/registration-rules.js'
+import { allocateAthleteCodes } from '../services/athlete-codes.js'
 import { GUEST_LIST_MAX_LINES, GUEST_NAME_MAX, matchGuest, parseGuestList, type GuestCandidate, type GuestListError } from '../domain/guest-list.js'
 
 // Avulsos do torneio amistoso: o organizador cola a lista de inscritos de uma categoria e cada nome vira (ou
@@ -55,6 +56,8 @@ export async function guestsRoutes(app: FastifyInstance) {
         // Avulsos são casados na tabela inteira de atletas: lotes de categorias diferentes (ou a planilha amistosa)
         // não podem criar o mesmo avulso duas vezes. Não há índice único possível por causa dos homônimos.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext('athletes:guest'))`)
+        // Um código por jogador da lista: não se sabe antes quais viram avulso novo. Os sobrantes ficam livres.
+        const codes = await allocateAthleteCodes(tx, parsed.entries.reduce((n, entry) => n + entry.players.length, 0))
 
         // shortcut: lê todos os avulsos (poucos por federação); filtrar no SQL pelos nomes da lista se crescer.
         const candidates: GuestCandidate[] = (await tx.select({ id: athletes.id, name: athletes.name, gender: athletes.gender, birthYear: athletes.birthYear })
@@ -86,7 +89,10 @@ export async function guestsRoutes(app: FastifyInstance) {
               ids.push(found.id)
             } else {
               const id = randomUUID()
-              await tx.insert(athletes).values({ id, name: player.name, gender: player.gender, birthYear: player.birthYear, guest: true, guestTenantId: tournament.tenantId })
+              await tx.insert(athletes).values({
+                id, tenantId: tournament.tenantId, publicCode: codes.shift()!,
+                name: player.name, gender: player.gender, birthYear: player.birthYear, guest: true, guestTenantId: tournament.tenantId,
+              })
               candidates.push({ id, name: player.name, gender: player.gender, birthYear: player.birthYear })
               created++
               ids.push(id)

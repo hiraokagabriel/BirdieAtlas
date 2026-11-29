@@ -229,7 +229,10 @@ export async function SearchResults({ query }: { query: string }) {
                   <User className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words">{a.name}</span>
-                    {a.clubName && <span className="block text-xs font-normal text-muted-foreground">{a.clubName}</span>}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      Código <span className="tabular-nums">{a.publicCode}</span>
+                      {a.clubName && ` · ${a.clubName}`}
+                    </span>
                   </span>
                 </Link>
               </li>

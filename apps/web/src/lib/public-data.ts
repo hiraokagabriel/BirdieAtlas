@@ -42,6 +42,7 @@ export const loadClubs = cache(() =>
 
 export interface AthleteSearchHit {
   id: string
+  publicCode: number
   name: string
   clubName: string | null
   clubSlug: string | null

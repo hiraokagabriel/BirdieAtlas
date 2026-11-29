@@ -51,8 +51,8 @@ export function AthletesTable({
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
           <Input
             type="search"
-            aria-label="Buscar atletas por nome"
-            placeholder="Buscar por nome..."
+            aria-label="Buscar atletas por nome ou código"
+            placeholder="Nome ou código"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             className="pl-9"
@@ -78,6 +78,7 @@ export function AthletesTable({
           <caption className="sr-only">Atletas filiados à federação. Ative o nome para abrir os detalhes.</caption>
           <TableHeader>
             <TableRow className="bg-muted/40">
+              <TableHead>Código</TableHead>
               <TableHead>Atleta</TableHead>
               <TableHead>Gênero</TableHead>
               <TableHead className="hidden md:table-cell">Idade</TableHead>
@@ -89,7 +90,7 @@ export function AthletesTable({
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+                <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                   Nenhum atleta encontrado.
                 </TableCell>
               </TableRow>
@@ -100,6 +101,7 @@ export function AthletesTable({
                   className="cursor-pointer"
                   onClick={() => setSelectedAthlete(athlete)}
                 >
+                  <TableCell className="text-sm tabular-nums text-muted-foreground">{athlete.publicCode}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-3">
                       <Avatar className="w-8 h-8">

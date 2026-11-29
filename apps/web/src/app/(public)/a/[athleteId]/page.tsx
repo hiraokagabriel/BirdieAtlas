@@ -99,6 +99,9 @@ export default async function PublicAthletePage({ params }: PageProps) {
               ) : (
                 <li>Sem clube ativo</li>
               )}
+              <li>
+                Código <span className="font-medium tabular-nums text-foreground">{athlete.publicCode}</span>
+              </li>
               <li className="flex items-center gap-1.5">
                 <Users className="size-4 shrink-0" aria-hidden="true" />
                 {athlete.gender === 'M' ? 'Masculino' : 'Feminino'}

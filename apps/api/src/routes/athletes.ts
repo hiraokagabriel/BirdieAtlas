@@ -4,12 +4,13 @@ import { athletes, athleteAffiliations, clubs, pairs, rankingEntries, rankings, 
 import { eq, isNull, and, ilike, or, inArray, asc, count, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { randomUUID } from 'crypto'
-import { paginationQuerySchema } from '@birdie-atlas/validators'
+import { isAthleteCode, paginationQuerySchema } from '@birdie-atlas/validators'
 import { selectRegistrations } from '../db/registrations.js'
 import { paginate } from '../domain/pagination.js'
 import { getDefaultTenantId } from '../tenant.js'
 import { publicAthleteColumns } from '../db/public-columns.js'
-import { ACCENTED_CHARS, PLAIN_CHARS, athleteSearchQuerySchema, toSearchPatterns } from '../domain/athlete-search.js'
+import { ACCENTED_CHARS, PLAIN_CHARS, athleteSearchQuerySchema, escapeLike, toSearchPatterns } from '../domain/athlete-search.js'
+import { allocateAthleteCodes } from '../services/athlete-codes.js'
 import { optionalBirthYearSchema } from '../domain/birth-year.js'
 
 const createAthleteSchema = z.object({
@@ -36,6 +37,12 @@ const listAthletesQuerySchema = paginationQuerySchema.extend({
   guest: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 })
 
+/** Nome (sem caixa) ou, para código de 6 dígitos, o código público exato. */
+function searchByNameOrCode(term: string) {
+  const byName = ilike(athletes.name, `%${escapeLike(term)}%`)
+  return isAthleteCode(term) ? or(byName, eq(athletes.publicCode, Number(term))) : byName
+}
+
 export async function athletesRoutes(app: FastifyInstance) {
   // Admin: lista paginada com clube atual no tenant padrão. Inclui o ano de nascimento.
   app.get('/athletes', async (request) => {
@@ -45,9 +52,9 @@ export async function athletesRoutes(app: FastifyInstance) {
       isNull(athletes.deletedAt),
       // Avulsos (de amistoso) só com `guest=true`: não são filiados nem têm cadastro completo.
       eq(athletes.guest, query.guest),
-      // Avulsos: só os desta federação (cadastrados não têm tenant próprio).
+      // Avulsos: só os desta federação (pelo tenant do torneio de origem).
       query.guest ? eq(athletes.guestTenantId, tenantId) : undefined,
-      query.search ? ilike(athletes.name, `%${query.search}%`) : undefined,
+      query.search ? searchByNameOrCode(query.search) : undefined,
       query.gender ? eq(athletes.gender, query.gender) : undefined,
     )
 
@@ -57,6 +64,7 @@ export async function athletesRoutes(app: FastifyInstance) {
         db
           .select({
             id: athletes.id,
+            publicCode: athletes.publicCode,
             name: athletes.name,
             gender: athletes.gender,
             birthYear: athletes.birthYear,
@@ -97,9 +105,10 @@ export async function athletesRoutes(app: FastifyInstance) {
     const query = athleteSearchQuerySchema.parse(request.query)
     const tenantId = await getDefaultTenantId()
     const folded = sql`translate(lower(${athletes.name}), ${ACCENTED_CHARS}, ${PLAIN_CHARS})`
+    const nameMatch = and(...toSearchPatterns(query.q).map((pattern) => sql`${folded} like ${pattern}`))
     const where = and(
       isNull(athletes.deletedAt),
-      ...toSearchPatterns(query.q).map((pattern) => sql`${folded} like ${pattern}`),
+      isAthleteCode(query.q) ? or(nameMatch, eq(athletes.publicCode, Number(query.q))) : nameMatch,
     )
 
     return paginate(
@@ -141,14 +150,7 @@ export async function athletesRoutes(app: FastifyInstance) {
 
     // Seleciona apenas campos seguros para exposição pública
     const [athlete] = await db
-      .select({
-        id: athletes.id,
-        name: athletes.name,
-        gender: athletes.gender,
-        nationality: athletes.nationality,
-        photoUrl: athletes.photoUrl,
-        active: athletes.active,
-      })
+      .select(publicAthleteColumns)
       .from(athletes)
       .where(and(eq(athletes.id, id), isNull(athletes.deletedAt)))
 
@@ -282,7 +284,12 @@ export async function athletesRoutes(app: FastifyInstance) {
 
   app.post('/athletes', async (request, reply) => {
     const body = createAthleteSchema.parse(request.body)
-    const [athlete] = await db.insert(athletes).values({ id: randomUUID(), ...body }).returning()
+    const tenantId = await getDefaultTenantId()
+    const athlete = await db.transaction(async (tx) => {
+      const [publicCode] = await allocateAthleteCodes(tx, 1)
+      const [row] = await tx.insert(athletes).values({ id: randomUUID(), tenantId, publicCode: publicCode!, ...body }).returning()
+      return row!
+    })
     return reply.status(201).send(athlete)
   })
 
@@ -294,6 +301,7 @@ export async function athletesRoutes(app: FastifyInstance) {
 
     const created: string[] = []
     const errors: { row: number; reason: string }[] = []
+    const valid: { row: number; data: z.infer<typeof csvRowSchema> }[] = []
 
     for (let i = 0; i < body.length; i++) {
       const parsed = csvRowSchema.safeParse(body[i])
@@ -302,17 +310,25 @@ export async function athletesRoutes(app: FastifyInstance) {
         errors.push({ row: i + 1, reason })
         continue
       }
-      try {
-        const [athlete] = await db
-          .insert(athletes)
-          .values({ id: randomUUID(), ...parsed.data })
-          .returning()
-        created.push(athlete.name)
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Erro desconhecido'
-        errors.push({ row: i + 1, reason: msg })
-      }
+      valid.push({ row: i + 1, data: parsed.data })
     }
+
+    const tenantId = await getDefaultTenantId()
+    await db.transaction(async (tx) => {
+      const codes = await allocateAthleteCodes(tx, valid.length)
+      for (const [i, { row, data }] of valid.entries()) {
+        // Savepoint por linha: a falha de uma não desfaz as outras.
+        try {
+          const [athlete] = await tx.transaction((sp) =>
+            sp.insert(athletes).values({ id: randomUUID(), tenantId, publicCode: codes[i]!, ...data }).returning(),
+          )
+          created.push(athlete!.name)
+        } catch (err: unknown) {
+          const msg = 'Não foi possível criar o atleta desta linha.'
+          errors.push({ row, reason: msg })
+        }
+      }
+    })
 
     return reply.status(200).send({
       total: body.length,
