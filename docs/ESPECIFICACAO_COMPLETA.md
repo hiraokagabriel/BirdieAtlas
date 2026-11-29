@@ -446,6 +446,7 @@ Um comentário `: heartbeat` sai a cada 15 s. Ao desconectar (`close` da requisi
 
 ## App instalável (PWA)
 
+- Ícone do navegador: `app/icon.svg` (emblema do logo) e `app/favicon.ico` (o mesmo emblema em 16, 32 e 48 px, para Safari e navegadores antigos); o `metadata.icons` do layout raiz declara o SVG, porque declarar só o ícone da Apple ali fazia o Next ignorar o `icon.svg`.
 - `app/manifest.ts` (nome, cores da marca, `display: standalone`, ícones), ícones PNG gerados em `app/pwa-icon/[kind]/route.tsx` (`ImageResponse`), `viewport.themeColor` e `appleWebApp` no layout raiz.
 - `public/sw.js`, registrado por `ServiceWorkerRegister` **só em produção**. Estratégia deliberadamente mínima: navegação vai à rede e, se falhar, mostra `/offline` (pré-cacheada); `/_next/static/*` e `/pwa-icon/*` ficam em cache (cache primeiro); todo o resto (outra origem, API, POST, páginas, admin) passa direto. Nenhuma página nem resposta da API é guardada, porque placar ao vivo e dados do admin precisam estar sempre frescos. Subir a constante `VERSION` descarta os caches antigos. `sw.js` é servido com `Cache-Control: no-cache` (`next.config.ts`).
 - **HTTPS:** navegadores só registram service worker e oferecem a instalação em contexto seguro (`https` ou `localhost`). Na rede local por IP (`http://192.168.x.x`) o site funciona normalmente, mas não instala. Para instalar no celular é preciso servir por HTTPS (por exemplo, um túnel ou certificado local).
