@@ -11,7 +11,7 @@ import {
   pickWinner, sortByPlacement, sortMatchesForReport, sortScheduleForReport,
 } from '../domain/report-format.js'
 import { getWinnerSlot } from '../services/match-result.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
 import { athleteNames, currentClubNames } from './registrations.js'
 
 // Relatórios em CSV. Só nomes, clube, colocação e placar: nunca e-mail, CPF, telefone ou nascimento.
@@ -124,7 +124,7 @@ export async function reportsRoutes(app: FastifyInstance) {
     const placed = regs.filter((r) => r.finalPlacement !== null)
     const ids = [...new Set(placed.flatMap((r) => [r.athleteId, r.athlete2Id].filter((v): v is string => !!v)))]
     const names = await athleteNames(ids)
-    const clubs = await currentClubNames(ids)
+    const clubs = await currentClubNames(ids, tournament.tenantId)
 
     const rows = categories.flatMap((category) =>
       sortByPlacement(placed.filter((r) => r.categoryId === category.id))
@@ -147,10 +147,11 @@ export async function reportsRoutes(app: FastifyInstance) {
   })
 
   // Admin (ADMIN_ONLY_READS): cadastro de atletas. Sem ano de nascimento.
-  app.get('/athletes/export.csv', async (_request, reply) => {
+  app.get('/athletes/export.csv', async (request, reply) => {
+    const tenantId = requestTenantId(request)
     const list = await db.select({ id: athletes.id, name: athletes.name, gender: athletes.gender, active: athletes.active })
-      .from(athletes).where(and(isNull(athletes.deletedAt), eq(athletes.guest, false))).orderBy(asc(athletes.name), asc(athletes.id))
-    const clubs = await currentClubNames(list.map((a) => a.id))
+      .from(athletes).where(and(isNull(athletes.deletedAt), eq(athletes.guest, false), eq(athletes.tenantId, tenantId))).orderBy(asc(athletes.name), asc(athletes.id))
+    const clubs = await currentClubNames(list.map((a) => a.id), tenantId)
     const csv = buildCsv(
       ['Atleta', 'Gênero', 'Clube', 'Situação'],
       list.map((a) => [a.name, GENDER_LABELS[a.gender], clubs.get(a.id) ?? '', a.active ? 'Ativo' : 'Inativo']),
@@ -165,7 +166,7 @@ export async function reportsRoutes(app: FastifyInstance) {
   // Admin (ADMIN_ONLY_READS): atletas com afiliação ativa no clube. Só nome e data de início.
   app.get('/clubs/:id/athletes/export.csv', async (request, reply) => {
     const { id } = clubParamsSchema.parse(request.params)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     const [club] = await db.select().from(clubs).where(and(eq(clubs.id, id), eq(clubs.tenantId, tenantId), isNull(clubs.deletedAt)))
     if (!club) return reply.status(404).send({ error: 'Club not found', code: 'CLUB_NOT_FOUND' })
 

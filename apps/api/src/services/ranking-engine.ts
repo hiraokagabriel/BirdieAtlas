@@ -75,7 +75,7 @@ export async function recalculateRanking(rankingId: string) {
   for (const link of tournamentLinks) {
     const { tournamentId, tournamentMultiplier, levelOverride } = link
 
-    const [tournament] = await db.select().from(tournaments).where(eq(tournaments.id, tournamentId))
+    const [tournament] = await db.select().from(tournaments).where(and(eq(tournaments.id, tournamentId), eq(tournaments.tenantId, ranking.tenantId)))
     if (!tournament || tournament.kind === 'friendly') continue
 
     const effectiveLevel = levelOverride ?? tournament.level
@@ -107,7 +107,7 @@ export async function recalculateRanking(rankingId: string) {
       const regs = await selectRegistrations(inArray(tournamentRegistrations.id, regIds), { includeDeleted: true })
       const allAthleteIds = [...new Set(regs.flatMap((r) => [r.athleteId, r.athlete2Id].filter(Boolean) as string[]))]
       const athleteRows = allAthleteIds.length
-        ? await db.select().from(athletes).where(inArray(athletes.id, allAthleteIds))
+        ? await db.select().from(athletes).where(and(inArray(athletes.id, allAthleteIds), eq(athletes.tenantId, ranking.tenantId)))
         : []
       const athleteMap = new Map(athleteRows.map((a) => [a.id, a]))
 

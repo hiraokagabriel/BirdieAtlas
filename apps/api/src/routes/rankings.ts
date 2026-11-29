@@ -10,7 +10,7 @@ import { isGenderCompatible } from '../domain/eligibility.js'
 import { buildCsv, csvAttachmentHeader } from '../domain/csv.js'
 import { paginate } from '../domain/pagination.js'
 import { recalculateRanking } from '../services/ranking-engine.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
 
 // ---------------------------------------------------------------------------
 // Rotas
@@ -50,7 +50,7 @@ export async function rankingsRoutes(app: FastifyInstance) {
       if (!tenant) return reply.status(404).send({ error: 'Tenant not found', code: 'TENANT_NOT_FOUND' })
       where = and(eq(rankings.tenantId, tenant.id), eq(rankings.status, 'active'), eq(rankings.isPublic, true))
     } else {
-      where = eq(rankings.tenantId, await getDefaultTenantId())
+      where = eq(rankings.tenantId, requestTenantId(request))
     }
 
     return paginate(
@@ -72,7 +72,7 @@ export async function rankingsRoutes(app: FastifyInstance) {
 
   app.post('/rankings', async (request, reply) => {
     const body = createRankingSchema.parse(request.body)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     const [ranking] = await db.insert(rankings).values({
       id: randomUUID(),
       tenantId,
@@ -211,8 +211,10 @@ export async function rankingsRoutes(app: FastifyInstance) {
       .send(csv)
   })
 
-  app.post('/rankings/audit-gender', async (_request, _reply) => {
-    const allRankings = await db.select().from(rankings).where(eq(rankings.status, 'active'))
+  app.post('/rankings/audit-gender', async (request, _reply) => {
+    // Só os rankings do perfil da requisição: o admin de um perfil não mexe no ranking dos outros.
+    const tenantId = requestTenantId(request)
+    const allRankings = await db.select().from(rankings).where(and(eq(rankings.status, 'active'), eq(rankings.tenantId, tenantId)))
     const report: { rankingId: string; discipline: string; removed: string[]; kept: number }[] = []
 
     for (const ranking of allRankings) {

@@ -6,7 +6,8 @@ import { z } from 'zod'
 import { randomUUID } from 'crypto'
 import { changeAthleteClubBodySchema } from '@birdie-atlas/validators'
 import { fold, toSlug } from '../domain/tournament-import.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
+import { assertInTenant } from '../services/tenant-scope.js'
 
 const createSchema = z.object({
   athleteId: z.string().min(1),
@@ -52,7 +53,7 @@ export async function affiliationsRoutes(app: FastifyInstance) {
   app.put('/athletes/:athleteId/current-club', async (request, reply) => {
     const { athleteId } = request.params as { athleteId: string }
     const body = changeAthleteClubBodySchema.parse(request.body)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
 
     const [athlete] = await db.select({ id: athletes.id }).from(athletes).where(and(eq(athletes.id, athleteId), isNull(athletes.deletedAt)))
     if (!athlete) return reply.status(404).send({ error: 'Atleta não encontrado.', code: 'ATHLETE_NOT_FOUND' })
@@ -152,7 +153,10 @@ export async function affiliationsRoutes(app: FastifyInstance) {
     }
 
     const data = parseResult.data
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
+    if (await assertInTenant([{ kind: 'club', id: data.clubId }], tenantId)) {
+      return reply.status(404).send({ error: 'Clube não encontrado.', code: 'CLUB_NOT_FOUND' })
+    }
 
     // Verifica conflito de afiliação ativa
     if (!data.endedAt) {
@@ -222,6 +226,9 @@ export async function affiliationsRoutes(app: FastifyInstance) {
 
     if (!existing) {
       return reply.status(404).send({ error: 'Afiliação não encontrada' })
+    }
+    if (data.clubId && (await assertInTenant([{ kind: 'club', id: data.clubId }], requestTenantId(request)))) {
+      return reply.status(404).send({ error: 'Clube não encontrado.', code: 'CLUB_NOT_FOUND' })
     }
 
     await db

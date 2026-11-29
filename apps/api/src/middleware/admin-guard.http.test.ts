@@ -2,14 +2,24 @@ import Fastify from 'fastify'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { registerErrorHandling } from '../http/errors.js'
 import { adminGuardHook, adminSessionRoutes, configureAdminPin, devAdminModeRoutes } from './admin-guard.js'
+import { tenantScopeHook } from './tenant-scope.js'
 import { registerNetwork } from '../http/network.js'
 import { readServerConfig } from '../domain/server-config.js'
 
-// Guard e sessão de admin pela pilha HTTP do Fastify, sem banco: uma escrita e uma leitura pública de mentira.
+// Guard e sessão de admin pela pilha HTTP do Fastify, sem banco: perfil de mentira e uma escrita e uma leitura pública.
+
+const tenant = { id: 'ta', slug: 'fpb-sp', pinHash: null }
+const directory = {
+  bySlug: async (slug: string) => (slug === tenant.slug ? tenant : null),
+  byId: async (id: string) => (id === tenant.id ? tenant : null),
+  defaultTenant: async () => tenant,
+}
+const owners = async () => []
 
 async function buildApp() {
   const app = Fastify()
   registerErrorHandling(app)
+  app.addHook('onRequest', tenantScopeHook({ directory, owners }))
   app.addHook('onRequest', adminGuardHook)
   await app.register(devAdminModeRoutes)
   await app.register(adminSessionRoutes)
@@ -71,6 +81,16 @@ describe('com ADMIN_PIN', () => {
     expect((await app.inject({ method: 'POST', url: '/escrita', headers: { authorization } })).statusCode).toBe(403)
   })
 
+  it('o PIN mestre também entra no admin pelo /admin/master-session, com token de 15 minutos', async () => {
+    configureAdminPin(PIN)
+    const app = await buildApp()
+    const login = await app.inject({ method: 'POST', url: '/admin/master-session', payload: { pin: PIN } })
+    expect(login.statusCode).toBe(200)
+    const { token, expiresAt } = login.json() as { token: string; expiresAt: string }
+    expect(Date.parse(expiresAt) - Date.now()).toBeLessThanOrEqual(15 * 60 * 1000)
+    expect((await app.inject({ method: 'POST', url: '/escrita', headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(200)
+  })
+
   it('PIN errado é 401; o quinto erro seguido é 429 com Retry-After', async () => {
     configureAdminPin(PIN)
     const app = await buildApp()
@@ -117,6 +137,7 @@ describe('produção: limite de tentativas de login', () => {
     const app = Fastify()
     await registerNetwork(app, readServerConfig({ NODE_ENV: 'production', ADMIN_PIN: 'a'.repeat(16), CORS_ORIGINS: 'https://site.vercel.app', TRUST_PROXY: '0', ADMIN_SESSION_SECRET: 's'.repeat(32) }))
     registerErrorHandling(app)
+    app.addHook('onRequest', tenantScopeHook({ directory, owners }))
     await app.register(adminSessionRoutes)
     // O PIN certo não esgota o bloqueio de 5 erros: o que barra aqui é o limite da rota.
     for (let i = 0; i < 10; i++) expect((await app.inject({ method: 'POST', url: '/admin/session', payload: { pin: 'a'.repeat(16) } })).statusCode).toBe(200)

@@ -5,16 +5,14 @@ import { publicTenantColumns } from '../db/public-columns.js'
 import { eq, asc, count } from 'drizzle-orm'
 import { z } from 'zod'
 import { randomUUID } from 'crypto'
-import { paginationQuerySchema } from '@birdie-atlas/validators'
+import { createTenantSchema, paginationQuerySchema, tenantPinSchema, tenantSlugSchema, updateTenantSchema } from '@birdie-atlas/validators'
 import { paginate } from '../domain/pagination.js'
+import { hashPin } from '../domain/pin-hash.js'
 
-// Sem `adminPinHash`: o zod descarta a chave se o cliente enviar, e os retornos usam só `publicTenantColumns`.
-const createTenantSchema = z.object({
-  name: z.string().min(1),
-  slug: z.string().min(1),
-  country: z.string().default('BR'),
-  logoUrl: z.string().url().optional(),
-})
+// Rotas de perfil são globais (sem X-Tenant). Escrita exige o PIN mestre (MASTER_ONLY no guard).
+// O hash do PIN nunca sai: as respostas usam publicTenantColumns.
+const pinBodySchema = z.object({ pin: tenantPinSchema })
+const tenantIdParams = z.object({ id: z.string().trim().min(1) })
 
 export async function tenantsRoutes(app: FastifyInstance) {
   app.get('/tenants', async (request) => {
@@ -26,37 +24,55 @@ export async function tenantsRoutes(app: FastifyInstance) {
     )
   })
 
+  app.get('/tenants/by-slug/:slug', async (request, reply) => {
+    const { slug } = z.object({ slug: tenantSlugSchema }).parse(request.params)
+    const [tenant] = await db.select(publicTenantColumns).from(tenants).where(eq(tenants.slug, slug))
+    if (!tenant) return reply.status(404).send({ error: 'Perfil não encontrado.', code: 'TENANT_NOT_FOUND' })
+    return tenant
+  })
+
   app.get('/tenants/:id', async (request, reply) => {
-    const { id } = request.params as { id: string }
+    const { id } = tenantIdParams.parse(request.params)
     const [tenant] = await db.select(publicTenantColumns).from(tenants).where(eq(tenants.id, id))
-    if (!tenant) return reply.status(404).send({ error: 'Tenant not found' })
+    if (!tenant) return reply.status(404).send({ error: 'Perfil não encontrado.', code: 'TENANT_NOT_FOUND' })
     return tenant
   })
 
   app.post('/tenants', async (request, reply) => {
-    const body = createTenantSchema.parse(request.body)
+    const { pin, ...data } = createTenantSchema.parse(request.body)
+    const [taken] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, data.slug))
+    if (taken) return reply.status(409).send({ error: 'Já existe um perfil com este endereço.', code: 'SLUG_TAKEN' })
+
     const [tenant] = await db
       .insert(tenants)
-      .values({ id: randomUUID(), ...body })
+      .values({ id: randomUUID(), ...data, adminPinHash: await hashPin(pin) })
       .returning(publicTenantColumns)
     return reply.status(201).send(tenant)
   })
 
+  // `strict`: slug é imutável e o PIN tem rota própria, então o zod recusa os dois aqui.
   app.put('/tenants/:id', async (request, reply) => {
-    const { id } = request.params as { id: string }
-    const body = createTenantSchema.partial().parse(request.body)
+    const { id } = tenantIdParams.parse(request.params)
+    const body = updateTenantSchema.parse(request.body)
     const [tenant] = await db
       .update(tenants)
       .set({ ...body, updatedAt: new Date() })
       .where(eq(tenants.id, id))
       .returning(publicTenantColumns)
-    if (!tenant) return reply.status(404).send({ error: 'Tenant not found' })
+    if (!tenant) return reply.status(404).send({ error: 'Perfil não encontrado.', code: 'TENANT_NOT_FOUND' })
     return tenant
   })
 
-  app.delete('/tenants/:id', async (request, reply) => {
-    const { id } = request.params as { id: string }
-    await db.delete(tenants).where(eq(tenants.id, id))
+  // Trocar o PIN derruba as sessões do perfil: o token assinado cobre a impressão do hash atual.
+  app.put('/tenants/:id/pin', async (request, reply) => {
+    const { id } = tenantIdParams.parse(request.params)
+    const { pin } = pinBodySchema.parse(request.body)
+    const [tenant] = await db
+      .update(tenants)
+      .set({ adminPinHash: await hashPin(pin), updatedAt: new Date() })
+      .where(eq(tenants.id, id))
+      .returning({ id: tenants.id })
+    if (!tenant) return reply.status(404).send({ error: 'Perfil não encontrado.', code: 'TENANT_NOT_FOUND' })
     return reply.status(204).send()
   })
 }

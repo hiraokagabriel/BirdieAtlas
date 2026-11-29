@@ -27,10 +27,20 @@ export interface ApiResult<T> {
 }
 
 /** Chamada crua: devolve status e corpo sem lançar, para testes que verificam erros. */
-export async function apiCall<T = unknown>(method: string, path: string, json?: unknown): Promise<ApiResult<T>> {
+export async function apiCall<T = unknown>(
+  method: string,
+  path: string,
+  json?: unknown,
+  options: { tenant?: string } = {},
+): Promise<ApiResult<T>> {
+  const headers: Record<string, string> = {
+    ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.tenant ? { 'X-Tenant': options.tenant } : {}),
+  }
   const res = await fetch(`${API_URL}${path}`, {
     method,
-    ...(json !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) } : {}),
+    headers,
+    ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
   })
   const text = await res.text()
   let body: unknown = text
@@ -42,19 +52,21 @@ export async function apiCall<T = unknown>(method: string, path: string, json?: 
   return { status: res.status, ok: res.ok, body: body as T }
 }
 
-async function expectOk<T>(method: string, path: string, json?: unknown): Promise<T> {
-  const result = await apiCall<T>(method, path, json)
+type CallOptions = { tenant?: string }
+
+async function expectOk<T>(method: string, path: string, json?: unknown, options?: CallOptions): Promise<T> {
+  const result = await apiCall<T>(method, path, json, options)
   if (!result.ok) throw new ApiRequestError(method, path, result.status, result.body)
   return result.body
 }
 
 /** Cliente fino da API de teste. Lança `ApiRequestError` em qualquer resposta que não seja 2xx. */
 export const api = {
-  get: <T>(path: string) => expectOk<T>('GET', path),
-  post: <T>(path: string, json?: unknown) => expectOk<T>('POST', path, json),
-  put: <T>(path: string, json?: unknown) => expectOk<T>('PUT', path, json),
-  patch: <T>(path: string, json?: unknown) => expectOk<T>('PATCH', path, json),
-  delete: (path: string) => expectOk<null>('DELETE', path),
+  get: <T>(path: string, options?: CallOptions) => expectOk<T>('GET', path, undefined, options),
+  post: <T>(path: string, json?: unknown, options?: CallOptions) => expectOk<T>('POST', path, json, options),
+  put: <T>(path: string, json?: unknown, options?: CallOptions) => expectOk<T>('PUT', path, json, options),
+  patch: <T>(path: string, json?: unknown, options?: CallOptions) => expectOk<T>('PATCH', path, json, options),
+  delete: (path: string, options?: CallOptions) => expectOk<null>('DELETE', path, undefined, options),
 }
 
 export async function setAdminMode(enabled: boolean): Promise<void> {

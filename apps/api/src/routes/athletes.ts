@@ -7,7 +7,7 @@ import { randomUUID } from 'crypto'
 import { isAthleteCode, paginationQuerySchema } from '@birdie-atlas/validators'
 import { selectRegistrations } from '../db/registrations.js'
 import { paginate } from '../domain/pagination.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
 import { publicAthleteColumns } from '../db/public-columns.js'
 import { ACCENTED_CHARS, PLAIN_CHARS, athleteSearchQuerySchema, escapeLike, toSearchPatterns } from '../domain/athlete-search.js'
 import { allocateAthleteCodes } from '../services/athlete-codes.js'
@@ -47,8 +47,9 @@ export async function athletesRoutes(app: FastifyInstance) {
   // Admin: lista paginada com clube atual no tenant padrão. Inclui o ano de nascimento.
   app.get('/athletes', async (request) => {
     const query = listAthletesQuerySchema.parse(request.query)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     const where = and(
+      eq(athletes.tenantId, tenantId),
       isNull(athletes.deletedAt),
       // Avulsos (de amistoso) só com `guest=true`: não são filiados nem têm cadastro completo.
       eq(athletes.guest, query.guest),
@@ -103,10 +104,11 @@ export async function athletesRoutes(app: FastifyInstance) {
   // que o Fastify prioriza sobre `/athletes/:id`.
   app.get('/athletes/search', async (request) => {
     const query = athleteSearchQuerySchema.parse(request.query)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     const folded = sql`translate(lower(${athletes.name}), ${ACCENTED_CHARS}, ${PLAIN_CHARS})`
     const nameMatch = and(...toSearchPatterns(query.q).map((pattern) => sql`${folded} like ${pattern}`))
     const where = and(
+      eq(athletes.tenantId, tenantId),
       isNull(athletes.deletedAt),
       isAthleteCode(query.q) ? or(nameMatch, eq(athletes.publicCode, Number(query.q))) : nameMatch,
     )
@@ -284,7 +286,7 @@ export async function athletesRoutes(app: FastifyInstance) {
 
   app.post('/athletes', async (request, reply) => {
     const body = createAthleteSchema.parse(request.body)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     const athlete = await db.transaction(async (tx) => {
       const [publicCode] = await allocateAthleteCodes(tx, 1)
       const [row] = await tx.insert(athletes).values({ id: randomUUID(), tenantId, publicCode: publicCode!, ...body }).returning()
@@ -313,7 +315,7 @@ export async function athletesRoutes(app: FastifyInstance) {
       valid.push({ row: i + 1, data: parsed.data })
     }
 
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     await db.transaction(async (tx) => {
       const codes = await allocateAthleteCodes(tx, valid.length)
       for (const [i, { row, data }] of valid.entries()) {

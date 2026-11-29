@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { db } from '../db/index.js'
 import { athletes, pairs, rankingEntries, tournamentCategories, tournamentRegistrations } from '../db/schema.js'
 import { checkGuestMerge, planPairMerge, sharedCategories, type MergeRefusal } from '../domain/guest-merge.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
+import { assertInTenant } from '../services/tenant-scope.js'
 
 // Juntar um avulso a um atleta cadastrado (admin; a escrita passa pelo guard global).
 // Ver ESPECIFICACAO_COMPLETA.md, "Avulsos".
@@ -23,6 +25,9 @@ export async function guestMergeRoutes(app: FastifyInstance) {
   app.post('/athletes/:id/merge', async (request, reply) => {
     const { id } = params.parse(request.params)
     const { targetAthleteId } = body.parse(request.body)
+    if (await assertInTenant([{ kind: 'athlete', id: targetAthleteId }], requestTenantId(request))) {
+      return reply.status(404).send({ error: 'Atleta de destino não encontrado.', code: 'TARGET_NOT_FOUND' })
+    }
 
     try {
       const result = await db.transaction(async (tx) => {
