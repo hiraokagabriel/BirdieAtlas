@@ -7,7 +7,7 @@ import { ExternalLink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ThemeToggle } from '@/components/shared/theme-toggle'
 import { BrandMark } from '@/components/shared/brand-mark'
-import { AdminModeToggle } from '@/components/dashboard/admin-mode-toggle'
+import { AdminModeToggle, AdminPinGate } from '@/components/dashboard/admin-mode-toggle'
 import { ATTENTION_QUERY } from '@/lib/attention'
 import { ADMIN_NAV, isNavItemActive } from '@/lib/navigation'
 import { MAIN_CONTENT_ID, SkipLink } from '@/components/shared/skip-link'
@@ -35,6 +35,10 @@ function LiveCount({ count, collapsed = false }: { count: number; collapsed?: bo
 }
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  return <AdminPinGate><AdminShell>{children}</AdminShell></AdminPinGate>
+}
+
+function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const liveMatches = useQuery(ATTENTION_QUERY).data?.liveMatches ?? 0
   const current = ADMIN_NAV.find(({ href }) => isNavItemActive(pathname, href, '/admin'))
