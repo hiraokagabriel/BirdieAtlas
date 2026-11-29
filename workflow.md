@@ -65,16 +65,28 @@ Ordem de implementação recomendada, de dentro para fora:
 
 ### Agentes por custo
 
-| Agente | Modelo, esforço | Quando |
-|---|---|---|
-| `birdie-explorer` | Haiku, baixo | Achar onde algo fica antes de planejar (passos 2 e 3) |
-| `birdie-coder` | Haiku, médio | Fatia de código já especificada (passo 4) |
-| `birdie-docs` | Sonnet, baixo | `PROGRESS.md` e especificação no fim da entrega (passo 8) |
-| `birdie-verifier` | Sonnet, médio | Passo 6 |
-| `birdie-designer` | Sonnet, médio | Passo 7, PR que muda UI |
-| `birdie-reviewer` | Opus, alto | Passo 7 |
+Um agente por tarefa atômica. Do pedido ao PR, na ordem:
 
-Todo briefing nomeia a branch e proíbe commit, push, `db:push`, o banco `birdie_atlas` e as portas 3000/3001.
+| Passo | Agente | Modelo, esforço | Faz |
+|---|---|---|---|
+| 2 | `birdie-explorer` | Haiku, baixo | Acha onde algo fica (arquivo:linha) |
+| 3 | `birdie-planner` | Opus, alto | Trilha, "decidir antes" e fatias com briefing e agente |
+| 4 | `birdie-test-writer` | Sonnet, médio | Teste unitário que falha (validators, domain) |
+| 4 | `birdie-coder` | Haiku, médio | Validators e API até o teste passar |
+| 4 | `birdie-migration` | Sonnet, alto | Schema, `db:generate`, revisão do SQL, aplica só no banco do E2E |
+| 4 | `birdie-web-coder` | Sonnet, médio | Tela, componente ou hook em `apps/web` |
+| 4 | `birdie-e2e-writer` | Sonnet, médio | Spec Playwright da jornada |
+| 5 | `birdie-gates` | Haiku, baixo | Roda os gates e devolve só as falhas |
+| 6 | `birdie-verifier` | Sonnet, médio | Verificação independente (reaproveita o relatório do `birdie-gates`) |
+| 7 | `birdie-reviewer` | Opus, alto | Revisão do diff |
+| 7 | `birdie-designer` | Sonnet, médio | Revisão visual, PR que muda UI |
+| 8 | `birdie-docs` | Sonnet, baixo | `PROGRESS.md` e especificação |
+| 9 | `birdie-ci-triage` | Sonnet, baixo | Causa de CI vermelho e quem corrige |
+
+- Trilha rápida dispensa o planner: vá direto ao agente da camada.
+- Fatias de arquivos disjuntos rodam em paralelo; dois agentes nunca editam o mesmo arquivo ao mesmo tempo.
+- A sessão principal decide o desenho, aplica a migration no banco de desenvolvimento e faz commit e PR.
+- Todo briefing nomeia a branch e proíbe commit, push, `db:push`, o banco `birdie_atlas` e as portas 3000/3001.
 
 ## 5. Gates locais
 

@@ -60,8 +60,13 @@ Ao terminar uma entrega, atualize a seção "Estado atual" do `PROGRESS.md` no m
 
 ## Agentes do projeto
 
-- Em `.claude/agents/`, cada um com modelo e esforço (`effort`) no frontmatter, do mais barato ao mais caro: `birdie-explorer` (Haiku, baixo: localiza código e devolve arquivo:linha; somente leitura), `birdie-coder` (Haiku, médio: implementa tarefa de código pequena e já especificada; não faz commit), `birdie-docs` (Sonnet, baixo: atualiza `PROGRESS.md` e a especificação a partir do diff; só `.md`), `birdie-verifier` (Sonnet, médio: verificação independente antes do commit: pipeline, API, navegador, privacidade; não edita código), `birdie-designer` (Sonnet, médio: revisão visual somente leitura das telas contra `docs/DESIGN.md`) e `birdie-reviewer` (Opus, alto: revisão somente leitura do diff contra estas regras). Quem implementa não é quem verifica: use o verificador depois de cada mudança de comportamento, o revisor antes do PR e o designer em todo PR que muda UI.
-- Para poupar contexto: varredura de muitos arquivos vai para o `birdie-explorer`; tarefa já especificada vai para o `birdie-coder`; desenho de solução, schema e contrato ficam na sessão principal. Não suba o modelo ou o esforço de um agente para compensar briefing vago: melhore o briefing.
+- Em `.claude/agents/`, cada agente faz uma coisa, com modelo e esforço (`effort`) no frontmatter. Tabela completa e ordem de uso em [`workflow.md`](workflow.md) ("Agentes por custo"). Resumo:
+  - Planejar e localizar: `birdie-planner` (Opus, alto: quebra o pedido em fatias com briefing e agente), `birdie-explorer` (Haiku, baixo: arquivo:linha).
+  - Implementar, uma camada por agente: `birdie-test-writer` (Sonnet, médio: teste unitário que falha), `birdie-coder` (Haiku, médio: validators e API), `birdie-migration` (Sonnet, alto: schema e migration, só aplica no banco do E2E), `birdie-web-coder` (Sonnet, médio: `apps/web`), `birdie-e2e-writer` (Sonnet, médio: spec Playwright).
+  - Checar: `birdie-gates` (Haiku, baixo: roda gates e resume), `birdie-verifier` (Sonnet, médio: verificação independente), `birdie-designer` (Sonnet, médio: visual), `birdie-reviewer` (Opus, alto: diff contra estas regras), `birdie-ci-triage` (Sonnet, baixo: CI vermelho).
+  - Fechar: `birdie-docs` (Sonnet, baixo: `PROGRESS.md` e especificação).
+- Quem implementa não é quem verifica: use o verificador depois de cada mudança de comportamento, o revisor antes do PR e o designer em todo PR que muda UI.
+- Para poupar contexto: varredura vai para o `birdie-explorer`, log longo para o `birdie-gates`, fatia especificada para o agente da camada. Desenho de solução, contrato e especificação ficam na sessão principal. Não suba modelo ou esforço para compensar briefing vago: melhore o briefing.
 - Todo briefing de agente nomeia a branch e proíbe commit, push, `db:push` e mexer no banco `birdie_atlas` e nas portas 3000/3001; verificação pesada usa o banco e as portas do E2E.
 
 ## Skills e plugins
