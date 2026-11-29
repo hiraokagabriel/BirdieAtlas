@@ -221,7 +221,7 @@ Escala de 1,2 a partir de 16 px, em rem fixo (sem `clamp`).
 ### Named Rules
 **A Regra dos Dois Toques.** Qualquer informação pública fica a até 2 toques da home: busca no topo, ao vivo e próximos torneios logo abaixo.
 
-**A Regra da Próxima Ação.** Toda tela mostra a ação mais provável no primeiro viewport: "Encontre sua próxima partida" no torneio, "Lançar resultado" no admin e "Chamar partida" na quadra livre.
+**A Regra da Próxima Ação.** Toda tela mostra a ação mais provável no primeiro viewport: "Encontre sua próxima partida" no torneio, "Lançar resultado" no admin e "Chamar partida" na fila, que abre o diálogo com a quadra livre há mais tempo sugerida e a opção de escolher outra.
 
 ## Elevation & Depth
 

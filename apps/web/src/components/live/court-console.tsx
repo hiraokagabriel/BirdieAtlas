@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Paginated } from '@birdie-atlas/types'
-import { AlertTriangle, CheckCircle2, Loader2, Play, Plus, RefreshCw, Undo2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2, Megaphone, Play, Plus, RefreshCw, Undo2 } from 'lucide-react'
 import { ApiError, apiFetch } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyNotice, ErrorNotice } from '@/components/public/notices'
+import { CallMatchDialog } from './call-match-dialog'
 import {
   asLiveMatch,
   formatLiveScore,
@@ -369,7 +370,7 @@ function QueueItem({
         </p>
       </div>
       <Button className="h-14 text-base sm:w-44" variant={highlight ? 'default' : 'outline'} onClick={onStart} disabled={disabled}>
-        {starting ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Play aria-hidden="true" />}
+        {starting ? <Loader2 className="animate-spin" aria-hidden="true" /> : startLabel === 'Chamar partida' ? <Megaphone aria-hidden="true" /> : <Play aria-hidden="true" />}
         {startLabel}
       </Button>
     </li>
@@ -393,6 +394,7 @@ function ConsoleSkeleton() {
 function CourtPanel({ tournamentId }: { tournamentId: string }) {
   const [actionError, setActionError] = useState<string | null>(null)
   const [court, setCourt] = useState<string | null>(null)
+  const [calling, setCalling] = useState<QueueMatch | null>(null)
 
   const liveQuery = useQuery({
     queryKey: ['live', tournamentId],
@@ -453,7 +455,7 @@ function CourtPanel({ tournamentId }: { tournamentId: string }) {
   if (tabs.length === 0 && live.length === 0 && queue.length === 0) {
     return (
       <EmptyNotice>
-        Nenhuma partida pronta para começar neste torneio. Gere e publique as chaves, e defina as quadras na aba Agenda do torneio.
+        Nenhuma partida pronta para começar neste torneio. Gere e publique as chaves, e defina as quadras na aba Configurações do torneio.
       </EmptyNotice>
     )
   }
@@ -550,15 +552,16 @@ function CourtPanel({ tournamentId }: { tournamentId: string }) {
                 key={item.matchId}
                 item={item}
                 highlight={false}
-                startLabel={`Iniciar na quadra ${courtNumber}`}
-                disabled={blockedByLive || actions.busy}
+                startLabel="Chamar partida"
+                disabled={actions.busy}
                 starting={startingId === item.matchId}
-                onStart={() => start(item)}
+                onStart={() => setCalling(item)}
               />
             ))}
           </ul>
         </div>
       )}
+      <CallMatchDialog match={calling} tournamentId={tournamentId} onClose={() => setCalling(null)} onCalled={(n) => selectCourt(String(n))} />
     </div>
   )
 }

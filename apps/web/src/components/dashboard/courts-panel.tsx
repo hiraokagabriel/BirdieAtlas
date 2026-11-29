@@ -5,16 +5,17 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import type { Paginated } from '@birdie-atlas/types'
 import { apiFetch } from '@/lib/api'
-import { tvCourtSlots, type LiveMatch, type QueueMatch, type TvCourtSlot } from '@/lib/live'
+import { freeSinceLabel, type CourtInfo, type CourtsResponse } from '@/lib/courts'
+import type { LiveMatch, QueueMatch } from '@/lib/live'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FIELD_CONTROL_CLASS } from '@/components/ui/field'
-import { RefreshCw } from 'lucide-react'
+import { Megaphone, RefreshCw } from 'lucide-react'
 import { DisciplineChip } from '@/components/public/discipline-chip'
 import { EmptyNotice, ErrorNotice } from '@/components/public/notices'
-import { rememberCourt } from '@/components/live/court-console'
+import { CallMatchDialog } from '@/components/live/call-match-dialog'
 import { PanelHeader } from './panel-header'
 
 type TournamentOption = { id: string; name: string; status: string }
@@ -38,21 +39,21 @@ function gridColumns(count: number): string {
   return 'sm:grid-cols-2 xl:grid-cols-3'
 }
 
-function CourtCell({ slot, tournamentId }: { slot: TvCourtSlot; tournamentId: string }) {
-  const { court, live, next } = slot
-  const title = court === null ? 'Sem quadra' : `Quadra ${court}`
+function CourtCell({ court, live, called }: { court: CourtInfo; live: LiveMatch | undefined; called: QueueMatch | undefined }) {
   const leader = live ? (live.setsWon.side1 === live.setsWon.side2 ? 0 : live.setsWon.side1 > live.setsWon.side2 ? 1 : 2) : 0
   return (
-    <li className={cn('grid min-h-28 content-start gap-1.5 border-b border-r border-border px-4 py-3', live ? 'bg-card' : 'bg-muted/50')}>
+    <li className={cn('grid min-h-28 content-start gap-1.5 border-b border-r border-border px-4 py-3', court.status === 'free' ? 'bg-muted/50' : 'bg-card')}>
       <div className="flex items-center justify-between gap-2">
-        <span className="font-heading text-base font-bold uppercase tracking-wide">{title}</span>
+        <span className="font-heading text-base font-bold uppercase tracking-wide">Quadra {court.courtNumber}</span>
         {live ? (
           <span className="flex items-center gap-1.5">
             <DisciplineChip discipline={live.discipline} />
             <Badge variant="live">Ao vivo</Badge>
           </span>
-        ) : (
+        ) : court.status === 'free' ? (
           <Badge variant="secondary" className="bg-muted text-muted-foreground">Livre</Badge>
+        ) : (
+          <Badge variant="live">{court.status === 'playing' ? 'Ao vivo' : 'Chamada'}</Badge>
         )}
       </div>
       {live ? (
@@ -63,31 +64,28 @@ function CourtCell({ slot, tournamentId }: { slot: TvCourtSlot; tournamentId: st
           </p>
           <Score match={live} />
         </>
-      ) : next ? (
-        <>
-          <div className="space-y-0.5">
-            <p className="text-xs text-muted-foreground">Próxima · {next.categoryName}</p>
-            <p className="text-sm leading-snug">
-              <span className="block break-words">{next.participant1}</span>
-              <span className="block break-words">x {next.participant2}</span>
-            </p>
-          </div>
-          <Button asChild variant="outline" className="justify-self-start">
-            <Link href="/admin/live" onClick={() => rememberCourt(tournamentId, court)}>
-              Chamar partida<span className="sr-only"> na {title.toLowerCase()}</span>
-            </Link>
-          </Button>
-        </>
+      ) : called ? (
+        <div className="space-y-0.5">
+          <DisciplineChip discipline={called.discipline} />
+          <p className="text-xs text-muted-foreground">Aguardando início · {called.categoryName}</p>
+          <p className="text-sm leading-snug">
+            <span className="block break-words">{called.participant1}</span>
+            <span className="block break-words">x {called.participant2}</span>
+          </p>
+        </div>
+      ) : court.status === 'free' ? (
+        <p className="text-xs text-muted-foreground">{freeSinceLabel(court.freeSince) || 'Ainda não usada.'}</p>
       ) : (
-        <p className="text-xs text-muted-foreground">Sem partida na fila.</p>
+        <p className="text-xs text-muted-foreground">{court.status === 'called' ? 'Partida chamada.' : 'Partida em andamento.'}</p>
       )}
     </li>
   )
 }
 
-/** Quadras do torneio em andamento: quem joga em cada uma e a próxima da fila nas livres (template admin). */
+/** Quadras do torneio em andamento: livre, chamada ou ao vivo, e a fila de partidas prontas sem quadra. */
 export function CourtsPanel() {
   const [picked, setPicked] = useState<string | null>(null)
+  const [calling, setCalling] = useState<QueueMatch | null>(null)
   const tournaments = useQuery({
     queryKey: ['live-tournaments'],
     queryFn: () => apiFetch<Paginated<TournamentOption>>('/tournaments?status=in_progress&pageSize=100'),
@@ -108,11 +106,17 @@ export function CourtsPanel() {
     enabled: tournamentId !== null,
     refetchInterval: 15_000,
   })
+  const courts = useQuery({
+    queryKey: ['courts', tournamentId],
+    queryFn: () => apiFetch<CourtsResponse>(`/tournaments/${tournamentId}/courts`),
+    enabled: tournamentId !== null,
+    refetchInterval: 10_000,
+  })
 
-  const loading = tournaments.isPending || (tournamentId !== null && (live.isPending || queue.isPending))
+  const loading = tournaments.isPending || (tournamentId !== null && (live.isPending || queue.isPending || courts.isPending))
   // Falha num polling com dado em cache não derruba o painel (TanStack Query mantém `data`).
-  const failure = [tournaments, live, queue].find((q) => q.isError && !q.data)
-  const slots = live.data && queue.data ? tvCourtSlots(live.data, queue.data) : []
+  const failure = [tournaments, live, queue, courts].find((q) => q.isError && !q.data)
+  const unassigned = (queue.data ?? []).filter((m) => m.courtNumber === null)
 
   return (
     <section aria-labelledby="courts-title" className="relative overflow-hidden rounded-lg border border-border bg-card">
@@ -151,19 +155,52 @@ export function CourtsPanel() {
         <div className="p-4">
           <EmptyNotice>Nenhum torneio em andamento. As quadras aparecem aqui quando um torneio começar.</EmptyNotice>
         </div>
-      ) : slots.length === 0 ? (
+      ) : !courts.data?.courtCount ? (
         <div className="p-4">
-          <EmptyNotice>Nenhuma partida com quadra definida. Gere a agenda do torneio para distribuir as partidas nas quadras.</EmptyNotice>
+          <EmptyNotice>
+            Informe quantas quadras o torneio tem para poder chamar as partidas.{' '}
+            <Link href={`/admin/tournaments/${tournamentId}`} className="font-medium underline">Configurar quadras</Link>{' '}
+            (aba Configurações, em Dados gerais).
+          </EmptyNotice>
         </div>
       ) : (
-        // Bordas por célula (direita e embaixo) e a margem negativa esconde as da última coluna e linha:
-        // sem fundo de grade, uma quadra sozinha não deixa área cinza ao lado.
-        <ul className={cn('-mb-px -mr-px grid', gridColumns(slots.length))}>
-          {slots.map((slot) => (
-            <CourtCell key={slot.live?.matchId ?? `court-${slot.court}`} slot={slot} tournamentId={tournamentId} />
-          ))}
-        </ul>
+        <>
+          {/* Bordas por célula (direita e embaixo) e a margem negativa esconde as da última coluna:
+              sem fundo de grade, uma quadra sozinha não deixa área cinza ao lado. */}
+          <ul className={cn('-mr-px grid', gridColumns(courts.data.courts.length))}>
+            {courts.data.courts.map((court) => (
+              <CourtCell
+                key={court.courtNumber}
+                court={court}
+                live={court.matchId ? live.data?.find((m) => m.matchId === court.matchId) : undefined}
+                called={court.status === 'called' ? queue.data?.find((m) => m.matchId === court.matchId) : undefined}
+              />
+            ))}
+          </ul>
+          <div className="space-y-2 p-4">
+            <h3 className="text-sm font-semibold">Fila sem quadra</h3>
+            {unassigned.length === 0 ? (
+              <EmptyNotice>Nenhuma partida pronta esperando quadra.</EmptyNotice>
+            ) : (
+              <ul className="divide-y divide-border border-t border-border">
+                {unassigned.map((m) => (
+                  <li key={m.matchId} className="flex min-h-14 flex-wrap items-center justify-between gap-2 px-1 py-2">
+                    <div className="min-w-0 text-sm leading-snug">
+                      <p className="text-xs text-muted-foreground">{m.categoryName} · {m.roundLabel}</p>
+                      <p className="break-words">{m.participant1} x {m.participant2}</p>
+                    </div>
+                    <Button variant="outline" onClick={() => setCalling(m)}>
+                      <Megaphone aria-hidden="true" /> Chamar partida
+                      <span className="sr-only"> de {m.participant1} contra {m.participant2}</span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
       )}
+      {tournamentId !== null && <CallMatchDialog match={calling} tournamentId={tournamentId} onClose={() => setCalling(null)} />}
     </section>
   )
 }

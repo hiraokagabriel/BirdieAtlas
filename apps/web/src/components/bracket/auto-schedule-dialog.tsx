@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Loader2, Wand2 } from 'lucide-react'
 import { CalendarCheck } from '@/components/icons/ba'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { apiFetch } from '@/lib/api'
 import { DISCIPLINE_PILL } from '@/lib/discipline'
+import type { CourtsResponse } from '@/lib/courts'
 import {
   buildAutoScheduleRequest,
   groupAssignmentsByDay,
@@ -65,6 +66,17 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
 
   const path = `/tournaments/${tournamentId}/schedule/auto`
 
+  // Quadras do torneio, quando configuradas, viram o valor inicial de "Quadras" (até o usuário editar).
+  const courtsQuery = useQuery({
+    queryKey: ['courts', tournamentId],
+    queryFn: () => apiFetch<CourtsResponse>(`/tournaments/${tournamentId}/courts`),
+  })
+  const courtCount = courtsQuery.data?.courtCount ?? null
+  const [courtsEdited, setCourtsEdited] = useState(false)
+  if (courtCount !== null && !courtsEdited && form.courts !== String(courtCount)) {
+    setForm((prev) => ({ ...prev, courts: String(courtCount) }))
+  }
+
   const previewMutation = useMutation({
     mutationFn: (request: AutoScheduleRequest) => apiFetch<AutoScheduleResponse>(path, { method: 'POST', json: request }),
     onSuccess: (data, request) => {
@@ -88,6 +100,7 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
   const error = applyMutation.error ?? previewMutation.error
 
   function update<K extends keyof AutoScheduleForm>(key: K, value: AutoScheduleForm[K]) {
+    if (key === 'courts') setCourtsEdited(true)
     setForm((prev) => ({ ...prev, [key]: value }))
     setErrors((prev) => ({ ...prev, [key]: undefined }))
     // Mudou um parâmetro: a pré-visualização antiga não vale mais.
@@ -112,6 +125,7 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
   function handleClose() {
     if (busy) return
     onClose()
+    setCourtsEdited(false)
     // Volta ao início para a próxima abertura.
     setApplied(null)
     setPreview(null)
@@ -141,7 +155,7 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
             Gerar agenda automática
           </DialogTitle>
           <DialogDescription>
-            Estima o horário das partidas respeitando a ordem da chave e o descanso dos atletas. As quadras da prévia são uma estimativa: ao aplicar, cada quadra livre recebe a próxima partida da fila, e uma nova é chamada quando a anterior termina.
+            Estima o horário das partidas respeitando a ordem da chave e o descanso dos atletas. As quadras da prévia são só uma estimativa de horário: a quadra de cada partida é definida na hora de chamá-la, pela mesa ou pelo painel de quadras.
           </DialogDescription>
         </DialogHeader>
 

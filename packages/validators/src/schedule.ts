@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_COURTS } from "./courts.js";
 
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -18,7 +19,7 @@ export function parseTimeOfDay(value: string): number | null {
  */
 export const autoScheduleBodySchema = z
   .object({
-    courts: z.number().int().min(1).max(32),
+    courts: z.number().int().min(1).max(MAX_COURTS),
     startAt: z.string().datetime({ offset: true }),
     matchMinutes: z.number().int().min(5).max(240),
     restMinutes: z.number().int().min(0).max(240),

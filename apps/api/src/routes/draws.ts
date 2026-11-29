@@ -3,6 +3,7 @@ import { db } from '../db/index.js'
 import { draws, matches, matchLiveStates, matchResultEvents, matchResults, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
 import { eq, and, asc, desc, inArray, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
+import { MAX_COURTS } from '@birdie-atlas/validators'
 import { randomUUID } from 'crypto'
 import { buildMatchDefs, buildSlots, type MatchDef } from '../domain/bracket.js'
 import { buildRoundRobinMatchDefs, computeRoundRobinStandings } from '../domain/round-robin.js'
@@ -18,7 +19,8 @@ import { selectRegistrations } from '../db/registrations.js'
 import { publicRegistrations } from './registrations.js'
 import { compareCategoriesForPublication } from '../domain/bracket-order.js'
 import { findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE } from '../services/match-result.js'
-import { fillFreeCourts } from '../services/court-allocation.js'
+import { loadCourtsState } from '../services/courts.js'
+import { checkCall } from '../domain/courts.js'
 import { getLiveMatchView, liveBus } from '../services/live-match.js'
 
 const upsertMatchResultSchema = z.object({
@@ -28,7 +30,7 @@ const upsertMatchResultSchema = z.object({
 
 const scheduleMatchSchema = z.object({
   scheduledAt: z.string().nullable(),
-  courtNumber: z.number().nullable(),
+  courtNumber: z.number().int().min(1).max(MAX_COURTS).nullable(),
 })
 
 type BuiltDraw =
@@ -385,17 +387,27 @@ export async function drawsRoutes(app: FastifyInstance) {
     const body = scheduleMatchSchema.parse(request.body)
     const [match] = await db.select().from(matches).where(eq(matches.id, matchId))
     if (!match) return reply.status(404).send({ error: 'Match not found' })
-    const updated = await db.transaction(async (tx) => {
-      const [row] = await tx.update(matches)
-        .set({ scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null, courtNumber: body.courtNumber, updatedAt: new Date() })
-        .where(eq(matches.id, matchId)).returning()
-      // A quadra antiga ficou livre: a distribuição dinâmica chama a próxima da fila.
-      if (match.courtNumber !== null && match.courtNumber !== body.courtNumber) {
+    // Pendente indo para outra quadra é uma chamada: mesmas regras do `/call` (livre, permitida, atleta livre).
+    if (match.status === 'pending' && body.courtNumber !== null && body.courtNumber !== match.courtNumber) {
+      const blocked = await db.transaction(async (tx) => {
+        await tx.select({ id: matches.id }).from(matches).where(eq(matches.id, matchId)).for('update')
         const owner = await findOwnerTournament(tx, match.drawId)
-        if (owner) await fillFreeCourts(tx, owner.id)
-      }
-      return row
-    })
+        if (!owner) return null
+        const [t] = await tx.select({ courtCount: tournaments.courtCount }).from(tournaments).where(eq(tournaments.id, owner.id)).for('update')
+        if (!t?.courtCount) return null // quadras não configuradas: edição livre, como antes
+        const state = await loadCourtsState(tx, owner.id, true)
+        const current = state.matches.find((m) => m.id === matchId)
+        if (!current) return null
+        const check = checkCall({ match: { ...current, courtNumber: null }, courtCount: t.courtCount, ...state, requestedCourt: body.courtNumber as number })
+        // Lado faltando não impede marcar a quadra na agenda; o resto vale.
+        if (check.ok || check.code === 'MATCH_NOT_READY') return null
+        return check
+      })
+      if (blocked) return reply.status(blocked.status).send({ error: blocked.error, code: blocked.code })
+    }
+    const [updated] = await db.update(matches)
+      .set({ scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null, courtNumber: body.courtNumber, updatedAt: new Date() })
+      .where(eq(matches.id, matchId)).returning()
     // Quadra mudou com a partida ao vivo: o painel público acompanha.
     if (updated && updated.status === 'in_progress') {
       const view = await getLiveMatchView(db, matchId)

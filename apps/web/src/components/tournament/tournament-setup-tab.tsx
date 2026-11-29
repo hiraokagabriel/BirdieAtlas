@@ -20,10 +20,12 @@ type Tournament = {
   startDate: string; endDate: string; city: string | null; state: string | null
   location: string | null; tenantId: string; pointsAwarded: boolean; kind?: 'official' | 'friendly'
   registrationDeadline?: string | null
+  courtCount?: number | null
 }
 type Category = {
   id: string; name: string; discipline: string; maxEntries: number | null; seedCount: number; drawType?: string
   pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null
+  courts?: number[] | null
 }
 
 const inputCls = FIELD_CONTROL_CLASS
@@ -48,7 +50,11 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
     state: tournament.state ?? '',
     location: tournament.location ?? '',
     registrationDeadline: tournament.registrationDeadline?.slice(0, 10) ?? '',
+    courtCount: tournament.courtCount != null ? String(tournament.courtCount) : '',
   })
+  const courtCountNumber = Number(general.courtCount)
+  const courtCountError = general.courtCount.trim() && !(Number.isInteger(courtCountNumber) && courtCountNumber >= 1 && courtCountNumber <= 32)
+    ? 'Use um número inteiro de 1 a 32, ou deixe em branco.' : undefined
   const [generalSaved, setGeneralSaved] = useState(false)
 
   const generalMutation = useMutation({
@@ -63,6 +69,7 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
       state: general.state.trim().toUpperCase() || undefined,
       location: general.location.trim() || undefined,
       registrationDeadline: general.registrationDeadline || null,
+      courtCount: general.courtCount.trim() ? courtCountNumber : null,
     }}),
     onSuccess: () => { setGeneralSaved(true); setTimeout(() => setGeneralSaved(false), 2000); onRefresh() },
   })
@@ -127,6 +134,9 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
           <Field label="Prazo de inscrição" muted hint="Informativo: as inscrições fecham quando o torneio muda para Inscrições encerradas.">
             {(props) => <input {...props} type="date" value={general.registrationDeadline} max={general.startDate || undefined} onChange={(e) => setGeneral({ ...general, registrationDeadline: e.target.value })} className={inputCls + ' sm:max-w-xs'} />}
           </Field>
+          <Field label="Quadras disponíveis" muted error={courtCountError} hint="De 1 a 32. Em branco: não configurado, e nenhuma partida pode ser chamada para uma quadra.">
+            {(props) => <input {...props} type="number" min={1} max={32} inputMode="numeric" value={general.courtCount} onChange={(e) => setGeneral({ ...general, courtCount: e.target.value })} className={inputCls + ' sm:max-w-xs'} />}
+          </Field>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Cidade">
               {(props) => <input {...props} value={general.city} onChange={(e) => setGeneral({ ...general, city: e.target.value })} className={inputCls} />}
@@ -146,7 +156,7 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
           <button
             type="button"
             onClick={() => generalMutation.mutate()}
-            disabled={generalMutation.isPending}
+            disabled={generalMutation.isPending || !!courtCountError}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors"
           >
             {generalSaved ? <Check className="w-4 h-4" aria-hidden="true" /> : <Save className="w-4 h-4" aria-hidden="true" />}
@@ -209,7 +219,7 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
             </button>
           </div>
         </div>
-        <EditCategoryDialog category={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onRefresh() }} />
+        <EditCategoryDialog category={editing} courtCount={tournament.courtCount ?? null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onRefresh() }} />
         <DeleteCategoryDialog category={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); onRefresh() }} />
       </section>
 
@@ -235,14 +245,19 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
 }
 
 /** Edição da categoria: os mesmos campos da criação; a API recusa o que não pode mudar (formato com chave, pontuação com resultado). */
-function EditCategoryDialog({ category, onClose, onSaved }: { category: Category | null; onClose: () => void; onSaved: () => void }) {
+function EditCategoryDialog({ category, courtCount, onClose, onSaved }: { category: Category | null; courtCount: number | null; onClose: () => void; onSaved: () => void }) {
   const [value, setValue] = useState<CategoryFormValue | null>(null)
   const [errors, setErrors] = useState<CategoryFormErrors>({})
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [courtsOn, setCourtsOn] = useState(false)
+  const [courts, setCourts] = useState<number[]>([])
+  const [courtsError, setCourtsError] = useState<string | null>(null)
   if (category && loadedFor !== category.id) {
     setLoadedFor(category.id)
     setValue(fromCategory(category))
     setErrors({})
+    setCourtsOn(!!category.courts)
+    setCourts((category.courts ?? []).filter((n) => courtCount === null || n <= courtCount))
   }
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => apiFetch(`/tournaments/categories/${category!.id}`, { method: 'PATCH', json: body }),
@@ -253,9 +268,11 @@ function EditCategoryDialog({ category, onClose, onSaved }: { category: Category
     if (!value) return
     const parsed = toCategoryBody(value)
     setErrors(parsed.ok ? {} : parsed.errors)
-    if (!parsed.ok) return
+    const noCourts = courtsOn && courts.length === 0
+    setCourtsError(noCourts ? 'Escolha ao menos uma quadra.' : null)
+    if (!parsed.ok || noCourts) return
     // A disciplina não muda na edição (a API recusa o campo).
-    const body = { ...parsed.body }
+    const body: Record<string, unknown> = { ...parsed.body, courts: courtsOn ? [...courts].sort((a, b) => a - b) : null }
     delete body.discipline
     save.mutate(body)
   }
@@ -268,6 +285,40 @@ function EditCategoryDialog({ category, onClose, onSaved }: { category: Category
             <DialogDescription>{category?.name}</DialogDescription>
           </DialogHeader>
           {value && <CategoryFormFields value={value} onChange={setValue} errors={errors} disciplineLocked />}
+          <fieldset className="space-y-2 border-t border-border pt-4">
+            <legend className="mb-2 p-0 text-sm font-semibold">Quadras</legend>
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={courtsOn}
+                onChange={(e) => { setCourtsOn(e.target.checked); setCourtsError(null) }}
+                className="mt-0.5 size-4 rounded accent-primary"
+              />
+              <span>
+                <span className="font-medium">Quadras exclusivas para esta categoria</span>
+                <span className="block text-xs text-muted-foreground">Só esta categoria joga nas quadras escolhidas; as outras usam as quadras não reservadas.</span>
+              </span>
+            </label>
+            {courtsOn && (courtCount === null ? (
+              <p role="status" className="text-xs font-medium text-warning">Configure as quadras disponíveis do torneio (aba Configurações, Dados gerais) antes de escolher quadras exclusivas.</p>
+            ) : (
+              <fieldset className="flex flex-wrap gap-2" aria-describedby={courtsError ? 'category-courts-error' : undefined}>
+                <legend className="sr-only">Quadras exclusivas</legend>
+                {Array.from({ length: courtCount }, (_, i) => i + 1).map((n) => (
+                  <label key={n} className="flex min-h-(--control-h) cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={courts.includes(n)}
+                      onChange={(e) => { setCourts(e.target.checked ? [...courts, n] : courts.filter((c) => c !== n)); setCourtsError(null) }}
+                      className="size-4 rounded accent-primary"
+                    />
+                    Quadra {n}
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+            {courtsError && <p id="category-courts-error" role="alert" className="text-xs font-medium text-destructive">{courtsError}</p>}
+          </fieldset>
           {save.isError && <p role="alert" className="text-sm font-medium text-destructive">{save.error.message}</p>}
           {/* Fixo no fim do diálogo: no celular o formulário rola e o botão continua à vista. */}
           <DialogFooter className="sticky bottom-0 z-10 bg-popover">
