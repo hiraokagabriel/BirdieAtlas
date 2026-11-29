@@ -58,6 +58,9 @@ export function useAdminMode() {
     isLoading: session.isPending,
     pinRequired: session.data?.pinRequired ?? false,
     isAdmin: session.data?.admin ?? false,
+    /** Falha ao ler GET /admin/session (sem dado anterior): o admin não abre sem saber se há PIN. */
+    sessionError: session.data ? null : (session.error?.message ?? null),
+    retrySession: () => void session.refetch(),
     isSyncing: toggleGlobal.isPending || login.isPending || logout.isPending,
     /** Falha ao alternar o modo global ou ao sair (o erro do login aparece no diálogo). */
     error: (toggleGlobal.error ?? logout.error)?.message ?? null,
