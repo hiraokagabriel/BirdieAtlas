@@ -73,7 +73,8 @@ export function levelLabel(level: string): string {
 function namesWithPlacement(regs: readonly PlacedRegistration[], placement: number): string[] {
   return regs
     .filter((r) => r.finalPlacement === placement)
-    .map((r) => truncateText(joinNames([r.athleteName, r.athlete2Name]), NAME_MAX))
+    // Limite por atleta, e não pela dupla inteira: a imagem de todos os pódios mostra um nome por linha.
+    .map((r) => joinNames([truncateText(r.athleteName, NAME_MAX), truncateText(r.athlete2Name, NAME_MAX)]))
     .filter(Boolean)
 }
 
@@ -108,6 +109,68 @@ export function buildTournamentCard(input: TournamentCardInput): TournamentCardM
     podium,
     stats: { categories: stats.totalCategories, athletes: stats.totalAthletes, matches: stats.totalMatches },
   }
+}
+
+/**
+ * Imagem com todos os pódios (`?format=podiums`): largura fixa e altura que cresce com as categorias.
+ * As medidas ficam aqui porque o cálculo da altura e o desenho (`share-image/cards.tsx`) precisam bater:
+ * o Satori corta o que passa do tamanho da imagem.
+ */
+export const PODIUMS_LAYOUT = {
+  width: 1080,
+  padding: 64,
+  /** Marca, nível, título (até 2 linhas), datas e local. */
+  header: 420,
+  gap: 32,
+  panelPadding: 44,
+  /** Título "PÓDIOS" do painel e o espaço abaixo dele. */
+  panelTitle: 72,
+  columns: 2,
+  columnGap: 36,
+  rowGap: 32,
+  /** Nome da categoria no topo de cada bloco. */
+  blockName: 36,
+  /** Uma colocação (atleta, ou o primeiro nome da dupla). */
+  line: 50,
+  /** O segundo nome da dupla, logo abaixo do primeiro. */
+  extraLine: 32,
+  footer: 40,
+  /** Acima disso a imagem passa de ~6 mil px (pesada e ilegível no celular); o resto vira "+ N categorias". */
+  maxCategories: 24,
+} as const
+
+/**
+ * Uma linha por atleta: a dupla ("Ana / Bia") ocupa duas.
+ * shortcut: atleta de simples com " / " no nome também quebra em duas linhas (a altura continua certa);
+ * guardar a dupla como tupla em `PodiumCategory` se isso aparecer em dado real.
+ */
+export function podiumNameLines(name: string): string[] {
+  return name.split(' / ')
+}
+
+export function podiumBlockHeight(category: PodiumCategory): number {
+  const names = [...category.first, ...category.second, ...category.third]
+  const lines = names.reduce((sum, name) => sum + podiumNameLines(name).length, 0)
+  return PODIUMS_LAYOUT.blockName + names.length * PODIUMS_LAYOUT.line + (lines - names.length) * PODIUMS_LAYOUT.extraLine
+}
+
+/** Categorias em linhas de `columns`, cada linha com a altura do bloco mais alto. */
+export function podiumRows(podium: readonly PodiumCategory[]): { categories: PodiumCategory[]; height: number }[] {
+  const shown = podium.slice(0, PODIUMS_LAYOUT.maxCategories)
+  const rows: { categories: PodiumCategory[]; height: number }[] = []
+  for (let i = 0; i < shown.length; i += PODIUMS_LAYOUT.columns) {
+    const categories = shown.slice(i, i + PODIUMS_LAYOUT.columns)
+    rows.push({ categories, height: Math.max(...categories.map(podiumBlockHeight)) })
+  }
+  return rows
+}
+
+export function podiumsImageHeight(podium: readonly PodiumCategory[]): number {
+  const L = PODIUMS_LAYOUT
+  const rows = podiumRows(podium)
+  const body = rows.reduce((sum, row) => sum + row.height, 0) + Math.max(rows.length - 1, 0) * L.rowGap
+  const hiddenLine = podium.length > L.maxCategories ? L.rowGap + L.line : 0
+  return L.padding * 2 + L.header + L.gap + L.panelPadding * 2 + L.panelTitle + body + hiddenLine + L.gap + L.footer
 }
 
 /** Campeão para o texto de compartilhamento: só quando há uma única categoria com pódio. */

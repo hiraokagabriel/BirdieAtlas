@@ -463,17 +463,17 @@ Rotas públicas (Route Handlers), que leem a API no servidor com os mesmos endpo
 
 | Rota | Imagem |
 |---|---|
-| `/t/[slug]/share-image` | 1200x630: nome, nível, datas, cidade e, com o torneio encerrado, pódio por categoria (campeão, vice e os terceiros). Antes do encerramento mostra categorias, atletas e partidas. `?format=portrait` gera a versão 1080x1350 ("story"), com os três lugares |
+| `/t/[slug]/share-image` | 1200x630: nome, nível, datas, cidade e, com o torneio encerrado, pódio por categoria (campeão, vice e os terceiros). Antes do encerramento mostra categorias, atletas e partidas. `?format=portrait` gera a versão 1080x1350 ("story"), com os três lugares. `?format=podiums` gera uma imagem com o pódio de todas as categorias: 1080 de largura, duas colunas e altura conforme as categorias (`podiumsImageHeight`, `lib/share-cards.ts`), um nome por linha (a dupla ocupa duas); sem pódio, sai a versão story |
 | `/a/[athleteId]/share-image` | 1200x630: nome, clube, títulos, pódios, torneios e melhor posição em ranking |
 | `/r/[tenantSlug]/share-image` | 1200x630: top 10 do ranking. `?ranking=<id>` escolhe o ranking; sem ele, o primeiro da federação |
 
 - `?download=1` devolve o PNG como anexo (`Content-Disposition`), com nome em slug.
-- Rascunho de torneio é tratado como inexistente. Todo texto passa por `cleanText`/`truncateText` (`lib/share.ts`): sem caracteres de controle, de largura zero ou de direção, com limite de tamanho e reticências. O pódio mostra até 3 categorias (e "+ N categorias"); o resto vai só na página.
+- Rascunho de torneio é tratado como inexistente. Todo texto passa por `cleanText`/`truncateText` (`lib/share.ts`): sem caracteres de controle, de largura zero ou de direção, com limite de tamanho e reticências. Nas versões 1200x630 e story o pódio mostra até 3 categorias (e "+ N categorias"); a de todos os pódios mostra até 24 (cerca de 6 mil px no pior caso) e o resto vira "+ N categorias na página do torneio". O limite de 30 caracteres vale por atleta, não pela dupla inteira.
 - A rota nunca devolve 500. Dado inexistente: imagem de fallback da marca com status `404`. API fora do ar: fallback com `200` e `Cache-Control: no-store`. Falha de renderização: tenta de novo sem a fonte da marca e depois com o fallback; só se nem o fallback renderizar responde `503`.
 - Cache: `public, max-age=60, s-maxage=300, stale-while-revalidate=600` nas imagens completas.
 - Identidade: gradiente verde, amarelo de destaque e medalhas ouro, prata e bronze, em hexadecimal (`lib/share-image/brand.ts`), porque o Satori não lê `oklch`. A fonte é a Barlow Condensed (500 e 700): o `ImageResponse` só aceita ttf/otf/woff e o `next/font` entrega woff2, então `lib/share-image/fonts.ts` baixa o ttf do Google Fonts na primeira imagem e o guarda em memória. Sem internet (ou em timeout de 4 s) a imagem sai com a fonte padrão do `ImageResponse`, sem erro, e uma nova tentativa só acontece depois de 5 minutos. Emoji não é usado nas imagens (o `ImageResponse` buscaria o emoji numa CDN).
 - Cada página pública correspondente declara `openGraph` e `twitter` (`summary_large_image`) com a imagem, via `shareMetadata` (`lib/share-metadata.ts`). Os links são absolutos a partir de `metadataBase`, definido no layout raiz por `NEXT_PUBLIC_SITE_URL` (padrão `http://localhost:3000`; ver `apps/web/.env.example`). Em produção, configure o domínio real, senão o WhatsApp, o Instagram e o X recebem links `localhost`.
-- Nas três páginas há "Compartilhar" (`ShareControl`): usa `navigator.share` quando existe; senão copia o link e confirma com toast e com uma região `aria-live`. "Baixar imagem" baixa o PNG (no torneio encerrado, também a versão "story"). A página de ranking usa o ranking selecionado.
+- Nas três páginas há "Compartilhar" (`ShareControl`): usa `navigator.share` quando existe; senão copia o link e confirma com toast e com uma região `aria-live`. "Baixar imagem" baixa o PNG (no torneio encerrado, também a versão "story" e, com mais de uma categoria, "Baixar imagem com todos os pódios", arquivo `-podios.png`). A página de ranking usa o ranking selecionado.
 
 ### Impressão e PDF
 

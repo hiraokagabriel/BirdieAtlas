@@ -67,6 +67,19 @@ test.describe('imagens de compartilhamento', () => {
     })
   }
 
+  test('torneio (todos os pódios): PNG com 1080 de largura e altura conforme as categorias', async ({ request }) => {
+    const res = await request.get(`/t/${data.completed.tournament.slug}/share-image?format=podiums&download=1`)
+    expect(res.status()).toBe(200)
+    expect(res.headers()['content-type']).toContain('image/png')
+    expect(res.headers()['content-disposition']).toContain('-podios.png')
+    const size = pngSize(await res.body())
+    expect(size.width).toBe(1080)
+    // Cabeçalho, painel e rodapé já somam mais de 900 px; abaixo de 1350 prova que não saiu a story nem o fallback
+    // (o torneio dos dados tem uma categoria de simples).
+    expect(size.height).toBeGreaterThan(900)
+    expect(size.height).toBeLessThan(1350)
+  })
+
   test('torneio inexistente não gera imagem', async ({ request }) => {
     const res = await request.get('/t/nao-existe-mesmo/share-image')
     expect(res.status()).toBe(404)
