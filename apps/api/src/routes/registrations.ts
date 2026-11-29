@@ -19,7 +19,8 @@ import {
 import { buildCsv, csvAttachmentHeader } from '../domain/csv.js'
 import { checkRegistrationEligibility } from '../domain/eligibility.js'
 import { paginate } from '../domain/pagination.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
+import { assertInTenant } from '../services/tenant-scope.js'
 import { canEditRegistration, checkInError, validateRegistrationStatusChange } from '../domain/registration-rules.js'
 
 export async function athleteNames(ids: string[]): Promise<Map<string, string>> {
@@ -29,9 +30,8 @@ export async function athleteNames(ids: string[]): Promise<Map<string, string>> 
 }
 
 /** Clube atual (afiliação sem data de término) de cada atleta. */
-export async function currentClubNames(ids: string[]): Promise<Map<string, string>> {
+export async function currentClubNames(ids: string[], tenantId: string): Promise<Map<string, string>> {
   if (!ids.length) return new Map()
-  const tenantId = await getDefaultTenantId()
   const rows = await db
     .select({ athleteId: athleteAffiliations.athleteId, clubName: clubs.name })
     .from(athleteAffiliations)
@@ -98,9 +98,9 @@ function toResponse(reg: ResolvedRegistration, names: Map<string, string>, clubN
   }
 }
 
-async function toResponses(regs: ResolvedRegistration[]): Promise<RegistrationResponse[]> {
+async function toResponses(regs: ResolvedRegistration[], tenantId: string): Promise<RegistrationResponse[]> {
   const ids = [...new Set(regs.flatMap((r) => [r.athleteId, r.athlete2Id].filter(Boolean) as string[]))]
-  const [names, clubNames] = await Promise.all([athleteNames(ids), currentClubNames(ids)])
+  const [names, clubNames] = await Promise.all([athleteNames(ids), currentClubNames(ids, tenantId)])
   return regs.map((r) => toResponse(r, names, clubNames))
 }
 
@@ -137,7 +137,7 @@ export async function registrationsRoutes(app: FastifyInstance) {
       .orderBy(asc(tournamentCategories.name), asc(tournamentCategories.id))
     const regs = await selectRegistrations(eq(tournamentCategories.tournamentId, id))
     const names = await namesFor(regs)
-    const clubNames = await currentClubNames([...names.keys()])
+    const clubNames = await currentClubNames([...names.keys()], requestTenantId(request))
 
     const rows = categories.flatMap((category) =>
       regs
@@ -177,9 +177,10 @@ export async function registrationsRoutes(app: FastifyInstance) {
       query.status ? eq(tournamentRegistrations.status, query.status) : undefined,
       query.categoryId ? eq(tournamentRegistrations.categoryId, query.categoryId) : undefined,
     )
+    const tenantId = requestTenantId(request)
     return paginate(
       query,
-      async (limit, offset) => toResponses(await selectRegistrations(where, { limit, offset })),
+      async (limit, offset) => toResponses(await selectRegistrations(where, { limit, offset }), tenantId),
       () => countRegistrations(where),
     )
   })
@@ -197,6 +198,15 @@ export async function registrationsRoutes(app: FastifyInstance) {
     if (!canEditRegistration(tournament.status)) {
       return reply.status(409).send({ error: 'O torneio não aceita mais inscrições (encerrado ou cancelado).', code: 'TOURNAMENT_LOCKED' })
     }
+    const tenantId = requestTenantId(request)
+    if (body.pairId && (await assertInTenant([{ kind: 'pair', id: body.pairId }], tenantId))) {
+      return reply.status(404).send({ error: 'Pair not found', code: 'PAIR_NOT_FOUND' })
+    }
+    const foreignAthlete = await assertInTenant(
+      [body.athleteId, body.athlete2Id].filter((id): id is string => id !== undefined).map((id) => ({ kind: 'athlete' as const, id })),
+      tenantId,
+    )
+    if (foreignAthlete) return reply.status(404).send({ error: 'Atleta não encontrado.', code: 'ATHLETE_NOT_FOUND' })
 
     // Quem participa: os dois atletas da dupla informada, ou os atletas do corpo.
     let participantIds: string[]
@@ -271,7 +281,7 @@ export async function registrationsRoutes(app: FastifyInstance) {
     }
 
     const [reg] = await selectRegistrations(eq(tournamentRegistrations.id, result.id))
-    return reply.status(201).send((await toResponses([reg!]))[0]!)
+    return reply.status(201).send((await toResponses([reg!], tenantId))[0]!)
   })
 
   // Edição da inscrição: status, categoria (remanejar), atletas (substituir atleta ou trocar parceiro(a)) e cabeça de chave.
@@ -286,6 +296,16 @@ export async function registrationsRoutes(app: FastifyInstance) {
     if (!tournament || !canEditRegistration(tournament.status)) {
       return reply.status(409).send({ error: 'O torneio não permite mais alterações.', code: 'TOURNAMENT_LOCKED' })
     }
+
+    const tenantId = requestTenantId(request)
+    if (body.categoryId && (await assertInTenant([{ kind: 'category', id: body.categoryId }], tenantId))) {
+      return reply.status(404).send({ error: 'Categoria não encontrada.', code: 'CATEGORY_NOT_FOUND' })
+    }
+    const foreignAthlete = await assertInTenant(
+      [body.athleteId, body.athlete2Id].filter((id): id is string => !!id).map((id) => ({ kind: 'athlete' as const, id })),
+      tenantId,
+    )
+    if (foreignAthlete) return reply.status(404).send({ error: 'Atleta não encontrado.', code: 'ATHLETE_NOT_FOUND' })
 
     const nextStatus = body.status ?? current.status
     const changesStatus = nextStatus !== current.status
@@ -387,7 +407,7 @@ export async function registrationsRoutes(app: FastifyInstance) {
     if (!result.ok) return reply.status(result.status).send({ error: result.error.message, code: result.error.code })
 
     const [updated] = await selectRegistrations(eq(tournamentRegistrations.id, registrationId))
-    return (await toResponses([updated!]))[0]!
+    return (await toResponses([updated!], tenantId))[0]!
   })
 
   // Idempotente: aprovar uma inscrição já aprovada devolve a inscrição como está.
@@ -412,7 +432,7 @@ export async function registrationsRoutes(app: FastifyInstance) {
     }
 
     const [approved] = await selectRegistrations(eq(tournamentRegistrations.id, registrationId))
-    return (await toResponses([approved!]))[0]!
+    return (await toResponses([approved!], requestTenantId(request)))[0]!
   })
 
   // Check-in: confirma (POST) ou desfaz (DELETE) a presença no dia. Idempotente.
@@ -442,7 +462,7 @@ export async function registrationsRoutes(app: FastifyInstance) {
         .returning({ id: tournamentRegistrations.id })
       if (changed.length === 0) return reply.status(409).send({ error: 'A inscrição mudou durante a operação. Recarregue e tente de novo.', code: 'REGISTRATION_CHANGED' })
       const [updated] = await selectRegistrations(eq(tournamentRegistrations.id, registrationId))
-      return (await toResponses([updated!]))[0]!
+      return (await toResponses([updated!], requestTenantId(request)))[0]!
     })
   }
 

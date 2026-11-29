@@ -29,7 +29,7 @@ import { paginate } from '../domain/pagination.js'
 import { computeDrawPlacements, DRAW_FORMATS } from '../domain/placements.js'
 import { isDrawFinished } from '../domain/groups.js'
 import { revokeTournamentPoints } from '../services/ranking-engine.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
 
 const listTournamentsQuerySchema = paginationQuerySchema.extend({
   public: z.enum(['true', 'false']).optional(),
@@ -75,7 +75,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
   // Lista paginada do tenant padrão. `public=true` esconde rascunhos (portal público); `status` filtra por situação.
   app.get('/tournaments', async (request) => {
     const query = listTournamentsQuerySchema.parse(request.query)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     const where = and(
       eq(tournaments.tenantId, tenantId),
       isNull(tournaments.deletedAt),
@@ -95,7 +95,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
   // Deve vir ANTES de /tournaments/:id para nao colidir com o parametro dinamico
   app.get('/tournaments/by-slug/:slug', async (request, reply) => {
     const { slug } = request.params as { slug: string }
-    const [t] = await db.select().from(tournaments).where(and(eq(tournaments.slug, slug), isNull(tournaments.deletedAt)))
+    const [t] = await db.select().from(tournaments).where(and(eq(tournaments.slug, slug), eq(tournaments.tenantId, requestTenantId(request)), isNull(tournaments.deletedAt)))
     if (!t) return reply.status(404).send({ error: 'Tournament not found' })
     return t
   })
@@ -185,7 +185,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
 
   app.post('/tournaments', async (request, reply) => {
     const body = createTournamentSchema.parse(request.body)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     try {
       const [t] = await db.insert(tournaments).values({ id: randomUUID(), status: 'draft', tenantId, ...body }).returning()
       return reply.status(201).send(t)

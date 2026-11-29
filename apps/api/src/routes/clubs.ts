@@ -6,7 +6,13 @@ import { z } from 'zod'
 import { randomUUID } from 'crypto'
 import { paginationQuerySchema } from '@birdie-atlas/validators'
 import { paginate } from '../domain/pagination.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
+
+// Índice único (tenant, slug) entre clubes não excluídos: o conflito é só dentro do perfil.
+function isClubSlugTaken(err: unknown): boolean {
+  const code = (err as { code?: string; cause?: { code?: string } }).code ?? (err as { cause?: { code?: string } }).cause?.code
+  return code === '23505'
+}
 
 const urlOrEmpty = z.union([z.string().url(), z.literal(''), z.undefined()])
 
@@ -24,7 +30,7 @@ const createClubSchema = z.object({
 export async function clubsRoutes(app: FastifyInstance) {
   app.get('/clubs', async (request) => {
     const query = paginationQuerySchema.parse(request.query)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     const where = and(eq(clubs.tenantId, tenantId), isNull(clubs.deletedAt))
     return paginate(
       query,
@@ -36,7 +42,7 @@ export async function clubsRoutes(app: FastifyInstance) {
   // Lookup por slug — usado pelo frontend público
   app.get('/clubs/by-slug/:slug', async (request, reply) => {
     const { slug } = request.params as { slug: string }
-    const [club] = await db.select().from(clubs).where(and(eq(clubs.slug, slug), isNull(clubs.deletedAt)))
+    const [club] = await db.select().from(clubs).where(and(eq(clubs.slug, slug), eq(clubs.tenantId, requestTenantId(request)), isNull(clubs.deletedAt)))
     if (!club) return reply.status(404).send({ error: 'Club not found' })
     return club
   })
@@ -165,9 +171,14 @@ export async function clubsRoutes(app: FastifyInstance) {
 
   app.post('/clubs', async (request, reply) => {
     const body = createClubSchema.parse(request.body)
-    const tenantId = await getDefaultTenantId()
-    const [club] = await db.insert(clubs).values({ id: randomUUID(), tenantId, ...body }).returning()
-    return reply.status(201).send(club)
+    const tenantId = requestTenantId(request)
+    try {
+      const [club] = await db.insert(clubs).values({ id: randomUUID(), tenantId, ...body }).returning()
+      return reply.status(201).send(club)
+    } catch (err) {
+      if (isClubSlugTaken(err)) return reply.status(409).send({ error: 'Já existe um clube com esse endereço (slug). Escolha outro.', code: 'SLUG_TAKEN' })
+      throw err
+    }
   })
 
   app.put('/clubs/:id', async (request, reply) => {
@@ -180,9 +191,14 @@ export async function clubsRoutes(app: FastifyInstance) {
       coverUrl: body.coverUrl === '' ? null : body.coverUrl,
       updatedAt: new Date(),
     }
-    const [club] = await db.update(clubs).set(payload).where(and(eq(clubs.id, id), isNull(clubs.deletedAt))).returning()
-    if (!club) return reply.status(404).send({ error: 'Club not found' })
-    return club
+    try {
+      const [club] = await db.update(clubs).set(payload).where(and(eq(clubs.id, id), isNull(clubs.deletedAt))).returning()
+      if (!club) return reply.status(404).send({ error: 'Club not found' })
+      return club
+    } catch (err) {
+      if (isClubSlugTaken(err)) return reply.status(409).send({ error: 'Já existe um clube com esse endereço (slug). Escolha outro.', code: 'SLUG_TAKEN' })
+      throw err
+    }
   })
 
   app.delete('/clubs/:id', async (request, reply) => {

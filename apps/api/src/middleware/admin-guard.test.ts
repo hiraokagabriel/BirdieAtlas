@@ -12,6 +12,13 @@ describe('requiresAdmin', () => {
     expect(requiresAdmin('GET', '/tournaments')).toBe(false)
     expect(requiresAdmin('GET', '/athletes/:id/profile')).toBe(false)
     expect(requiresAdmin('OPTIONS', '/athletes')).toBe(false)
+    expect(requiresAdmin('GET', '/tenants/by-slug/:slug')).toBe(false)
+  })
+
+  it('protects the profile writes, the master PIN change included', () => {
+    expect(requiresAdmin('POST', '/tenants')).toBe(true)
+    expect(requiresAdmin('PUT', '/tenants/:id/pin')).toBe(true)
+    expect(requiresAdmin('POST', '/admin/master-session')).toBe(false)
   })
 
   it('protects reads with personal data', () => {

@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db/index.js'
 import { draws, matchResults, matches, pairs, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
 import { selectRegistrations } from '../db/registrations.js'
 import { normalizeSearchText, SEARCH_MIN_LENGTH } from '../domain/athlete-search.js'
 import { getPagination } from '../domain/pagination.js'
@@ -147,7 +147,7 @@ export async function playersRoutes(app: FastifyInstance) {
       .leftJoin(pairs, eq(pairs.id, tournamentRegistrations.pairId))
       .where(and(
         isNull(tournaments.deletedAt),
-        eq(tournaments.tenantId, await getDefaultTenantId()),
+        eq(tournaments.tenantId, requestTenantId(request)),
         inArray(tournaments.status, ['registration_closed', 'in_progress']),
         or(eq(tournamentRegistrations.athleteId, athleteId), eq(pairs.athlete1Id, athleteId), eq(pairs.athlete2Id, athleteId)),
       ))

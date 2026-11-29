@@ -15,6 +15,13 @@ export type TournamentStatus =
   | 'completed'
   | 'cancelled'
 
+export interface Tenant {
+  id: string
+  name: string
+  slug: string
+  type: 'confederation' | 'federation' | 'club' | 'private'
+}
+
 export interface Athlete {
   id: string
   name: string
@@ -73,6 +80,20 @@ export interface Ranking {
   year: number
 }
 
+/** Opções de chamada com o perfil (`X-Tenant`); vazio usa o perfil padrão da API. */
+function tenantOption(tenant: string | undefined): { tenant?: string } {
+  return tenant ? { tenant } : {}
+}
+
+/** Cria um perfil (tenant) pela API, com slug único e PIN válido. */
+export async function createTenant(options: { slug?: string; type?: Tenant['type'] } = {}): Promise<Tenant> {
+  const tag = uniqueTag()
+  const slug = options.slug ?? `perfil-e2e-${tag}`
+  const type = options.type ?? 'club'
+  const created = await api.post<{ id: string }>('/tenants', { name: `Perfil E2E ${tag}`, slug, type, pin: '12345678' })
+  return { id: created.id, name: `Perfil E2E ${tag}`, slug, type }
+}
+
 export function uniqueTag(): string {
   return randomUUID().replace(/-/g, '').slice(0, 6)
 }
@@ -84,7 +105,7 @@ const GIVEN_NAMES: Record<Gender, string[]> = {
 }
 
 export async function createAthlete(
-  options: { name?: string; gender?: Gender; birthYear?: number } = {},
+  options: { name?: string; gender?: Gender; birthYear?: number; tenant?: string } = {},
 ): Promise<Athlete> {
   const gender = options.gender ?? 'M'
   const given = GIVEN_NAMES[gender][Math.floor(Math.random() * 8)] ?? 'Ana'
@@ -94,7 +115,7 @@ export async function createAthlete(
     gender,
     nationality: 'BR',
     ...(options.birthYear ? { birthYear: options.birthYear } : {}),
-  })
+  }, tenantOption(options.tenant))
   return { id: athlete.id, name, gender, publicCode: athlete.publicCode }
 }
 
@@ -117,7 +138,7 @@ export async function createAthletes(
   return created
 }
 
-export async function createClub(options: { name?: string } = {}): Promise<Club> {
+export async function createClub(options: { name?: string; tenant?: string } = {}): Promise<Club> {
   const tag = uniqueTag()
   const name = options.name ?? `Clube Teste ${tag}`
   const club = await api.post<{ id: string; slug: string }>('/clubs', {
@@ -125,7 +146,7 @@ export async function createClub(options: { name?: string } = {}): Promise<Club>
     slug: `clube-teste-${tag}`,
     city: 'São Paulo',
     state: 'SP',
-  })
+  }, tenantOption(options.tenant))
   return { id: club.id, name, slug: club.slug }
 }
 
@@ -141,6 +162,10 @@ export interface CreateTournamentOptions {
   kind?: 'official' | 'friendly'
   /** Leva o torneio até este status pelas transições do ciclo de vida (padrão: `draft`). */
   status?: 'draft' | 'registration_open' | 'registration_closed' | 'in_progress'
+  /** Slug fixo (padrão: único por chamada). Útil para repetir o mesmo slug em perfis diferentes. */
+  slug?: string
+  /** Slug do perfil dono (`X-Tenant`); padrão: o perfil padrão da API. */
+  tenant?: string
 }
 
 const LIFECYCLE: TournamentStatus[] = ['draft', 'registration_open', 'registration_closed', 'in_progress']
@@ -150,7 +175,7 @@ export async function createTournament(options: CreateTournamentOptions = {}): P
   const name = options.name ?? `Torneio E2E ${tag}`
   const created = await api.post<Tournament>('/tournaments', {
     name,
-    slug: `torneio-e2e-${tag}`,
+    slug: options.slug ?? `torneio-e2e-${tag}`,
     level: options.level ?? 'state',
     ...(options.kind ? { kind: options.kind } : {}),
     city: 'São Paulo',
@@ -158,11 +183,11 @@ export async function createTournament(options: CreateTournamentOptions = {}): P
     location: 'Ginásio E2E',
     startDate: options.startDate ?? '2098-03-10',
     endDate: options.endDate ?? '2098-03-12',
-  })
+  }, tenantOption(options.tenant))
   let current = created
   const target = options.status ?? 'draft'
   for (const step of LIFECYCLE.slice(1, LIFECYCLE.indexOf(target) + 1)) {
-    current = await api.post<Tournament>(`/tournaments/${created.id}/transition`, { to: step })
+    current = await api.post<Tournament>(`/tournaments/${created.id}/transition`, { to: step }, tenantOption(options.tenant))
   }
   return current
 }
@@ -173,13 +198,13 @@ export function transition(tournamentId: string, to: TournamentStatus): Promise<
 
 export function createCategory(
   tournamentId: string,
-  options: { name?: string; discipline?: Discipline; drawType?: 'single_elimination' | 'round_robin' | 'group_then_elimination' | 'swiss' | 'double_elimination' } = {},
+  options: { name?: string; discipline?: Discipline; drawType?: 'single_elimination' | 'round_robin' | 'group_then_elimination' | 'swiss' | 'double_elimination'; tenant?: string } = {},
 ): Promise<Category> {
   return api.post<Category>(`/tournaments/${tournamentId}/categories`, {
     name: options.name ?? 'Simples Masculino',
     discipline: options.discipline ?? 'MS',
     ...(options.drawType ? { drawType: options.drawType } : {}),
-  })
+  }, tenantOption(options.tenant))
 }
 
 /** Inscreve e aprova cada atleta (só aprovadas entram na chave). Devolve as inscrições na ordem recebida. */

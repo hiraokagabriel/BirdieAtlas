@@ -6,7 +6,8 @@ import { z } from 'zod'
 import { randomUUID } from 'crypto'
 import { paginationQuerySchema } from '@birdie-atlas/validators'
 import { paginate } from '../domain/pagination.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
+import { assertInTenant } from '../services/tenant-scope.js'
 
 const DOUBLES_DISCIPLINES = ['MD', 'WD', 'XD'] as const
 
@@ -46,7 +47,7 @@ export async function pairsRoutes(app: FastifyInstance) {
   // Lista todas as duplas com dados expandidos dos atletas e seus clubes
   app.get('/pairs', async (request) => {
     const query = listPairsQuerySchema.parse(request.query)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     const where = and(
       eq(pairs.tenantId, tenantId),
       isNull(pairs.deletedAt),
@@ -128,10 +129,13 @@ export async function pairsRoutes(app: FastifyInstance) {
   // Cria nova dupla
   app.post('/pairs', async (request, reply) => {
     const body = createPairSchema.parse(request.body)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
 
     if (body.athlete1Id === body.athlete2Id) {
       return reply.status(400).send({ error: 'Os dois atletas devem ser diferentes.' })
+    }
+    if (await assertInTenant([{ kind: 'athlete', id: body.athlete1Id }, { kind: 'athlete', id: body.athlete2Id }], tenantId)) {
+      return reply.status(404).send({ error: 'Atleta não encontrado.', code: 'ATHLETE_NOT_FOUND' })
     }
 
     // Verifica duplicata ativa (mesma dupla na mesma disciplina)

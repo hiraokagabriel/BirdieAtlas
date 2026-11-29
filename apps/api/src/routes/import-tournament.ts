@@ -15,7 +15,7 @@ import {
   fold, personKey, toSlug, validateImportInput, type ExistingCategory, type Gender, type NormalizedEntry, type PersonRef,
 } from '../domain/tournament-import.js'
 import type { DrawFormat } from '../domain/placements.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
 import { allocateAthleteCodes } from '../services/athlete-codes.js'
 
 // POST /import/tournament: cria um torneio inteiro (categorias, atletas, clubes, duplas e inscrições) a partir das
@@ -105,14 +105,14 @@ const tournamentParamsSchema = z.object({ id: z.string().trim().min(1) })
 export async function importTournamentRoutes(app: FastifyInstance) {
   app.post('/import/tournament', async (request, reply) => {
     const input = importTournamentSchema.parse(request.body)
-    const result = await runImport(input, null, await getDefaultTenantId())
+    const result = await runImport(input, null, requestTenantId(request))
     return reply.status(result.status).send(result.body)
   })
 
   app.post('/tournaments/:id/import', async (request, reply) => {
     const { id } = tournamentParamsSchema.parse(request.params)
     const input = importIntoTournamentSchema.parse(request.body)
-    const tenantId = await getDefaultTenantId()
+    const tenantId = requestTenantId(request)
     const target = await loadTarget(id, tenantId)
     if ('status' in target) return reply.status(target.status).send({ error: target.error, code: target.code })
     const result = await runImport(input, target, tenantId)
@@ -148,7 +148,7 @@ async function runImport(
     }
 
     // ----- Endereço (slug) do torneio
-    const existingSlugs = new Set(target ? [] : (await db.select({ slug: tournaments.slug }).from(tournaments).where(isNull(tournaments.deletedAt))).map((t) => t.slug))
+    const existingSlugs = new Set(target ? [] : (await db.select({ slug: tournaments.slug }).from(tournaments).where(and(eq(tournaments.tenantId, tenantId), isNull(tournaments.deletedAt)))).map((t) => t.slug))
     let slug = target?.slug ?? ''
     if (validated.tournament && !target) {
       if (validated.tournament.slug) {
@@ -177,7 +177,7 @@ async function runImport(
       ))
       .leftJoin(clubs, eq(clubs.id, athleteAffiliations.clubId))
       // Amistoso: só avulsos desta federação (atleta não tem tenant; o avulso guarda a dele em guestTenantId).
-      .where(and(isNull(athletes.deletedAt), eq(athletes.guest, friendly), friendly ? eq(athletes.guestTenantId, tenantId) : undefined))
+      .where(and(isNull(athletes.deletedAt), eq(athletes.tenantId, tenantId), eq(athletes.guest, friendly), friendly ? eq(athletes.guestTenantId, tenantId) : undefined))
       .orderBy(asc(athletes.createdAt), asc(athletes.id))
     const byName = new Map<string, typeof athleteRows>()
     for (const a of athleteRows) {
@@ -186,7 +186,7 @@ async function runImport(
     const clubRows = await db.select({ id: clubs.id, name: clubs.name, slug: clubs.slug }).from(clubs)
       .where(and(eq(clubs.tenantId, tenantId), isNull(clubs.deletedAt)))
     const clubByName = new Map(clubRows.map((c) => [fold(c.name), c]))
-    const takenClubSlugs = new Set((await db.select({ slug: clubs.slug }).from(clubs).where(isNull(clubs.deletedAt))).map((c) => c.slug))
+    const takenClubSlugs = new Set((await db.select({ slug: clubs.slug }).from(clubs).where(and(eq(clubs.tenantId, tenantId), isNull(clubs.deletedAt)))).map((c) => c.slug))
 
     // ----- Resolve cada pessoa da planilha (uma vez por chave) para um atleta existente ou novo
     const people = new Map<string, { person: PersonRef; rows: number[] }>()

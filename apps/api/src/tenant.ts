@@ -2,32 +2,45 @@ import { eq } from 'drizzle-orm'
 import { db } from './db/index.js'
 import { tenants } from './db/schema.js'
 
-// Até o Clerk trazer organizações, toda operação administrativa roda no tenant padrão:
-// DEFAULT_TENANT_SLUG, ou o único tenant cadastrado quando a variável não está definida.
-// O tenantId enviado pelo cliente é ignorado.
+// Diretório de perfis (tenants): resolve slug e id, e o perfil padrão do X-Tenant ausente.
+// O hash do PIN fica aqui (só a sessão de admin o lê); quem responde ao público usa publicTenantColumns.
 
-let cachedTenantId: string | null = null
+export interface TenantRecord {
+  id: string
+  slug: string
+  pinHash: string | null
+}
 
 export class TenantConfigError extends Error {
   readonly statusCode = 500
   readonly code = 'TENANT_NOT_CONFIGURED'
 }
 
-export async function getDefaultTenantId(): Promise<string> {
-  if (cachedTenantId) return cachedTenantId
+const columns = { id: tenants.id, slug: tenants.slug, pinHash: tenants.adminPinHash }
 
-  const slug = process.env['DEFAULT_TENANT_SLUG']
-  if (slug) {
-    const [tenant] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, slug))
-    if (!tenant) throw new TenantConfigError(`DEFAULT_TENANT_SLUG="${slug}" não corresponde a nenhum tenant.`)
-    cachedTenantId = tenant.id
-    return tenant.id
+// Sem cache: uma consulta por índice. Cache guardaria o hash do PIN antigo depois da troca (corrida com a
+// invalidação) e ids velhos quando o banco é recriado com a API no ar (E2E).
+export class TenantDirectory {
+  async bySlug(slug: string): Promise<TenantRecord | null> {
+    const [row] = await db.select(columns).from(tenants).where(eq(tenants.slug, slug))
+    return row ?? null
   }
 
-  const all = await db.select({ id: tenants.id }).from(tenants).limit(2)
-  if (all.length !== 1) {
-    throw new TenantConfigError('Defina DEFAULT_TENANT_SLUG: há zero ou mais de um tenant cadastrado.')
+  async byId(id: string): Promise<TenantRecord | null> {
+    const [row] = await db.select(columns).from(tenants).where(eq(tenants.id, id))
+    return row ?? null
   }
-  cachedTenantId = all[0]!.id
-  return cachedTenantId
+
+  /**
+   * Com DEFAULT_TENANT_SLUG, esse perfil; sem a variável, o único perfil cadastrado (zero ou mais de um: null).
+   */
+  async defaultTenant(): Promise<TenantRecord | null> {
+    const slug = process.env['DEFAULT_TENANT_SLUG']
+    const rows = slug
+      ? await db.select(columns).from(tenants).where(eq(tenants.slug, slug)).limit(1)
+      : await db.select(columns).from(tenants).limit(2)
+    return rows.length === 1 ? rows[0]! : null
+  }
 }
+
+export const tenantDirectory = new TenantDirectory()

@@ -8,7 +8,7 @@ import {
 import { eq, inArray, or, and, isNull, count, countDistinct, asc } from 'drizzle-orm'
 import { buildAttentionItems } from '../domain/attention.js'
 import { selectRegistrations } from '../db/registrations.js'
-import { getDefaultTenantId } from '../tenant.js'
+import { requestTenantId } from '../middleware/tenant-scope.js'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -78,8 +78,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
   // -------------------------------------------------------------------------
   // GET /dashboard/stats
   // -------------------------------------------------------------------------
-  app.get('/dashboard/stats', async () => {
-    const tenantId = await getDefaultTenantId()
+  app.get('/dashboard/stats', async (request) => {
+    const tenantId = requestTenantId(request)
     const [[athleteCount], [clubCount], activeTournaments] = await Promise.all([
       // Atletas ativos com afiliação vigente no tenant
       db.select({ total: countDistinct(athleteAffiliations.athleteId) })
@@ -134,8 +134,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
   // GET /dashboard/recent-matches
   // Returns last 10 completed matches across all in_progress tournaments
   // -------------------------------------------------------------------------
-  app.get('/dashboard/recent-matches', async () => {
-    const activeTournaments = await activeTournamentsOf(await getDefaultTenantId())
+  app.get('/dashboard/recent-matches', async (request) => {
+    const activeTournaments = await activeTournamentsOf(requestTenantId(request))
 
     if (!activeTournaments.length) return []
 
@@ -201,8 +201,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
   // GET /dashboard/upcoming-matches
   // Returns pending + in_progress matches across all in_progress tournaments
   // -------------------------------------------------------------------------
-  app.get('/dashboard/upcoming-matches', async () => {
-    const activeTournaments = await activeTournamentsOf(await getDefaultTenantId())
+  app.get('/dashboard/upcoming-matches', async (request) => {
+    const activeTournaments = await activeTournamentsOf(requestTenantId(request))
 
     if (!activeTournaments.length) return []
 
@@ -272,8 +272,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
   // e quantas partidas estão em quadra agora (contador do menu "Ao vivo"). Só contagens e nomes de torneio e
   // categoria: nada de dado pessoal.
   // -------------------------------------------------------------------------
-  app.get('/dashboard/attention', async () => {
-    const tenantId = await getDefaultTenantId()
+  app.get('/dashboard/attention', async (request) => {
+    const tenantId = requestTenantId(request)
     const active = await db.select({ id: tournaments.id, name: tournaments.name, status: tournaments.status })
       .from(tournaments)
       .where(and(
