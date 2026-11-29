@@ -41,6 +41,8 @@ export function useAdminMode() {
 
   const login = useMutation({
     mutationFn: (pin: string) => apiFetch<{ token: string }>('/admin/session', { method: 'POST', json: { pin } }),
+    // PIN errado aparece inline no formulário; onError próprio impede o toast global do QueryProvider.
+    onError: () => {},
     onSuccess: ({ token }) => {
       setAdminToken(token)
       void refreshAll()

@@ -14,15 +14,15 @@ export default async function ProfileSiteLayout({ children, params }: { children
     <div className="min-h-screen bg-background">
       <SkipLink />
       <header className="sticky top-0 z-30 border-b border-border bg-background print:hidden">
-        <div className="mx-auto flex h-15 max-w-6xl items-center gap-2 px-4 md:gap-6">
+        <div className="mx-auto flex min-h-15 max-w-6xl flex-wrap items-center gap-x-2 px-4 py-1 md:flex-nowrap md:gap-6 md:py-0">
           <Link href="/" className="inline-flex h-11 items-center gap-2 font-heading text-[1.375rem] font-bold leading-none">
             <BrandMark />
             <span>
               Birdie<span className="text-primary">Atlas</span>
             </span>
           </Link>
-          <Link href={profilePath(perfil)} className="inline-flex h-11 min-w-0 items-center truncate text-sm font-semibold text-muted-foreground hover:text-foreground">
-            {tenant?.name ?? perfil}
+          <Link href={profilePath(perfil)} className="order-3 inline-flex h-9 min-w-0 basis-full items-center text-sm md:order-none md:h-11 md:basis-auto font-semibold text-muted-foreground hover:text-foreground">
+            <span className="truncate">{tenant?.name ?? perfil}</span>
           </Link>
           <nav aria-label="Navegação principal" className="ml-auto flex items-center gap-1">
             <PublicNavLinks />

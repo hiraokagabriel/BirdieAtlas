@@ -84,7 +84,7 @@ export default async function PublicAthletePage({ params }: PageProps) {
                 <span className="inline-flex h-5.5 items-center rounded-sm bg-muted px-1.5 text-xs font-semibold text-muted-foreground">Inativo</span>
               )}
             </div>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
               {currentClub?.clubName ? (
                 <li className="flex min-w-0 items-center gap-1.5">
                   <Shield className="size-4 shrink-0" aria-hidden="true" />

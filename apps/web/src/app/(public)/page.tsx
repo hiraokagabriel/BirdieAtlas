@@ -43,6 +43,7 @@ export default async function ProfilesPage() {
         <h1 className="text-3xl">Escolha um perfil</h1>
         <CreateProfileDialog />
       </div>
+      <p className="text-muted-foreground">Cada perfil é uma confederação, federação, clube ou organização com seus próprios torneios, atletas e rankings.</p>
       {tenants === null ? (
         <ErrorNotice>Não foi possível carregar os perfis agora. Tente novamente em instantes.</ErrorNotice>
       ) : tenants.length === 0 ? (

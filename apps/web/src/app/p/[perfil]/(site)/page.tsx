@@ -57,7 +57,7 @@ export default async function HomePage({ params, searchParams }: HomeProps) {
             type="search"
             defaultValue={query}
             maxLength={80}
-            placeholder="Buscar atleta ou clube"
+            placeholder="Nome, clube ou código"
             autoComplete="off"
             className="h-11 w-full rounded-md border border-field-border bg-card pr-4 pl-12 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           />

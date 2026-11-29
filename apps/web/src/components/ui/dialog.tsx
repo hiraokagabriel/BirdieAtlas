@@ -52,11 +52,14 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  closeClassName,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  /** Classes do botão de fechar (ex.: `size-11` para alvo de 44 px no público). */
+  closeClassName?: string
 }) {
   const restore = useRestoreFocus()
   return (
@@ -83,7 +86,7 @@ function DialogContent({
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button
               variant="ghost"
-              className="absolute top-2 right-2"
+              className={cn("absolute top-2 right-2", closeClassName)}
               size="icon-sm"
             >
               <XIcon aria-hidden="true" />

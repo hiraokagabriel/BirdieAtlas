@@ -103,7 +103,7 @@ export function CreateProfileDialog() {
       <DialogTrigger asChild>
         <Button>Criar perfil</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent closeClassName="size-11">
         <DialogHeader>
           <DialogTitle>Criar perfil</DialogTitle>
           <DialogDescription>Cada perfil tem seus próprios torneios, atletas e PIN de administração.</DialogDescription>

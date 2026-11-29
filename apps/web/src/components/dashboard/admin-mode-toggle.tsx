@@ -151,9 +151,9 @@ function PinForm({ login }: { login: ReturnType<typeof useAdminMode>['login'] })
       <Button type="submit" disabled={login.isPending}>
         {login.isPending ? 'Entrando...' : 'Entrar'}
       </Button>
-      <div className="flex justify-center gap-4 text-sm text-muted-foreground">
-        <a href={profilePath(perfil)} className="underline-offset-4 hover:underline">Portal público</a>
-        <a href="/" className="underline-offset-4 hover:underline">Trocar perfil</a>
+      <div className="flex justify-center gap-4 text-sm">
+        <a href={profilePath(perfil)} className="inline-flex min-h-11 items-center text-primary underline decoration-primary/60 underline-offset-4 hover:decoration-primary">Portal público</a>
+        <a href="/" className="inline-flex min-h-11 items-center text-primary underline decoration-primary/60 underline-offset-4 hover:decoration-primary">Trocar perfil</a>
       </div>
     </form>
   )
