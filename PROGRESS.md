@@ -9,13 +9,15 @@
 ## Estado atual (26/11/2026)
 
 - **Online:** Neon (Postgres 16), Render (API) e Vercel (web), todos em AWS US East, seguindo [`docs/PRODUCAO.md`](docs/PRODUCAO.md); o deploy da API roda pelo workflow **Deploy** depois do CI na `main` (migrations antes). O banco de produção tem hoje dados sintéticos de demonstração (torneios em todos os estados e formatos, partidas ao vivo); antes do uso real ele precisa ser limpo e recarregado. Localmente o app continua em API 3001, web 3000, Postgres no Docker na porta 5433.
-- **Tudo mesclado até #112;** nenhum PR aberto.
-- **Entregue de #107 a #112:**
+- **Tudo mesclado até #114;** nenhum PR aberto.
+- **Entregue de #107 a #114:**
   - #108: o build do Render instala as devDependencies (`--prod=false`), porque com `NODE_ENV=production` o pnpm as pulava.
   - #109: configuração da categoria. Pontuação por categoria (21, 15, 11 ou personalizada), que vale no placar ao vivo, no resultado (`422 INVALID_SCORE`) e no W.O.; padrão de grupos, suíço e reset no cadastro; editar e excluir categoria; prazo de inscrição. Migration `0016`.
   - #110: importação de planilha para dentro de um torneio já criado (`POST /tournaments/:id/import`, botão no cabeçalho do torneio), com coluna Pontuação. Modelos `.xlsx` formatado e `.csv` em `apps/web/public/modelos`, regerados com `pnpm --filter web template:import`.
   - #111: impressão da chave sem a página só com o cabeçalho e sem a página em branco no fim.
   - #112: PDF com todas as chaves publicadas (`/t/[slug]/chaves`, `GET /tournaments/:id/brackets`), uma categoria por página. Chaves de até 32 vagas, grupos e todos contra todos cabem numa página; a de 64 vagas ainda ocupa mais de uma.
+  - #113: estado atual do PROGRESS.
+  - #114: emblema do logo (globo com a peteca) como ícone do navegador: `app/icon.svg` (vetorizado do logo com VTracer, 366 KB) e `app/favicon.ico` (16/32/48 px) gerado do mesmo emblema; `metadata.icons` declara o SVG. O ícone do app instalável (`/pwa-icon`, "BA") não mudou.
 - **Próximos passos:** fase 4 (backup no Neon), 5 (segurança e LGPD: `/privacidade` precisa do texto da federação; religar `ENABLE_CODE_SECURITY_REVIEW`), 6 (Better Auth) e 7 (push), conforme [`docs/PLANO_ONLINE.md`](docs/PLANO_ONLINE.md).
 - **Entregue de #79 a #106:** amistoso com jogadores avulsos (lista colada, planilha `modelo-importacao-torneio.xlsx`, avulso ligado à federação, juntar avulso com atleta cadastrado); página "Encontre sua próxima partida" (`/t/[slug]/jogador/[athleteId]`) com placar ao vivo, bye e "Se vencer"; "Próximas partidas" dentro do perfil do atleta; linha de partida em três colunas com links (agenda, head-to-head, perfis, chave da categoria); links de deep link `?categoria=`, `?aba=agenda|inscritos` no torneio e `?ranking=` no ranking; seletor de categoria em grade Modalidade × Classe com navegação por setas; ícones duotone próprios (`components/icons/ba.tsx`); datas em UTC no admin e na importação; versão de contrato da API (`x-api-contract`, `API_CONTRACT_VERSION=2`, aviso no web); E2E pela API em `127.0.0.1`; dev do web com 4 GB de heap.
 - **Pendências conhecidas:** chave de 64 vagas no PDF ocupa mais de uma página (dá para imprimir por quartos); mensagens Zod do PATCH de categoria em inglês; passada manual com leitor de tela (`docs/ACESSIBILIDADE_LEITOR_DE_TELA.md`); clube nas linhas do ranking (API); hover amarelo (`--accent`) dos menus suspensos; notificações e gestão de usuários dependem de login.
