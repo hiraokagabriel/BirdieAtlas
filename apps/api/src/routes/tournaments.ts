@@ -173,7 +173,9 @@ export async function tournamentsRoutes(app: FastifyInstance) {
 
   app.get('/tournaments/:id/categories', async (request) => {
     const { id } = request.params as { id: string }
+    // Ordem de criação: sem ORDER BY o Postgres devolve em ordem variável, e o admin abre na primeira categoria.
     return db.select().from(tournamentCategories).where(and(eq(tournamentCategories.tournamentId, id), isNull(tournamentCategories.deletedAt)))
+      .orderBy(asc(tournamentCategories.createdAt), asc(tournamentCategories.id))
   })
 
   app.post('/tournaments', async (request, reply) => {
