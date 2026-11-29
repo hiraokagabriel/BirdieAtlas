@@ -136,13 +136,17 @@ Minimização (14/11/2026, migration `0013_athlete_birth_year_no_email.sql`): o 
 
 ### Busca pública de atletas
 
-`GET /athletes/search?q=` é público (não exige modo admin) e alimenta a busca da home. `q` é aparado e tem de 2 a 80 caracteres; fora disso, `400 VALIDATION_ERROR`. `page` (padrão 1) e `pageSize` (padrão 10, máximo 25). A resposta é `{ data, pagination }`, ordenada por nome, com apenas campos públicos: `id`, `name`, `gender`, `nationality`, `photoUrl`, `active`, `clubName` e `clubSlug` (clube ativo no tenant padrão, `null` sem vínculo). Nunca devolve o ano de nascimento. Atletas excluídos (`deletedAt`) ficam de fora; inativos aparecem, como no perfil público.
+`GET /athletes/search?q=` é público (não exige modo admin) e alimenta a busca da home. `q` é aparado e tem de 2 a 80 caracteres; fora disso, `400 VALIDATION_ERROR`. `page` (padrão 1) e `pageSize` (padrão 10, máximo 25). A resposta é `{ data, pagination }`, ordenada por nome, com apenas campos públicos: `id`, `publicCode`, `name`, `gender`, `nationality`, `photoUrl`, `active`, `clubName` e `clubSlug` (clube ativo no tenant padrão, `null` sem vínculo). Nunca devolve o ano de nascimento. Atletas excluídos (`deletedAt`) ficam de fora; inativos aparecem, como no perfil público.
 
 A busca ignora caixa e acentos ("jose" encontra "José") com `lower` e `translate` do Postgres, sem extensão, para as letras acentuadas do português. Vários termos separados por espaço (até 5) precisam aparecer todos no nome, em qualquer ordem. `%`, `_` e `` do usuário são escapados e valem como texto. A regra mora em `apps/api/src/domain/athlete-search.ts`. A rota é estática e o Fastify a prioriza sobre `/athletes/:id`.
 
+`q` com exatamente 6 dígitos, o primeiro de 1 a 9 (`isAthleteCode`, `packages/validators`), também encontra o atleta pelo código público, além do nome. Vale para a busca pública e para `GET /athletes?search=` do admin.
+
 ### Tenant
 
-O servidor aplica um tenant padrão em todas as consultas e escritas: `DEFAULT_TENANT_SLUG`, ou o único tenant cadastrado. `tenantId` enviado pelo cliente é ignorado. Atletas são globais (identidade entre federações); o vínculo com o tenant é a afiliação. O seletor de tenant chega com as organizações do Clerk.
+O servidor aplica um tenant padrão em todas as consultas e escritas: `DEFAULT_TENANT_SLUG`, ou o único tenant cadastrado. `tenantId` enviado pelo cliente é ignorado. Cada tenant é um perfil com tipo (`confederation`, `federation`, `club`, `private`). Todo atleta pertence a um tenant (`athletes.tenant_id`); avulsos ficam no tenant do torneio. Slugs de clube e de torneio são únicos por tenant. `GET /tenants` e `GET /tenants/:id` devolvem só `publicTenantColumns` (`id`, `name`, `slug`, `type`, `country`, `logoUrl`), nunca `admin_pin_hash`. O tenant por requisição, o PIN por perfil e as rotas `/p/[perfil]` estão em [`PLANO_PERFIS.md`](PLANO_PERFIS.md) (fases A2 e A3).
+
+**Código público do atleta:** todo atleta tem `publicCode`, inteiro de 6 dígitos de 100000 a 999999 (nunca começa com 0), sorteado com `crypto.randomInt` na criação (cadastro, CSV, avulso, importação de torneio) e mostrado no admin e no perfil público. É único entre todos os tenants e nunca reaproveitado, nem de atleta excluído: a alocação roda numa transação sob `pg_advisory_xact_lock` e sorteia de novo os códigos já usados. A regra mora em `apps/api/src/domain/athlete-code.ts` e `services/athlete-codes.ts`. Não é dado pessoal e entra em `publicAthleteColumns`.
 
 ### Endpoints
 
@@ -181,17 +185,18 @@ Enums:
 | `match_status` | `pending`, `in_progress`, `completed`, `walkover`, `retired` |
 | `ranking_status` | `active`, `inactive`, `archived` |
 | `registration_status` | `pending`, `approved`, `rejected` |
+| `tenant_type` | `confederation`, `federation`, `club`, `private` |
 
 Tabelas:
 
 | Tabela | Papel |
 |---|---|
-| `tenants` | Federação ou organização |
-| `clubs` | Clube de um tenant; slug único |
-| `athletes` | Atleta global; nome, gênero, ano de nascimento (opcional), nacionalidade |
+| `tenants` | Perfil: confederação, federação, clube ou privado (`type`); `admin_pin_hash` reservado para o PIN por perfil (A2) |
+| `clubs` | Clube de um tenant; slug único por tenant |
+| `athletes` | Atleta de um tenant (`tenant_id`); `public_code` (6 dígitos, único global, check 100000–999999), nome, gênero, ano de nascimento (opcional), nacionalidade |
 | `athlete_affiliations` | Vínculo histórico atleta ↔ clube ↔ tenant (`startedAt`, `endedAt`) |
 | `pairs` | Dupla de dois atletas numa disciplina |
-| `tournaments` | Torneio de um tenant, com status, nível, `pointsAwarded` e `courtCount` (quadras disponíveis para chamar partidas); slug único |
+| `tournaments` | Torneio de um tenant, com status, nível, `pointsAwarded` e `courtCount` (quadras disponíveis para chamar partidas); slug único por tenant |
 | `tournament_categories` | Categoria de um torneio: disciplina, formato, limite de inscrições, número de cabeças de chave, pontuação (`points_per_set`, `set_point_cap`, `sets_to_win`) e padrão do sorteio (`draw_config`) |
 | `tournament_registrations` | Inscrição numa categoria: `athleteId` (simples) XOR `pairId` (duplas, constraint `registrations_athlete_xor_pair`), seed, `status` e `notes`. Índices únicos parciais impedem o mesmo atleta ou dupla duas vezes na categoria (recusadas e excluídas não ocupam a vaga) |
 | `draws` | Chave de uma categoria; `published` bloqueia o ressorteio |
@@ -623,6 +628,7 @@ Uma entrega só está pronta quando:
 O que ainda não existe, em ordem aproximada. O detalhe está no [`PROGRESS.md`](../PROGRESS.md).
 
 - **Versão online (aprovada em 14/11/2026, plano em [`PLANO_ONLINE.md`](PLANO_ONLINE.md)):** custo zero, sem domínio próprio. Entra no ar com o PIN de admin endurecido; depois, Better Auth (no lugar do Clerk, que exige domínio próprio) com os papéis `federation_admin`, `tournament_organizer`, `referee`, `club_manager`, `athlete` e `public`, checados no guard global. Tudo o que depende de identidade (auditoria de aprovação e de resultados, gestão de usuários e papéis, notificações) espera por ele. O atleta guarda só nome, ano de nascimento e os dados esportivos (sem e-mail nem data completa).
+- **Perfis ([`PLANO_PERFIS.md`](PLANO_PERFIS.md)):** A2, tenant por requisição (`X-Tenant`) e PIN por perfil com PIN mestre; A3, site em `/p/[perfil]`; Fase B, importar atleta de outro perfil sugerido por nome normalizado + ano, mantendo o código; Fase C, perfil pai que exibe torneios e pontua no ranking a partir de filhos com vínculo aceito.
 - **Partidas:** autoria dos resultados (quem lançou; o histórico de quando e o quê já existe); barramento do placar ao vivo entre instâncias (hoje em memória).
 - **Ranking:** cache só se houver lentidão medida (Redis fora do plano: uma instância e tráfego baixo).
 - **Admin:** relatórios exportáveis além dos CSVs atuais (inscritos, ranking, resultados, classificação, atletas), notificações (dependem de provedor de e-mail/WhatsApp e de login), gestão de usuários e papéis.

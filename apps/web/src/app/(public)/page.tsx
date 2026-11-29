@@ -48,6 +48,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <input
             id="home-search"
+            aria-describedby="home-search-hint"
             name="q"
             type="search"
             defaultValue={query}
@@ -64,6 +65,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           Buscar
         </button>
       </form>
+      <p id="home-search-hint" className="-mt-6 text-sm text-muted-foreground">Busque por nome ou código</p>
 
       {query && (
         <Section id="search-title" title={`Resultados para “${query}”`}>

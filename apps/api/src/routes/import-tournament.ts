@@ -16,6 +16,7 @@ import {
 } from '../domain/tournament-import.js'
 import type { DrawFormat } from '../domain/placements.js'
 import { getDefaultTenantId } from '../tenant.js'
+import { allocateAthleteCodes } from '../services/athlete-codes.js'
 
 // POST /import/tournament: cria um torneio inteiro (categorias, atletas, clubes, duplas e inscrições) a partir das
 // linhas de uma planilha já lidas pelo navegador. POST /tournaments/:id/import: o mesmo, para dentro de um torneio
@@ -348,11 +349,12 @@ async function runImport(
 
       const today = new Date().toISOString().slice(0, 10)
       const athleteIdByRef = new Map<string, string>()
+      const codes = await allocateAthleteCodes(tx, [...resolved.values()].filter((p) => !p.id).length)
       for (const person of resolved.values()) {
         if (person.id) { athleteIdByRef.set(person.ref, person.id); continue }
         const id = randomUUID()
         await tx.insert(athletes).values({
-          id, name: person.ref_person.name, gender: person.gender, nationality: 'BR', active: true, guest: friendly,
+          id, tenantId, publicCode: codes.shift()!, name: person.ref_person.name, gender: person.gender, nationality: 'BR', active: true, guest: friendly,
           ...(friendly ? { guestTenantId: tenantId } : {}),
         })
         athleteIdByRef.set(person.ref, id)

@@ -97,6 +97,9 @@ export function AthleteSheet({
                     {athlete.active ? 'Ativo' : 'Inativo'}
                   </Badge>
                 </div>
+                <p className="text-sm text-muted-foreground">
+                  Código <span className="font-medium tabular-nums text-foreground">{athlete.publicCode}</span>
+                </p>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Calendar className="w-3.5 h-3.5 shrink-0" />
                   {athlete.birthYear != null

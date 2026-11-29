@@ -204,7 +204,7 @@ export async function TopRankings() {
 /** Atletas vêm de `GET /athletes/search` (só campos públicos); clubes são filtrados de `GET /clubs`. */
 export async function SearchResults({ query }: { query: string }) {
   if (query.length < SEARCH_MIN_LENGTH) {
-    return <EmptyNotice>Digite pelo menos {SEARCH_MIN_LENGTH} letras para buscar.</EmptyNotice>
+    return <EmptyNotice>Digite pelo menos {SEARCH_MIN_LENGTH} caracteres para buscar por nome ou código.</EmptyNotice>
   }
 
   const [athletes, clubs] = await Promise.all([loadAthleteSearch(query, SEARCH_RESULT_LIMIT), loadClubs()])
@@ -229,7 +229,10 @@ export async function SearchResults({ query }: { query: string }) {
                   <User className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words">{a.name}</span>
-                    {a.clubName && <span className="block text-xs font-normal text-muted-foreground">{a.clubName}</span>}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      Código <span className="tabular-nums">{a.publicCode}</span>
+                      {a.clubName && ` · ${a.clubName}`}
+                    </span>
                   </span>
                 </Link>
               </li>

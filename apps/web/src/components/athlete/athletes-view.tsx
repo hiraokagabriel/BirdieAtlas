@@ -16,6 +16,7 @@ import { GuestsPanel } from '@/components/athlete/guests-panel'
 
 export type AthleteRow = {
   id: string
+  publicCode: number
   name: string
   gender: 'M' | 'F'
   birthYear: number | null

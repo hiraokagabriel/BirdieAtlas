@@ -5,6 +5,7 @@ import { ApiError, apiFetch } from '@/lib/api'
 
 export interface Athlete {
   id: string
+  publicCode: number
   name: string
   gender: 'M' | 'F'
   nationality: string

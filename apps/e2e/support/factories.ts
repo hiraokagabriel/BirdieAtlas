@@ -19,6 +19,7 @@ export interface Athlete {
   id: string
   name: string
   gender: Gender
+  publicCode: number
 }
 export interface Club {
   id: string
@@ -88,13 +89,13 @@ export async function createAthlete(
   const gender = options.gender ?? 'M'
   const given = GIVEN_NAMES[gender][Math.floor(Math.random() * 8)] ?? 'Ana'
   const name = options.name ?? `${given} Teste ${uniqueTag()}`
-  const athlete = await api.post<{ id: string }>('/athletes', {
+  const athlete = await api.post<{ id: string; publicCode: number }>('/athletes', {
     name,
     gender,
     nationality: 'BR',
     ...(options.birthYear ? { birthYear: options.birthYear } : {}),
   })
-  return { id: athlete.id, name, gender }
+  return { id: athlete.id, name, gender, publicCode: athlete.publicCode }
 }
 
 /** Atletas com nomes ordenáveis e únicos (`Prefixo 01 tag`, `Prefixo 02 tag`...). */
