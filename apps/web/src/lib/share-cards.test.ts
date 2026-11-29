@@ -3,7 +3,12 @@ import {
   buildAthleteCard,
   buildRankingCard,
   buildTournamentCard,
+  PODIUMS_LAYOUT,
+  podiumBlockHeight,
+  podiumRows,
+  podiumsImageHeight,
   singleChampion,
+  type PodiumCategory,
   type PlacedRegistration,
   type TournamentCardInput,
 } from './share-cards'
@@ -86,6 +91,16 @@ describe('buildTournamentCard', () => {
     expect(Array.from(card.podium[0]?.first[0] ?? '').length).toBeLessThanOrEqual(30)
   })
 
+  it('limits each athlete of a pair, not the pair as a whole', () => {
+    const card = buildTournamentCard({
+      tournament,
+      categories: [{ id: 'c1', name: 'Duplas Mistas' }],
+      stats,
+      registrationsByCategory: new Map([['c1', [reg('Isabela Carvalho Albuquerque', 1, 'Camila Nunes')]]]),
+    })
+    expect(card.podium[0]?.first).toEqual(['Isabela Carvalho Albuquerque / Camila Nunes'])
+  })
+
   it('falls back to the raw level when it is unknown', () => {
     const card = buildTournamentCard({
       tournament: { ...tournament, level: 'galactic' },
@@ -164,5 +179,35 @@ describe('buildRankingCard', () => {
 
   it('returns no rows for an empty ranking', () => {
     expect(buildRankingCard({ name: 'R', discipline: 'MS', year: 2026, tenantName: 'F', entries: [] }).rows).toEqual([])
+  })
+})
+
+describe('podiumsImageHeight', () => {
+  const L = PODIUMS_LAYOUT
+  const fixed = L.padding * 2 + L.header + L.gap * 2 + L.panelPadding * 2 + L.panelTitle + L.footer
+  function cat(name: string, thirds: number): PodiumCategory {
+    return { name, first: ['A'], second: ['B'], third: Array.from({ length: thirds }, (_, i) => `C${i}`) }
+  }
+
+  it('gives the second athlete of a pair its own line', () => {
+    expect(podiumBlockHeight({ name: 'D', first: ['Ana / Bia'], second: ['Cris'], third: [] })).toBe(L.blockName + 2 * L.line + L.extraLine)
+  })
+
+  it('pairs categories in rows as tall as the tallest block', () => {
+    const rows = podiumRows([cat('1', 2), cat('2', 0), cat('3', 1)])
+    expect(rows.map((r) => r.categories.map((c) => c.name))).toEqual([['1', '2'], ['3']])
+    expect(rows.map((r) => r.height)).toEqual([L.blockName + 4 * L.line, L.blockName + 3 * L.line])
+  })
+
+  it('grows with the rows and the gaps between them', () => {
+    const one = podiumsImageHeight([cat('1', 2)])
+    expect(one).toBe(fixed + L.blockName + 4 * L.line)
+    expect(podiumsImageHeight([cat('1', 2), cat('2', 2), cat('3', 2)])).toBe(fixed + 2 * (L.blockName + 4 * L.line) + L.rowGap)
+  })
+
+  it('stops at the category cap and reserves one line for the "+ N categorias" note', () => {
+    const many = Array.from({ length: L.maxCategories + 5 }, (_, i) => cat(String(i), 2))
+    expect(podiumRows(many)).toHaveLength(L.maxCategories / L.columns)
+    expect(podiumsImageHeight(many)).toBe(podiumsImageHeight(many.slice(0, L.maxCategories)) + L.rowGap + L.line)
   })
 })

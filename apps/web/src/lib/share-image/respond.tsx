@@ -8,6 +8,8 @@ import { loadBrandFonts } from './fonts'
 interface RenderOptions<T> {
   load: ShareLoad<T>
   format: ShareImageFormat
+  /** Tamanho fora do padrão do formato (imagem com todos os pódios, de altura variável). */
+  size?: { width: number; height: number }
   render: (card: T, host: string) => ReactElement
   /** Título da imagem de fallback (ex.: "Atleta não encontrado"). */
   notFoundHeadline: string
@@ -18,10 +20,10 @@ interface RenderOptions<T> {
 const CACHE_OK = 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
 const CACHE_MISSING = 'public, max-age=60'
 
-async function toPng(element: ReactElement, format: ShareImageFormat, useBrandFonts: boolean): Promise<ArrayBuffer> {
+async function toPng(element: ReactElement, size: { width: number; height: number }, useBrandFonts: boolean): Promise<ArrayBuffer> {
   const fonts = useBrandFonts ? await loadBrandFonts() : []
   // O corpo é lido aqui para qualquer falha do Satori virar exceção tratável, e não um 500 no meio do stream.
-  return new ImageResponse(element, { ...SHARE_IMAGE_SIZES[format], ...(fonts.length > 0 ? { fonts } : {}) }).arrayBuffer()
+  return new ImageResponse(element, { ...size, ...(fonts.length > 0 ? { fonts } : {}) }).arrayBuffer()
 }
 
 /**
@@ -30,7 +32,7 @@ async function toPng(element: ReactElement, format: ShareImageFormat, useBrandFo
  * - ainda falhou: imagem de fallback;
  * - dado inexistente: fallback com 404; API fora do ar: fallback com 200 e sem cache.
  */
-export async function renderShareImage<T>({ load, format, render, notFoundHeadline, download }: RenderOptions<T>): Promise<Response> {
+export async function renderShareImage<T>({ load, format, size, render, notFoundHeadline, download }: RenderOptions<T>): Promise<Response> {
   const host = new URL(getSiteUrl()).host
   const fallback = <FallbackCard headline={load.status === 'not_found' ? notFoundHeadline : 'Badminton em um só lugar'} format={format} host={host} />
 
@@ -38,7 +40,8 @@ export async function renderShareImage<T>({ load, format, render, notFoundHeadli
   let png: ArrayBuffer | null = null
   for (const attempt of [{ el: element, fonts: true }, { el: element, fonts: false }, { el: fallback, fonts: false }]) {
     try {
-      png = await toPng(attempt.el, format, attempt.fonts)
+      // O fallback usa sempre o tamanho padrão do formato.
+      png = await toPng(attempt.el, attempt.el === fallback ? SHARE_IMAGE_SIZES[format] : (size ?? SHARE_IMAGE_SIZES[format]), attempt.fonts)
       element = attempt.el
       break
     } catch (err) {

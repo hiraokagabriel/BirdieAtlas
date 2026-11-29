@@ -352,6 +352,14 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
                   filename: shareImageFilename(tournament.name, 'story'),
                 }]
               : []),
+            // Todos os pódios numa imagem só (a story mostra até 3 categorias); com uma categoria, seria igual à story.
+            ...(tournament.status === 'completed' && categories.length > 1
+              ? [{
+                  label: 'Baixar imagem com todos os pódios',
+                  href: shareImagePath(`/t/${slug}`, { format: 'podiums', download: '1' }),
+                  filename: shareImageFilename(tournament.name, 'podios'),
+                }]
+              : []),
           ]}
         />
       </header>

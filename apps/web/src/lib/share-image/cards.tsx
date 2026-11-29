@@ -1,6 +1,9 @@
 import type { CSSProperties, ReactElement } from 'react'
 import {
   PODIUM_CATEGORY_LIMIT,
+  PODIUMS_LAYOUT,
+  podiumNameLines,
+  podiumRows,
   type AthleteCardModel,
   type PodiumCategory,
   type RankingCardModel,
@@ -199,6 +202,91 @@ export function TournamentCard({ model, format, host }: { model: TournamentCardM
     <div style={{ ...ROOT, flexDirection: portrait ? 'column' : 'row', padding: portrait ? 64 : 56, gap: portrait ? 28 : 48 }}>
       {info}
       {panel}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Todos os pódios (`?format=podiums`). Altura em `podiumsImageHeight`: cada medida vem de PODIUMS_LAYOUT.
+// ---------------------------------------------------------------------------
+const PODIUMS_MEDAL = 34
+const PODIUMS_MEDAL_GAP = 14
+
+function PodiumsLine({ place, name }: { place: number; name: string }): ReactElement {
+  const L = PODIUMS_LAYOUT
+  const [head = '', ...rest] = podiumNameLines(name)
+  const text: CSSProperties = { ...ELLIPSIS, fontSize: 28, fontWeight: place === 1 ? 700 : 500 }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: PODIUMS_MEDAL_GAP, height: L.line }}>
+        <Medal place={place} size={PODIUMS_MEDAL} />
+        <div style={{ ...text, flex: 1 }}>{head}</div>
+      </div>
+      {/* Parceiro da dupla alinhado ao primeiro nome, sem medalha. */}
+      {rest.map((partner, i) => (
+        <div key={i} style={{ ...text, height: L.extraLine, paddingLeft: PODIUMS_MEDAL + PODIUMS_MEDAL_GAP, lineHeight: 1 }}>{partner}</div>
+      ))}
+    </div>
+  )
+}
+
+function PodiumsBlock({ category }: { category: PodiumCategory }): ReactElement {
+  const L = PODIUMS_LAYOUT
+  const lines = [
+    ...category.first.map((name) => ({ place: 1, name })),
+    ...category.second.map((name) => ({ place: 2, name })),
+    ...category.third.map((name) => ({ place: 3, name })),
+  ]
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+      <div style={{ ...ELLIPSIS, height: L.blockName, fontSize: 24, letterSpacing: 1, textTransform: 'uppercase', color: BRAND.inkMuted }}>{category.name}</div>
+      {lines.map((line, i) => (
+        <PodiumsLine key={i} place={line.place} name={line.name} />
+      ))}
+    </div>
+  )
+}
+
+export function PodiumsCard({ model, host }: { model: TournamentCardModel; host: string }): ReactElement {
+  const L = PODIUMS_LAYOUT
+  const rows = podiumRows(model.podium)
+  const hidden = model.podium.length - rows.reduce((sum, row) => sum + row.categories.length, 0)
+  const title = titleFontSize(model.name, { large: 84, medium: 68, small: 54 })
+  return (
+    <div style={{ ...ROOT, flexDirection: 'column', padding: L.padding, gap: L.gap }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, height: L.header, justifyContent: 'space-between' }}>
+        <Brand size={34} />
+        {model.levelLabel && <Pill text={model.levelLabel} size={28} />}
+        <div style={{ display: 'flex', fontSize: title, fontWeight: 700, lineHeight: 0.98, textTransform: 'uppercase', lineClamp: 2 }}>{model.name}</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 34, color: BRAND.greenSoft }}>
+          <div style={{ display: 'flex' }}>{model.dateRange}</div>
+          {model.place && <div style={{ display: 'flex' }}>{model.place}</div>}
+        </div>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: L.panelPadding, borderRadius: 32, background: BRAND.paper, color: BRAND.ink }}>
+        <div style={{ display: 'flex', flexShrink: 0, height: L.panelTitle, fontSize: 40, fontWeight: 700, letterSpacing: 4, color: BRAND.green }}>PÓDIOS</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: L.rowGap }}>
+          {rows.map((row, i) => (
+            <div key={i} style={{ display: 'flex', gap: L.columnGap, height: row.height }}>
+              {row.categories.map((category, j) => (
+                <PodiumsBlock key={j} category={category} />
+              ))}
+              {row.categories.length < L.columns && <div style={{ display: 'flex', flex: 1 }} />}
+            </div>
+          ))}
+          {hidden > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', height: L.line, fontSize: 30, color: BRAND.inkMuted }}>
+              {`+ ${hidden} ${hidden === 1 ? 'categoria' : 'categorias'} na página do torneio`}
+            </div>
+          )}
+        </div>
+      </div>
+      <div style={{ display: 'flex', flexShrink: 0, height: L.footer, alignItems: 'center', justifyContent: 'space-between' }}>
+        <Footer host={host} />
+        <div style={{ display: 'flex', fontSize: 24, letterSpacing: 2, color: BRAND.greenSoft }}>
+          {`${model.podium.length} ${model.podium.length === 1 ? 'categoria' : 'categorias'}`}
+        </div>
+      </div>
     </div>
   )
 }

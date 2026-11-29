@@ -1,22 +1,30 @@
 import { parseShareFormat } from '@/lib/share'
 import { loadTournamentShare } from '@/lib/share-data'
-import { TournamentCard } from '@/lib/share-image/cards'
+import { PODIUMS_LAYOUT, podiumsImageHeight } from '@/lib/share-cards'
+import { PodiumsCard, TournamentCard } from '@/lib/share-image/cards'
 import { renderShareImage } from '@/lib/share-image/respond'
 
-// Imagem de compartilhamento do torneio: 1200x630 (padrão) ou `?format=portrait` (1080x1350, pódio).
-// `?download=1` devolve o PNG como anexo.
+// Imagem de compartilhamento do torneio: 1200x630 (padrão), `?format=portrait` (1080x1350, pódio) ou
+// `?format=podiums` (1080 de largura e altura conforme as categorias, com todos os pódios; sem pódio, sai a
+// versão portrait). `?download=1` devolve o PNG como anexo.
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const query = new URL(request.url).searchParams
-  const format = parseShareFormat(query.get('format'))
+  const requested = query.get('format')
+  const format = requested === 'podiums' ? 'portrait' : parseShareFormat(requested)
   const load = await loadTournamentShare(slug)
+  const podiums = requested === 'podiums' && load.status === 'ok' && load.card.podium.length > 0 ? load.card.podium : null
   return renderShareImage({
     load,
     format,
-    render: (card, host) => <TournamentCard model={card} format={format} host={host} />,
+    size: podiums ? { width: PODIUMS_LAYOUT.width, height: podiumsImageHeight(podiums) } : undefined,
+    render: (card, host) => (podiums ? <PodiumsCard model={card} host={host} /> : <TournamentCard model={card} format={format} host={host} />),
     notFoundHeadline: 'Torneio não encontrado',
     download: query.has('download')
-      ? { name: load.status === 'ok' ? load.card.name : slug, suffix: format === 'portrait' ? 'story' : undefined }
+      ? {
+          name: load.status === 'ok' ? load.card.name : slug,
+          suffix: podiums ? 'podios' : format === 'portrait' ? 'story' : undefined,
+        }
       : null,
   })
 }
