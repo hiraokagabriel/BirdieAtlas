@@ -13,6 +13,7 @@ import { PrintButton } from '@/components/shared/print-button'
 import { ExportCsvButton } from '@/components/shared/export-csv-button'
 import { ShareControl } from '@/components/shared/share-control'
 import { ChoiceGroup } from '@/components/ui/choice-group'
+import { profilePath } from '@/lib/profile'
 import { buildShareText, rankingDisplayName, shareImageFilename, shareImagePath, truncateText } from '@/lib/share'
 
 /** Dados vindos do servidor (page.tsx) para o controle de compartilhar. */
@@ -76,7 +77,7 @@ export function RankingView({ tenantSlug, share, initialRankingId }: { tenantSlu
   return (
     <div className="print-ranking-page space-y-8">
       <header className="space-y-3">
-        <BackLink />
+        <BackLink perfil={tenantSlug} />
         <div className="space-y-1">
           <h1 className="font-heading text-3xl font-bold leading-tight md:text-4xl">Ranking</h1>
           <p className="text-muted-foreground">Classificação oficial dos atletas filiados à federação.</p>
@@ -93,7 +94,7 @@ export function RankingView({ tenantSlug, share, initialRankingId }: { tenantSlu
             images={[
               {
                 label: 'Baixar imagem',
-                href: shareImagePath(`/r/${tenantSlug}`, activeRankingId ? { ranking: activeRankingId, download: '1' } : { download: '1' }),
+                href: shareImagePath(profilePath(tenantSlug, '/ranking'), activeRankingId ? { ranking: activeRankingId, download: '1' } : { download: '1' }),
                 filename: shareImageFilename(rankingTitle, 'top10'),
               },
             ]}
@@ -166,14 +167,14 @@ export function RankingView({ tenantSlug, share, initialRankingId }: { tenantSlu
                       </td>
 
                       <td className="min-w-0 px-2 py-1.5 font-medium">
-                        <Link href={`/a/${entry.athleteId}`} className="inline-flex min-h-11 items-center rounded-sm hover:underline">
+                        <Link href={profilePath(tenantSlug, `/a/${entry.athleteId}`)} className="inline-flex min-h-11 items-center rounded-sm hover:underline">
                           {entry.athlete?.name ?? '—'}
                         </Link>
                         {isDoubles && (
                           <>
                             {' / '}
                             {entry.athlete2Id ? (
-                              <Link href={`/a/${entry.athlete2Id}`} className="inline-flex min-h-11 items-center rounded-sm hover:underline">
+                              <Link href={profilePath(tenantSlug, `/a/${entry.athlete2Id}`)} className="inline-flex min-h-11 items-center rounded-sm hover:underline">
                                 {entry.athlete2?.name ?? '—'}
                               </Link>
                             ) : (

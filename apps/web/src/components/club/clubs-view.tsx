@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import Image from 'next/image'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -26,6 +28,7 @@ type Club = {
 }
 
 export function ClubsView() {
+  const perfil = useProfileSlug()
   const [search, setSearch] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
 
@@ -83,7 +86,7 @@ export function ClubsView() {
         <ul className={ROWS}>
           {filtered.map((club) => (
             <li key={club.id}>
-              <Link href={`/admin/clubs/${club.id}`} className={cn('flex min-h-14 items-center gap-3 px-4 py-2', ROW_LINK)}>
+              <Link href={profilePath(perfil, `/admin/clubs/${club.id}`)} className={cn('flex min-h-14 items-center gap-3 px-4 py-2', ROW_LINK)}>
                 <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-secondary">
                   {club.logoUrl
                     ? <Image unoptimized src={club.logoUrl} alt="" width={40} height={40} className="size-full bg-white object-contain p-0.5" />

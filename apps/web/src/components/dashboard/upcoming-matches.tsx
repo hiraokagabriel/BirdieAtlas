@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
@@ -34,6 +36,7 @@ function roundLabel(round: number): string {
 }
 
 export function UpcomingMatches() {
+  const perfil = useProfileSlug()
   const { data: matches, isPending, isError } = useQuery({
     queryKey: ['dashboard', 'upcoming-matches'],
     queryFn: () => apiFetch<UpcomingMatch[]>('/dashboard/upcoming-matches'),
@@ -97,7 +100,7 @@ export function UpcomingMatches() {
               })}
             </ul>
             <div className="border-t border-border px-4 py-1">
-              <Link href="/admin/live" className="inline-flex min-h-(--control-h) items-center gap-1.5 rounded-md text-sm font-semibold text-primary hover:underline">
+              <Link href={profilePath(perfil, '/admin/live')} className="inline-flex min-h-(--control-h) items-center gap-1.5 rounded-md text-sm font-semibold text-primary hover:underline">
                 {matches.length > LIMIT ? `Ver todas (${matches.length}) no Ao vivo` : 'Abrir o Ao vivo'}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>

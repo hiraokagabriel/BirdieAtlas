@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import { setAdminToken } from '@/lib/admin-token'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 
 // ---------------------------------------------------------------------------
 // useAdminMode
@@ -20,8 +21,9 @@ interface AdminSessionState {
 
 export function useAdminMode() {
   const queryClient = useQueryClient()
+  const perfil = useProfileSlug()
   const session = useQuery({
-    queryKey: ['admin-session'],
+    queryKey: ['admin-session', perfil],
     queryFn: () => apiFetch<AdminSessionState>('/admin/session'),
     staleTime: 30_000,
   })

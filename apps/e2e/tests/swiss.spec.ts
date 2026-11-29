@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { expectNoViolations } from '../support/axe.js'
 import { settle, THEMES, useTheme } from '../support/wcag-page.js'
@@ -124,7 +125,7 @@ test.describe('suíço (interface)', () => {
     const category = await createCategory(tournament.id, { drawType: 'swiss', name: `Suíço ${tag}` })
     await registerApproved(category.id, await createAthletes(6, { gender: 'M', prefix: 'SwUI' }))
 
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
     await page.getByLabel('Número de rodadas').fill('2')
     await page.getByRole('button', { name: 'Sortear chave' }).click()
@@ -145,7 +146,7 @@ test.describe('suíço (interface)', () => {
 
   test('o formato "Suíço" aparece no cadastro de categorias', async ({ page }) => {
     const tournament = await createTournament({ status: 'draft' })
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Configurações' }).click()
     await page.getByLabel('Formato').selectOption('swiss')
     await page.getByLabel('Nome da categoria').fill('Categoria suíça')
@@ -160,13 +161,13 @@ test.describe('suíço (interface)', () => {
       await nextRound(p.draw.id)
       await useTheme(page, theme)
 
-      await page.goto(`/t/${p.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}`)
       await expect(page.getByRole('columnheader', { name: 'Buchholz' })).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Folgas' })).toBeVisible()
       await settle(page)
       await expectNoViolations(page, `suíço público [${theme}]`)
 
-      await page.goto(`/admin/tournaments/${p.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${p.tournament.id}`)
       await page.getByRole('tab', { name: 'Chaveamento' }).click()
       await expect(page.getByRole('columnheader', { name: 'Buchholz' })).toBeVisible()
       await settle(page)

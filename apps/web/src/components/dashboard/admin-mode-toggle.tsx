@@ -1,6 +1,10 @@
 'use client'
 
 import { useRef, useState, type FormEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { apiFetch } from '@/lib/api'
+import { useProfileSlug } from '@/lib/use-profile-slug'
+import { profilePath } from '@/lib/profile'
 import { ShieldCheck, ShieldOff } from 'lucide-react'
 import { useAdminMode } from '@/hooks/use-admin-mode'
 import { cn } from '@/lib/utils'
@@ -100,6 +104,12 @@ function GateShell({ children }: { children: React.ReactNode }) {
 }
 
 function PinForm({ login }: { login: ReturnType<typeof useAdminMode>['login'] }) {
+  const perfil = useProfileSlug()
+  const tenant = useQuery({
+    queryKey: ['tenant-by-slug', perfil],
+    queryFn: () => apiFetch<{ name: string }>(`/tenants/by-slug/${encodeURIComponent(perfil)}`),
+    staleTime: 5 * 60_000,
+  })
   const [pin, setPin] = useState('')
   const [emptyError, setEmptyError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -121,6 +131,7 @@ function PinForm({ login }: { login: ReturnType<typeof useAdminMode>['login'] })
     <form onSubmit={handleSubmit} noValidate className="grid gap-4">
       <div className="grid gap-1">
         <h1 className="font-heading text-xl font-bold">Entrar como admin</h1>
+        <p className="text-sm font-medium">Perfil: {tenant.data?.name ?? perfil}</p>
         <p className="text-sm text-muted-foreground">A sessão vale 12 horas neste aparelho.</p>
       </div>
       <Field label="PIN de admin" error={error} required>
@@ -140,7 +151,10 @@ function PinForm({ login }: { login: ReturnType<typeof useAdminMode>['login'] })
       <Button type="submit" disabled={login.isPending}>
         {login.isPending ? 'Entrando...' : 'Entrar'}
       </Button>
-      <a href="/" className="text-center text-sm text-muted-foreground underline-offset-4 hover:underline">Voltar ao portal público</a>
+      <div className="flex justify-center gap-4 text-sm text-muted-foreground">
+        <a href={profilePath(perfil)} className="underline-offset-4 hover:underline">Portal público</a>
+        <a href="/" className="underline-offset-4 hover:underline">Trocar perfil</a>
+      </div>
     </form>
   )
 }

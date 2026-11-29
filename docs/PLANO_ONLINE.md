@@ -157,7 +157,7 @@ Por que assim:
    - Plugin **bearer**, que mantém o modelo atual de token em localStorage e `Authorization` (`admin-token.ts`, `api.ts:53`) e evita cookie entre sites (vercel.app × onrender.com).
    - Cadastro aberto **desligado**: usuários criados por um `federation_admin`.
    - Reset de senha pelo admin (plugin admin), sem precisar de e-mail.
-   - Papéis da spec numa coluna `role`. Tenant continua `DEFAULT_TENANT_SLUG`; o seletor de tenant fica para quando houver uma segunda federação.
+   - Papéis da spec numa coluna `role`. O tenant já vem por requisição (perfis, ver `PLANO_PERFIS.md`): a sessão do Better Auth substitui o PIN por perfil no guard, ligando a organização ao tenant.
 3. O guard continua o lugar único de autorização (`admin-guard.ts`): `isAdminRequest` passa a perguntar à sessão do Better Auth e ao papel.
 
 **Itens que dependem de identidade (Fase 6):**

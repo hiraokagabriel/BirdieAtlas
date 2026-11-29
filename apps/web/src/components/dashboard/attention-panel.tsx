@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, RefreshCw } from 'lucide-react'
@@ -14,6 +16,7 @@ const LIMIT = 6
 
 /** "Precisa de você": o que a federação tem de fazer agora, com a ação ao lado (template admin). */
 export function AttentionPanel() {
+  const perfil = useProfileSlug()
   const { data, isError, error, refetch } = useQuery(ATTENTION_QUERY)
 
   return (
@@ -48,7 +51,7 @@ export function AttentionPanel() {
                     <p className="break-words text-xs text-muted-foreground">{item.tournamentName}</p>
                   </div>
                   <Button asChild variant="outline" className="min-w-22 shrink-0">
-                    <Link href={`/admin/tournaments/${item.tournamentId}`}>
+                    <Link href={profilePath(perfil, `/admin/tournaments/${item.tournamentId}`)}>
                       {action}
                       <span className="sr-only"> {item.count} {text}, {item.tournamentName}</span>
                     </Link>
@@ -59,7 +62,7 @@ export function AttentionPanel() {
           </ul>
           {data.items.length > LIMIT && (
             <div className="border-t border-border px-4 py-1">
-              <Link href="/admin/tournaments" className="inline-flex min-h-(--control-h) items-center gap-1.5 rounded-md text-sm font-semibold text-primary hover:underline">
+              <Link href={profilePath(perfil, '/admin/tournaments')} className="inline-flex min-h-(--control-h) items-center gap-1.5 rounded-md text-sm font-semibold text-primary hover:underline">
                 Mais {data.items.length - LIMIT} nos torneios
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>

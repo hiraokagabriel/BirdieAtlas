@@ -1,105 +1,64 @@
-import { Suspense } from 'react'
 import type { Metadata } from 'next'
-import { Search } from 'lucide-react'
-import {
-  LiveNowHome,
-  LiveSkeleton,
-  RankingsSkeleton,
-  RecentTournaments,
-  SearchResults,
-  SearchSkeleton,
-  Section,
-  TopRankings,
-  TournamentsSkeleton,
-  UpcomingTournaments,
-} from '@/components/public/home-sections'
+import Link from 'next/link'
+import { unstable_rethrow } from 'next/navigation'
+import type { Paginated } from '@birdie-atlas/types'
+import { CreateProfileDialog } from '@/components/public/create-profile-dialog'
+import { EmptyNotice, ErrorNotice } from '@/components/public/notices'
+import { ROWS, ROW_LINK } from '@/components/public/rows'
+import { apiFetch } from '@/lib/api'
+import { profilePath } from '@/lib/profile'
+import type { Tenant } from '@/lib/public-data'
+import { cn } from '@/lib/utils'
 
-// Dados mudam a cada torneio; renderiza por requisição em vez de prerender no build.
+// Perfis mudam sem deploy; renderiza por requisição.
 export const dynamic = 'force-dynamic'
 
-const DESCRIPTION = 'Acompanhe torneios, resultados, rankings, atletas e clubes de badminton das federações.'
-
-function firstValue(value: string | string[] | undefined): string {
-  return (Array.isArray(value) ? value[0] : value)?.trim().slice(0, 80) ?? ''
+export const metadata: Metadata = {
+  title: 'Escolha um perfil · BirdieAtlas',
+  description: 'Escolha a confederação, federação ou clube para acompanhar torneios, resultados e rankings.',
 }
 
-/** Com busca, o título diz o que foi buscado (cada página precisa de um título próprio, WCAG 2.4.2). */
-export async function generateMetadata({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }): Promise<Metadata> {
-  const query = firstValue((await searchParams).q)
-  return {
-    title: query ? `Busca por “${query}” · BirdieAtlas` : 'BirdieAtlas · Torneios e rankings de badminton',
-    description: DESCRIPTION,
+const TYPE_LABEL: Record<Tenant['type'], string> = {
+  confederation: 'Confederação',
+  federation: 'Federação',
+  club: 'Clube',
+  private: 'Privado',
+}
+
+async function loadTenants(): Promise<Tenant[] | null> {
+  try {
+    return (await apiFetch<Paginated<Tenant>>('/tenants?pageSize=100')).data
+  } catch (err) {
+    unstable_rethrow(err)
+    return null
   }
 }
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
-  const query = firstValue((await searchParams).q)
+export default async function ProfilesPage() {
+  const tenants = await loadTenants()
 
   return (
-    <div className="space-y-8">
-      <h1 className="sr-only">Torneios, resultados e rankings de badminton</h1>
-
-      {/* Busca no topo: a forma mais curta de chegar a um atleta ou clube (docs/DESIGN.md, A Regra dos Dois Toques). */}
-      <form id="busca" action="/" method="get" role="search" className="flex gap-2">
-        <label htmlFor="home-search" className="sr-only">
-          Buscar atletas e clubes
-        </label>
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <input
-            id="home-search"
-            aria-describedby="home-search-hint"
-            name="q"
-            type="search"
-            defaultValue={query}
-            maxLength={80}
-            placeholder="Buscar atleta ou clube"
-            autoComplete="off"
-            className="h-11 w-full rounded-md border border-field-border bg-card pr-4 pl-12 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          />
-        </div>
-        <button
-          type="submit"
-          className="inline-flex h-11 shrink-0 items-center justify-center rounded-md bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-strong"
-        >
-          Buscar
-        </button>
-      </form>
-      <p id="home-search-hint" className="-mt-6 text-sm text-muted-foreground">Busque por nome ou código</p>
-
-      {query && (
-        <Section id="search-title" title={`Resultados para “${query}”`}>
-          <Suspense fallback={<SearchSkeleton />}>
-            <SearchResults query={query} />
-          </Suspense>
-        </Section>
-      )}
-
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
-        <div className="space-y-8">
-          <Suspense fallback={<LiveSkeleton />}>
-            <LiveNowHome />
-          </Suspense>
-
-          <Section id="upcoming-title" title="Próximos torneios">
-            <Suspense fallback={<TournamentsSkeleton />}>
-              <UpcomingTournaments />
-            </Suspense>
-          </Section>
-
-          <Section id="recent-title" title="Resultados recentes">
-            <Suspense fallback={<TournamentsSkeleton />}>
-              <RecentTournaments />
-            </Suspense>
-          </Section>
-        </div>
-
-        <Section id="rankings-title" anchor="ranking" title="Ranking">
-          <Suspense fallback={<RankingsSkeleton />}>
-            <TopRankings />
-          </Suspense>
-        </Section>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl">Escolha um perfil</h1>
+        <CreateProfileDialog />
       </div>
+      {tenants === null ? (
+        <ErrorNotice>Não foi possível carregar os perfis agora. Tente novamente em instantes.</ErrorNotice>
+      ) : tenants.length === 0 ? (
+        <EmptyNotice>Nenhum perfil criado ainda.</EmptyNotice>
+      ) : (
+        <ul className={ROWS}>
+          {tenants.map((t) => (
+            <li key={t.id} className="min-w-0">
+              <Link href={profilePath(t.slug)} className={cn('flex min-h-14 items-center gap-3 px-4 py-2 font-medium', ROW_LINK)}>
+                <span className="min-w-0 flex-1 break-words">{t.name}</span>
+                <span className="shrink-0 text-xs font-normal text-muted-foreground">{TYPE_LABEL[t.type]}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

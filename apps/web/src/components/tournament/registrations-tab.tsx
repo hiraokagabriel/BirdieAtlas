@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { CategoryPicker } from '@/components/shared/category-picker'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -63,11 +65,12 @@ interface Props {
 }
 
 export function RegistrationsTab({ tournamentId, tournamentStatus, categories, friendly = false, slug }: Props) {
+  const perfil = useProfileSlug()
   // Inscrição aprovada: cada nome (os dois da dupla) abre as partidas daquele atleta na página pública, em nova aba.
   const matchesLink = (status: string, athleteId: string | null | undefined, name: string) =>
     status === 'approved' && athleteId ? (
       <a
-        href={`/t/${slug}/jogador/${athleteId}`}
+        href={profilePath(perfil, `/t/${slug}/jogador/${athleteId}`)}
         target="_blank"
         rel="noreferrer"
         className="inline-flex min-h-6 items-center rounded-sm text-foreground underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-primary"
@@ -428,7 +431,7 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
                     {reg.status === 'approved' && reg.athleteId && (
                       // Página pública das partidas (a dupla tem as mesmas partidas nas páginas dos dois).
                       <a
-                        href={`/t/${slug}/jogador/${reg.athleteId}`}
+                        href={profilePath(perfil, `/t/${slug}/jogador/${reg.athleteId}`)}
                         target="_blank"
                         rel="noreferrer"
                         className={`${iconBtn} hover:bg-muted hover:text-foreground`}

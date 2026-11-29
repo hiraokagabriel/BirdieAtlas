@@ -2,12 +2,13 @@ import { unstable_rethrow } from 'next/navigation'
 import { checkContract } from './contract'
 import type { ApiErrorBody } from '@birdie-atlas/types'
 import { adminAuthHeaders } from '@/lib/admin-token'
-
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
 
 type ApiFetchOptions = Omit<RequestInit, 'body'> & {
   /** Automatically serializes the value as JSON and sets Content-Type header. */
   json?: unknown
+  /** Slug do perfil (`X-Tenant`); sem ele, usa o perfil da URL atual no navegador. */
+  tenant?: string
 }
 
 /** Erro lançado por `apiFetch`, já interpretado a partir do contrato `{ error, code, details }`. */
@@ -46,11 +47,12 @@ async function toApiError(res: Response): Promise<ApiError> {
 }
 
 export async function apiFetch<T>(path: string, options?: ApiFetchOptions): Promise<T> {
-  const { json, headers, ...rest } = options ?? {}
+  const { json, headers, tenant, ...rest } = options ?? {}
 
   // Cabeçalhos do chamador vencem; o token de admin (modo PIN) só entra no navegador.
   const merged = new Headers(headers)
   if (json !== undefined && !merged.has('Content-Type')) merged.set('Content-Type', 'application/json')
+  if (tenant && !merged.has('X-Tenant')) merged.set('X-Tenant', tenant)
   for (const [name, value] of Object.entries(adminAuthHeaders())) if (!merged.has(name)) merged.set(name, value)
 
   const res = await fetch(`${API_URL}${path}`, {

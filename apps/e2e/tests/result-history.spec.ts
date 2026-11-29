@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { prepareTournament, scoreUntilDecided } from '../support/factories.js'
 
@@ -69,7 +70,7 @@ test('no diálogo de resultado, o histórico mostra a correção', async ({ page
   await api.post(`/draws/matches/${match!.id}/result`, { status: 'completed', sets: sets([[21, 10], [21, 11]]) })
   await api.post(`/draws/matches/${match!.id}/result`, { status: 'completed', sets: sets([[21, 10], [21, 12]]) })
 
-  await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Chaveamento', exact: true }).click()
   await page.getByRole('button', { name: /Abrir resultado/ }).first().click()
   const dialog = page.getByRole('dialog', { name: /Editar resultado/ })

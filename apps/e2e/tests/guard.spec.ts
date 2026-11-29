@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall, setAdminMode } from '../support/api.js'
 import {
   createAthlete,
@@ -121,17 +122,17 @@ test.describe('API', () => {
 
 test.describe('interface', () => {
   test('as páginas públicas seguem funcionando', async ({ page }) => {
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Próximos torneios' }).getByRole('link').first()).toBeVisible()
 
-    await page.goto(`/t/${playing.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${playing.tournament.slug}`)
     await expect(page.getByRole('heading', { level: 1, name: playing.tournament.name })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Chave de Simples Masculino' })).toBeVisible()
   })
 
   test('mudar o status de um torneio mostra a mensagem do servidor e não altera nada', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${draftTournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${draftTournament.id}`)
     await expect(page.getByText('Rascunho', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Abrir inscrições' }).click()
 
@@ -144,7 +145,7 @@ test.describe('interface', () => {
   })
 
   test('lançar resultado mostra a mensagem no próprio diálogo', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${playing.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${playing.tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
     await page.getByRole('button', { name: /^(?!.*vencedor).*Abrir resultado/ }).first().click()
 
@@ -161,7 +162,7 @@ test.describe('interface', () => {
   })
 
   test('a lista de atletas do admin mostra o erro em vez de ficar carregando', async ({ page }) => {
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await expect(page.getByRole('heading', { level: 2, name: 'Atletas' })).toBeVisible()
     // GET /athletes é leitura de admin: o 403 precisa virar uma mensagem na tela (a tela trata o estado de erro).
     await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toContainText('Acesso negado', { timeout: 20_000 }) // o TanStack Query tenta 3 vezes antes de falhar
@@ -169,7 +170,7 @@ test.describe('interface', () => {
   })
 
   test('a aba Inscrições do torneio mostra o erro em vez de "nenhum inscrito"', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${playing.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${playing.tournament.id}`)
     // GET /registrations/tournament/:id é leitura de admin: o 403 não pode virar uma lista vazia.
     await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toContainText('Acesso negado', { timeout: 20_000 })
     await expect(page.getByText('Nenhum inscrito nesta categoria ainda.')).toHaveCount(0)
@@ -177,7 +178,7 @@ test.describe('interface', () => {
 
   test('criar atleta pelo modal mostra o erro e não cria nada', async ({ page }) => {
     const name = `Fulano Barrado ${Date.now().toString(36)}`
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await page.getByRole('button', { name: 'Novo atleta' }).click()
     await page.getByPlaceholder('ex: João Silva').fill(name)
     await page.getByRole('button', { name: 'Criar atleta' }).click()
@@ -197,7 +198,7 @@ test.describe('depois de restaurar', () => {
     const athlete = await createAthlete({ name: `Restaurado ${Date.now().toString(36)}` })
     expect(athlete.id).toBeTruthy()
 
-    await page.goto(`/admin/tournaments/${draftTournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${draftTournament.id}`)
     await page.getByRole('button', { name: 'Abrir inscrições' }).click()
     await expect(page.getByText('Inscrições abertas', { exact: true })).toBeVisible()
     expect((await api.get<Tournament>(`/tournaments/${draftTournament.id}`)).status).toBe('registration_open')

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { API_URL } from '../support/env.js'
+import { API_URL, PROFILE_PATH } from '../support/env.js'
 import { affiliate, completeTournament, createAthlete, createClub, prepareTournament, scheduleMatch, type PreparedTournament } from '../support/factories.js'
 
 // Relatórios em CSV: resultados, agenda e classificação (públicos) e listas de atletas (admin).
@@ -85,7 +85,7 @@ test.describe('relatórios CSV', () => {
   })
 
   test('o admin baixa resultados e classificação pelos botões do torneio', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${done.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${done.tournament.id}`)
     for (const [label, suffix] of [['Exportar resultados', /resultados\.csv$/], ['Exportar agenda', /agenda\.csv$/], ['Exportar classificação', /classificacao\.csv$/]] as const) {
       const downloadPromise = page.waitForEvent('download')
       await page.getByRole('button', { name: label }).click()
@@ -94,7 +94,7 @@ test.describe('relatórios CSV', () => {
   })
 
   test('o admin baixa a lista de atletas pelo botão', async ({ page }) => {
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Exportar atletas' }).click()
     expect((await downloadPromise).suggestedFilename()).toMatch(/atletas\.csv$/)
@@ -102,7 +102,7 @@ test.describe('relatórios CSV', () => {
 
   test('o admin baixa os atletas do clube pelo botão', async ({ page }) => {
     const club = await createClub()
-    await page.goto(`/admin/clubs/${club.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/clubs/${club.id}`)
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Exportar atletas' }).click()
     expect((await downloadPromise).suggestedFilename()).toMatch(/-atletas\.csv$/)

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { affiliate, createAthlete, createCategory, createClub, createTournament, uniqueTag, type Athlete } from '../support/factories.js'
 
@@ -33,7 +34,7 @@ test.describe('inscrições pela interface', () => {
     const first = await createAthlete({ name: `Inscrito Um ${tag}`, gender: 'M' })
     const second = await createAthlete({ name: `Inscrito Dois ${tag}`, gender: 'M' })
 
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await enroll(page, first)
     await expect(page.getByRole('button', { name: `Aprovar inscrição de ${first.name}` })).toBeVisible()
 
@@ -67,7 +68,7 @@ test.describe('inscrições pela interface', () => {
     const woman = await createAthlete({ name: `Atleta Feminina ${tag}`, gender: 'F' })
     const man = await createAthlete({ name: `Atleta Masculino ${tag}`, gender: 'M' })
 
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('button', { name: 'Inscrever' }).click()
     await page.getByRole('searchbox', { name: 'Buscar atleta' }).fill(tag)
     const select = page.getByRole('combobox', { name: /^Atleta/ })
@@ -96,7 +97,7 @@ test.describe('inscrições pela interface', () => {
     const tournament = await createTournament({ status: 'registration_open' })
     await createCategory(tournament.id)
     await api.post(`/tournaments/${tournament.id}/transition`, { to: 'cancelled' })
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await expect(page.getByText('Torneio encerrado: inscrições bloqueadas')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Inscrever' })).toHaveCount(0)
   })
@@ -111,7 +112,7 @@ test.describe('inscrições pela interface', () => {
     const withoutClub = await createAthlete({ name, gender: 'M' })
     await affiliate(withClub.id, club.id)
 
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('button', { name: 'Inscrever' }).click()
     await page.getByRole('searchbox', { name: 'Buscar atleta' }).fill(name)
     const select = page.getByRole('combobox', { name: /^Atleta/ })

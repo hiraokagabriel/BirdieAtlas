@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { expectNoViolations } from '../support/axe.js'
 import { settle, THEMES, useTheme } from '../support/wcag-page.js'
@@ -22,7 +23,7 @@ interface TournamentRow {
 }
 
 async function fillForm(page: import('@playwright/test').Page, name: string, options: { friendly?: boolean; slug?: string } = {}) {
-  await page.goto('/admin/tournaments')
+  await page.goto(`${PROFILE_PATH}/admin/tournaments`)
   await page.getByRole('button', { name: 'Novo torneio' }).click()
   const dialog = page.getByRole('dialog', { name: 'Novo torneio' })
   if (options.friendly) await dialog.locator('label', { hasText: 'Amistoso' }).click()
@@ -61,12 +62,12 @@ test.describe('criar torneio pela tela', () => {
     const id = page.url().split('/').pop()!
     expect((await api.get<TournamentRow>(`/tournaments/${id}`)).kind).toBe('friendly')
 
-    await page.goto('/admin/tournaments')
+    await page.goto(`${PROFILE_PATH}/admin/tournaments`)
     await expect(page.getByRole('link', { name: new RegExp(name) }).getByText('Amistoso', { exact: true })).toBeVisible()
   })
 
   test('valida os campos e recusa endereço repetido', async ({ page }) => {
-    await page.goto('/admin/tournaments')
+    await page.goto(`${PROFILE_PATH}/admin/tournaments`)
     await page.getByRole('button', { name: 'Novo torneio' }).click()
     const dialog = page.getByRole('dialog', { name: 'Novo torneio' })
     await dialog.getByRole('button', { name: 'Criar torneio' }).click()
@@ -89,7 +90,7 @@ test.describe('criar torneio pela tela', () => {
   for (const theme of THEMES) {
     test(`diálogo de criação sem violações de acessibilidade (${theme})`, async ({ page }) => {
       await useTheme(page, theme)
-      await page.goto('/admin/tournaments')
+      await page.goto(`${PROFILE_PATH}/admin/tournaments`)
       await page.getByRole('button', { name: 'Novo torneio' }).click()
       await expect(page.getByRole('dialog', { name: 'Novo torneio' })).toBeVisible()
       await settle(page)
@@ -142,7 +143,7 @@ test.describe('torneio amistoso', () => {
     const p = await prepareTournament({ athleteCount: 4, kind: 'friendly' })
     await completeTournament(p)
 
-    await page.goto(`/admin/tournaments/${p.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${p.tournament.id}`)
     await expect(page.getByText('Amistoso', { exact: true }).first()).toBeVisible()
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
     await expect(page.getByText(/Torneio amistoso: não pontua em rankings/)).toBeVisible()

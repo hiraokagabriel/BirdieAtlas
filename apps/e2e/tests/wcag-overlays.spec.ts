@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { expectNoViolations } from '../support/axe.js'
 import { playWholeDraw, prepareTournament } from '../support/factories.js'
 import { prepareWcagData, type WcagData } from '../support/wcag-data.js'
@@ -28,7 +29,7 @@ const expectOpenDialog = async (page: Page, name: string | RegExp) => {
 const openTab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true }).click()
 
 async function openBracketMatch(page: Page, tournamentId: string, matchName: RegExp): Promise<void> {
-  await page.goto(`/admin/tournaments/${tournamentId}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournamentId}`)
   await openTab(page, 'Chaveamento')
   await page.getByRole('button', { name: matchName }).first().click()
 }
@@ -37,7 +38,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'menu de tema (público)',
     open: async (page) => {
-      await page.goto('/')
+      await page.goto(PROFILE_PATH)
       await page.getByRole('button', { name: 'Alterar tema' }).click()
       await expect(page.getByRole('menu')).toBeVisible()
     },
@@ -45,7 +46,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'menu de tema (admin)',
     open: async (page) => {
-      await page.goto('/admin')
+      await page.goto(`${PROFILE_PATH}/admin`)
       await page.getByRole('button', { name: 'Alterar tema' }).click()
       await expect(page.getByRole('menu')).toBeVisible()
     },
@@ -54,7 +55,7 @@ const overlays: OverlayCase[] = [
     name: 'toast de link copiado (compartilhar)',
     open: async (page) => {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-      await page.goto(`/t/${data.completed.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${data.completed.tournament.slug}`)
       await page.getByRole('button', { name: 'Compartilhar' }).click()
       await expect(page.getByText('Link copiado').first()).toBeVisible()
     },
@@ -62,7 +63,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'toast de erro (ranking duplicado)',
     open: async (page) => {
-      await page.goto('/admin/rankings')
+      await page.goto(`${PROFILE_PATH}/admin/rankings`)
       await page.getByRole('button', { name: 'Novo ranking' }).click()
       await page.getByLabel(/^Nome/).fill(data.ranking.name)
       await page.getByRole('button', { name: 'Criar ranking' }).click()
@@ -99,7 +100,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'resultado: editar (partida encerrada)',
     open: async (page) => {
-      await page.goto(`/admin/tournaments/${data.readyToFinalize.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.readyToFinalize.tournament.id}`)
       await openTab(page, 'Chaveamento')
       await page.getByRole('button', { name: /Abrir resultado/ }).first().click()
       await expectOpenDialog(page, 'Editar resultado')
@@ -108,7 +109,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'agenda: agendar partida',
     open: async (page) => {
-      await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
       await openTab(page, 'Agenda')
       await page.getByRole('button', { name: /^Agendar partida/ }).first().click()
       await expectOpenDialog(page, /Agendar Partida/)
@@ -117,7 +118,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'agenda automática: formulário',
     open: async (page) => {
-      await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
       await openTab(page, 'Agenda')
       await page.getByRole('button', { name: 'Gerar agenda automática' }).click()
       await expectOpenDialog(page, /agenda/i)
@@ -126,7 +127,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'agenda automática: pré-visualização',
     open: async (page) => {
-      await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
       await openTab(page, 'Agenda')
       await page.getByRole('button', { name: 'Gerar agenda automática' }).click()
       await dialog(page).getByRole('button', { name: /Pré-visualizar/ }).click()
@@ -136,7 +137,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'encerrar campeonato: confirmação',
     open: async (page) => {
-      await page.goto(`/admin/tournaments/${data.readyToFinalize.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.readyToFinalize.tournament.id}`)
       await page.getByRole('button', { name: 'Encerrar campeonato' }).click()
       await expectOpenDialog(page, 'Encerrar Campeonato')
     },
@@ -144,7 +145,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'encerrar campeonato: erro (chaves incompletas)',
     open: async (page) => {
-      await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
       await page.getByRole('button', { name: 'Encerrar campeonato' }).click()
       await dialog(page).getByRole('button', { name: 'Confirmar encerramento' }).click()
       await expect(dialog(page).getByRole('alert')).toBeVisible()
@@ -156,7 +157,7 @@ const overlays: OverlayCase[] = [
       // Torneio próprio: encerrar muda o status, então não dá para reaproveitar o dos outros casos.
       const own = await prepareTournament({ athleteCount: 4, name: `Encerrar ${data.tag} ${Date.now().toString(36)}` })
       await playWholeDraw(own.draw.id)
-      await page.goto(`/admin/tournaments/${own.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${own.tournament.id}`)
       await page.getByRole('button', { name: 'Encerrar campeonato' }).click()
       await dialog(page).getByRole('button', { name: 'Confirmar encerramento' }).click()
       await expect(dialog(page).getByText('Campeonato encerrado com sucesso!')).toBeVisible()
@@ -165,7 +166,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'atleta: sheet de detalhes',
     open: async (page) => {
-      await page.goto('/admin/athletes')
+      await page.goto(`${PROFILE_PATH}/admin/athletes`)
       await page.getByRole('searchbox', { name: /Buscar atletas/ }).fill(data.champion.name)
       await page.getByRole('button', { name: new RegExp(data.champion.name) }).first().click()
       await expectOpenDialog(page, data.champion.name)
@@ -174,7 +175,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'atleta: novo (formulário)',
     open: async (page) => {
-      await page.goto('/admin/athletes')
+      await page.goto(`${PROFILE_PATH}/admin/athletes`)
       await page.getByRole('button', { name: 'Novo atleta' }).click()
       await expectOpenDialog(page, 'Novo atleta')
     },
@@ -182,7 +183,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'atleta: novo (erros de validação)',
     open: async (page) => {
-      await page.goto('/admin/athletes')
+      await page.goto(`${PROFILE_PATH}/admin/athletes`)
       await page.getByRole('button', { name: 'Novo atleta' }).click()
       await dialog(page).getByLabel('Ano de nascimento').fill('1800')
       await dialog(page).getByRole('button', { name: 'Criar atleta' }).click()
@@ -192,7 +193,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'atleta: importar CSV (com pré-visualização)',
     open: async (page) => {
-      await page.goto('/admin/athletes')
+      await page.goto(`${PROFILE_PATH}/admin/athletes`)
       await page.getByRole('button', { name: 'Importar CSV' }).click()
       await expectOpenDialog(page, /Importar atletas/)
       await dialog(page).locator('input[type="file"]').setInputFiles({
@@ -206,7 +207,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'clube: novo (formulário)',
     open: async (page) => {
-      await page.goto('/admin/clubs')
+      await page.goto(`${PROFILE_PATH}/admin/clubs`)
       await page.getByRole('button', { name: 'Novo clube' }).click()
       await expectOpenDialog(page, 'Novo clube')
     },
@@ -214,7 +215,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'clube: novo (erros de validação)',
     open: async (page) => {
-      await page.goto('/admin/clubs')
+      await page.goto(`${PROFILE_PATH}/admin/clubs`)
       await page.getByRole('button', { name: 'Novo clube' }).click()
       await dialog(page).getByRole('button', { name: 'Criar clube' }).click()
       await expect(dialog(page).getByText('Nome é obrigatório')).toBeVisible()
@@ -223,7 +224,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'clube: editar',
     open: async (page) => {
-      await page.goto(`/admin/clubs/${data.club.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/clubs/${data.club.id}`)
       await page.getByRole('button', { name: 'Editar clube' }).click()
       await expectOpenDialog(page, /Editar clube/)
     },
@@ -231,7 +232,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'dupla: nova',
     open: async (page) => {
-      await page.goto('/admin/pairs')
+      await page.goto(`${PROFILE_PATH}/admin/pairs`)
       await page.getByRole('button', { name: 'Nova dupla' }).first().click()
       await expectOpenDialog(page, /dupla/i)
     },
@@ -239,7 +240,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'dupla: editar',
     open: async (page) => {
-      await page.goto('/admin/pairs')
+      await page.goto(`${PROFILE_PATH}/admin/pairs`)
       await expect(page.getByText(/Parceiro Acessível/).first()).toBeVisible()
       await page.getByRole('button', { name: /^Editar dupla/ }).first().click()
       await expectOpenDialog(page, /dupla/i)
@@ -248,7 +249,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'inscrições: formulário de inscrição',
     open: async (page) => {
-      await page.goto(`/admin/tournaments/${data.open.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.open.tournament.id}`)
       await page.getByRole('button', { name: 'Inscrever' }).click()
       await expect(page.getByLabel('Buscar atleta')).toBeVisible()
     },
@@ -256,7 +257,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'inscrições: recusar (motivo)',
     open: async (page) => {
-      await page.goto(`/admin/tournaments/${data.open.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.open.tournament.id}`)
       await page.getByRole('button', { name: /^Recusar inscrição de/ }).first().click()
       await expect(page.getByLabel('Motivo da recusa')).toBeVisible()
     },
@@ -264,7 +265,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'ranking: novo (formulário)',
     open: async (page) => {
-      await page.goto('/admin/rankings')
+      await page.goto(`${PROFILE_PATH}/admin/rankings`)
       await page.getByRole('button', { name: 'Novo ranking' }).click()
       await expect(page.getByRole('heading', { name: 'Novo Ranking' })).toBeVisible()
     },
@@ -272,7 +273,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'ranking: editar',
     open: async (page) => {
-      await page.goto(`/admin/rankings/${data.ranking.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/rankings/${data.ranking.id}`)
       await page.getByRole('button', { name: 'Editar', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Editar Ranking' })).toBeVisible()
     },
@@ -280,7 +281,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'ranking: regras de pontos (select aberto)',
     open: async (page) => {
-      await page.goto(`/admin/rankings/${data.ranking.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/rankings/${data.ranking.id}`)
       await openTab(page, 'Regras de Pontos')
       await page.getByRole('button', { name: 'Nova Regra' }).click()
       await page.getByRole('combobox', { name: /Nível do Torneio/ }).click()
@@ -290,7 +291,7 @@ const overlays: OverlayCase[] = [
   {
     name: 'ao vivo: confirmar encerramento da partida',
     open: async (page) => {
-      await page.goto('/admin/live')
+      await page.goto(`${PROFILE_PATH}/admin/live`)
       await page.getByLabel('Torneio').selectOption({ label: data.running.tournament.name })
       await page.getByRole('button', { name: /^Quadra 1/ }).click()
       await page.getByRole('button', { name: 'Cancelar início da partida' }).click()

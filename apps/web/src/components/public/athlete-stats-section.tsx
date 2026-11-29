@@ -3,6 +3,7 @@ import { ErrorNotice, EmptyNotice } from '@/components/public/notices'
 import { INLINE_LINK, ROWS } from '@/components/public/rows'
 import { STAT_GRID, StatTile } from '@/components/public/stat-tile'
 import { cn } from '@/lib/utils'
+import { profilePath } from '@/lib/profile'
 import type { AthleteStats, StatsSummary } from '@/lib/public-athlete'
 
 const percent = (value: number) => `${String(value).replace('.', ',')}%`
@@ -35,7 +36,7 @@ export function SummaryTiles({ summary, extra }: { summary: StatsSummary; extra?
 }
 
 /** Seção "Partidas" do perfil: números gerais e as últimas cinco partidas. `stats` nulo = a API falhou. */
-export function AthleteStatsSection({ stats }: { stats: AthleteStats | null }) {
+export function AthleteStatsSection({ stats, perfil }: { stats: AthleteStats | null; perfil: string }) {
   return (
     <section aria-labelledby="matches-title" className="space-y-3">
       <h2 id="matches-title" className="text-2xl">
@@ -62,14 +63,14 @@ export function AthleteStatsSection({ stats }: { stats: AthleteStats | null }) {
                     {m.opponents.map((o, i) => (
                       <span key={o.id}>
                         {i > 0 && ' / '}
-                        <Link href={`/a/${o.id}`} className={`inline-flex min-h-11 items-center ${INLINE_LINK}`}>
+                        <Link href={profilePath(perfil, `/a/${o.id}`)} className={`inline-flex min-h-11 items-center ${INLINE_LINK}`}>
                           {o.name}
                         </Link>
                       </span>
                     ))}
                   </p>
                   <p className="break-words text-xs text-muted-foreground">
-                    <Link href={`/t/${m.tournamentSlug}`} className={INLINE_LINK}>
+                    <Link href={profilePath(perfil, `/t/${m.tournamentSlug}`)} className={INLINE_LINK}>
                       {m.tournamentName}
                     </Link>
                     {' · '}

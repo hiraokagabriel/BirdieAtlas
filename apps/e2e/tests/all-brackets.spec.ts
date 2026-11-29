@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import {
   createAthletes, createCategory, createTournament, generateDraw, publishDraw, registerApproved, uniqueTag,
@@ -37,7 +38,7 @@ test('API devolve só as chaves publicadas, em ordem de disciplina; rascunho é 
 
 test('página mostra cada chave e o PDF tem uma categoria por página', async ({ page }) => {
   const t = await tournamentWithBrackets()
-  await page.goto(`/t/${t.slug}/chaves`)
+  await page.goto(`${PROFILE_PATH}/t/${t.slug}/chaves`)
   await expect(page.getByRole('heading', { level: 1, name: `Chaves · ${t.name}` })).toBeVisible()
   const sections = page.getByRole('region', { name: /^Chave de/ })
   await expect(sections).toHaveCount(2)
@@ -51,7 +52,7 @@ test('página mostra cada chave e o PDF tem uma categoria por página', async ({
 
 test('o link "Todas as chaves em PDF" sai da chave pública', async ({ page }) => {
   const t = await tournamentWithBrackets()
-  await page.goto(`/t/${t.slug}`)
+  await page.goto(`${PROFILE_PATH}/t/${t.slug}`)
   await page.getByRole('link', { name: 'Todas as chaves em PDF' }).click()
   await expect(page).toHaveURL(new RegExp(`/t/${t.slug}/chaves$`))
 })
@@ -70,7 +71,7 @@ test('formatos variados (8, 32, todos contra todos, grupos): exatamente uma pág
     await registerApproved(cat.id, await createAthletes(s.n, { gender: s.g, prefix: `${s.g}${s.n} ${tag}` }))
     await publishDraw((await generateDraw(cat.id)).id)
   }
-  await page.goto(`/t/${t.slug}/chaves`)
+  await page.goto(`${PROFILE_PATH}/t/${t.slug}/chaves`)
   await expect(page.getByRole('heading', { level: 2 })).toHaveCount(4)
   await expect(page.getByText('Carregando classificação...')).toHaveCount(0)
   await page.emulateMedia({ media: 'print' })

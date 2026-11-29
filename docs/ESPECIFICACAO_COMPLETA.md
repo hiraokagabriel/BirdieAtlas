@@ -61,6 +61,12 @@ docs/                     especificação, redesign e contratos de API
 
 ## Rotas web
 
+**Perfis (A3):** todas as rotas abaixo, admin e públicas, ficam sob o prefixo do perfil, `/p/[perfil]` (slug do tenant): `/admin` é `/p/[perfil]/admin`, `/t/[slug]` é `/p/[perfil]/t/[slug]`, `/telao/[slug]` é `/p/[perfil]/telao/[slug]`, e `/r/[tenantSlug]` vira `/p/[perfil]/ranking`. O layout `app/p/[perfil]/layout.tsx` resolve o perfil (`GET /tenants/by-slug`) e responde 404 se não existir. No navegador, `apiFetch` lê o perfil da URL e envia `X-Tenant`; no servidor, as páginas passam `{ tenant: perfil }`. O token de admin fica no `localStorage` por perfil (`birdie_admin_token:<slug>`).
+
+- `/` lista os perfis (nome e tipo) com link para `/p/<slug>`, e "Criar perfil" (diálogo com nome, slug, tipo, PIN do perfil e PIN mestre; sem `ADMIN_PIN` na API, o PIN mestre não é pedido).
+- Redirects temporários (307, `next.config.ts`): `/t/*`, `/a/*`, `/c/*`, `/telao/*` e `/admin/*` vão para `/p/<NEXT_PUBLIC_DEFAULT_PROFILE ou fpb-sp>/...`; `/r/:slug` vai para `/p/:slug/ranking`.
+- `/offline`, `/manifest.webmanifest` e `/pwa-icon/*` ficam fora do prefixo; o app instalável abre em `/`.
+
 Admin, sob `/admin`, identificando registros por `id`:
 
 | Rota | Conteúdo |

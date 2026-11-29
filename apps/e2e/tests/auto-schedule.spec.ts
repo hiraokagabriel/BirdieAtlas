@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { apiCall } from '../support/api.js'
 import { listMatches, prepareTournament, type Match, type PreparedTournament } from '../support/factories.js'
 
@@ -48,7 +49,7 @@ function assertNoAthleteConflicts(matches: readonly Match[]): void {
 }
 
 test('pré-visualiza sem gravar, aplica e a agenda respeita atletas e quadras', async ({ page }) => {
-  await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
   await expect(page.getByText('Sem horário definido')).toBeVisible()
 
@@ -98,7 +99,7 @@ test('com tudo agendado, uma nova pré-visualização não tem partidas para pla
     expect(applied.ok).toBe(true)
   }
 
-  await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
   await page.getByRole('button', { name: 'Gerar agenda automática' }).click()
   const dialog = page.getByRole('dialog', { name: 'Gerar agenda automática' })
@@ -117,7 +118,7 @@ test('com tudo agendado, uma nova pré-visualização não tem partidas para pla
 })
 
 test('valida os parâmetros do formulário antes de chamar a API', async ({ page }) => {
-  await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
   await page.getByRole('button', { name: 'Gerar agenda automática' }).click()
   const dialog = page.getByRole('dialog', { name: 'Gerar agenda automática' })
@@ -129,7 +130,7 @@ test('valida os parâmetros do formulário antes de chamar a API', async ({ page
 })
 
 test('a janela diária da tela (início e fim do dia) é validada e enviada à API', async ({ page }) => {
-  await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
   await page.getByRole('button', { name: 'Gerar agenda automática' }).click()
   const dialog = page.getByRole('dialog', { name: 'Gerar agenda automática' })
@@ -157,7 +158,7 @@ test('abrir a aba Agenda antes de as categorias chegarem não deixa a lista vazi
     await new Promise((resolve) => setTimeout(resolve, 1_500))
     await route.continue()
   })
-  await page.goto(`/admin/tournaments/${own.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${own.tournament.id}`)
   await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
   await expect(page.getByText('Sem horário definido')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('Nenhuma partida encontrada')).toHaveCount(0)

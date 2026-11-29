@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { WEB_URL } from '../support/env.js'
+import { WEB_URL, PROFILE_PATH } from '../support/env.js'
 import { createCategory, createTournament, prepareTournament, scheduleMatch, type PreparedTournament } from '../support/factories.js'
 
 // Súmulas para imprimir (`/t/<slug>/sumulas`): uma por partida pronta para começar, por horário.
@@ -20,7 +20,7 @@ test('uma súmula por partida pronta, por horário, com quadra e tabela de sets'
   await scheduleMatch(semi1!.id, 1, '2098-03-10T15:00:00.000Z')
   await scheduleMatch(semi2!.id, 2, '2098-03-10T13:00:00.000Z')
 
-  await page.goto(`/t/${prepared.tournament.slug}/sumulas`)
+  await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}/sumulas`)
   await expect(page.getByRole('heading', { level: 1, name: `Súmulas · ${prepared.tournament.name}` })).toBeVisible()
   const sheets = page.getByRole('article', { name: /^Súmula:/ })
   await expect(sheets).toHaveCount(2)
@@ -33,19 +33,19 @@ test('uma súmula por partida pronta, por horário, com quadra e tabela de sets'
 test('sem partidas prontas: aviso de vazio e sem botão de imprimir', async ({ page }) => {
   const tournament = await createTournament({ status: 'registration_open' })
   await createCategory(tournament.id)
-  await page.goto(`/t/${tournament.slug}/sumulas`)
+  await page.goto(`${PROFILE_PATH}/t/${tournament.slug}/sumulas`)
   await expect(page.getByText(/Nenhuma partida pronta para começar/)).toBeVisible()
   await expect(page.getByRole('button', { name: /Imprimir/ })).toHaveCount(0)
 })
 
 test('torneio inexistente: 404', async ({ page }) => {
-  expect((await page.goto('/t/nao-existe-mesmo/sumulas'))?.status()).toBe(404)
+  expect((await page.goto(`${PROFILE_PATH}/t/nao-existe-mesmo/sumulas`))?.status()).toBe(404)
 })
 
 test('telão mostra o QR code com o endereço da página do torneio', async ({ page }) => {
   const t = await prepareTournament({ athleteCount: 2 })
-  await page.goto(`/telao/${t.tournament.slug}`)
+  await page.goto(`${PROFILE_PATH}/telao/${t.tournament.slug}`)
   const qr = page.getByRole('figure', { name: /Acompanhe no celular/ })
-  await expect(qr).toContainText(`${WEB_URL}/t/${t.tournament.slug}`)
+  await expect(qr).toContainText(`${WEB_URL}${PROFILE_PATH}/t/${t.tournament.slug}`)
   await expect(qr.locator('svg')).toBeVisible()
 })

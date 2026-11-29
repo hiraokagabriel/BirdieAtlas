@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { completeTournament, createRankingWithRules, prepareTournament, uniqueTag, type Ranking } from '../support/factories.js'
 
@@ -24,7 +25,7 @@ async function createRanking(body: Record<string, unknown>): Promise<Ranking> {
 test.describe('rankings no admin', () => {
   test('cria um ranking pelo formulário e abre a página dele', async ({ page }) => {
     const name = `Ranking Admin ${uniqueTag()}`
-    await page.goto('/admin/rankings')
+    await page.goto(`${PROFILE_PATH}/admin/rankings`)
     await page.getByRole('button', { name: 'Novo ranking' }).click()
 
     await page.getByRole('textbox', { name: /^Nome/ }).fill(name)
@@ -51,7 +52,7 @@ test.describe('rankings no admin', () => {
       minTournamentsRequired: 0,
     })
 
-    await page.goto(`/admin/rankings/${ranking.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/rankings/${ranking.id}`)
     await page.getByRole('tab', { name: 'Regras de Pontos' }).click()
     await expect(page.getByText('Nenhuma regra cadastrada ainda.')).toBeVisible()
 
@@ -99,7 +100,7 @@ test.describe('rankings no admin', () => {
       entries: [{ placement: 1, basePoints: 100 }, { placement: 2, basePoints: 70 }],
     })
 
-    await page.goto(`/admin/rankings/${ranking.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/rankings/${ranking.id}`)
     await page.getByRole('tab', { name: /^Torneios/ }).click()
     await page.getByRole('button', { name: `Vincular ${prepared.tournament.name}` }).click()
     await expect(page.getByRole('button', { name: `Desvincular ${prepared.tournament.name}` })).toBeVisible()
@@ -132,7 +133,7 @@ test.describe('rankings no admin', () => {
       year: 2033,
       minTournamentsRequired: 0,
     })
-    await page.goto(`/admin/rankings/${ranking.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/rankings/${ranking.id}`)
     await page.getByRole('button', { name: 'Editar', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Editar Ranking' })
     await dialog.getByLabel('Melhores resultados').fill('3')

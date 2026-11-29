@@ -4,6 +4,8 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import type { RankingBoard } from '@/lib/public-data'
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { disciplineShort } from '@/lib/discipline'
 import { disciplineLabel, isDoublesDiscipline } from '@/lib/labels'
 import { formatPoints } from '@/lib/format'
@@ -22,6 +24,7 @@ const NAME_LINK = 'inline-flex min-h-11 items-center rounded-sm hover:underline'
 
 /** Abas dos rankings ativos (`Tabs`, docs/DESIGN.md); o conteúdo de todas já vem do servidor. */
 export function RankingTabs({ boards, showTenant }: RankingTabsProps) {
+  const perfil = useProfileSlug()
   const [activeId, setActiveId] = useState(boards[0]?.id ?? '')
   if (boards.length === 0) return null
 
@@ -57,13 +60,13 @@ export function RankingTabs({ boards, showTenant }: RankingTabsProps) {
                   <li key={entry.id} className="flex items-center gap-3 px-4">
                     <PlacementBadge placement={entry.position} className="size-8 text-sm" />
                     <span className="min-w-0 flex-1 font-medium">
-                      <Link href={`/a/${entry.athleteId}`} className={NAME_LINK}>
+                      <Link href={profilePath(perfil, `/a/${entry.athleteId}`)} className={NAME_LINK}>
                         {entry.athleteName}
                       </Link>
                       {doubles && entry.athlete2Id && (
                         <>
                           {' / '}
-                          <Link href={`/a/${entry.athlete2Id}`} className={NAME_LINK}>
+                          <Link href={profilePath(perfil, `/a/${entry.athlete2Id}`)} className={NAME_LINK}>
                             {entry.athlete2Name ?? '—'}
                           </Link>
                         </>
@@ -78,7 +81,7 @@ export function RankingTabs({ boards, showTenant }: RankingTabsProps) {
               </ol>
             )}
             <Link
-              href={`/r/${board.tenantSlug}`}
+              href={profilePath(board.tenantSlug, '/ranking')}
               className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-semibold text-primary hover:underline"
             >
               Ver ranking completo{showTenant ? ` · ${board.tenantName}` : ''}

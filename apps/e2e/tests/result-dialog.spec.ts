@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api } from '../support/api.js'
 import { prepareTournament, uniqueTag, type PreparedTournament } from '../support/factories.js'
 
@@ -12,7 +13,7 @@ test.beforeEach(async () => {
 })
 
 test('lança uma partida de 3 sets com Enter e mostra o vencedor antes de salvar', async ({ page }) => {
-  await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Chaveamento' }).click()
   await page.getByRole('button', { name: /^(?!.*vencedor).*Abrir resultado/ }).first().click()
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { expectNoViolations } from '../support/axe.js'
 import { settle, THEMES, useTheme } from '../support/wcag-page.js'
@@ -110,7 +111,7 @@ test.describe('todos contra todos na interface', () => {
     const athletes = await createAthletes(3, { gender: 'M', prefix: 'RRUI' })
     await registerApproved(category.id, athletes)
 
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
     await page.getByRole('button', { name: 'Sortear chave' }).click()
 
@@ -134,7 +135,7 @@ test.describe('todos contra todos na interface', () => {
 
   test('o formato "Todos contra todos" aparece no cadastro de categorias', async ({ page }) => {
     const tournament = await createTournament({ status: 'draft' })
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Configurações' }).click()
     await page.getByLabel('Formato').selectOption('round_robin')
     await page.getByLabel('Nome da categoria').fill('Fase de grupos')
@@ -145,7 +146,7 @@ test.describe('todos contra todos na interface', () => {
   test('o portal público mostra a classificação do todos contra todos', async ({ page }) => {
     const prepared = await prepareTournament({ athleteCount: 4, drawType: 'round_robin', status: 'in_progress' })
     await completeTournament(prepared)
-    await page.goto(`/t/${prepared.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     await expect(page.getByRole('region', { name: /^Classificação/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Rodada 1' })).toBeVisible()
   })
@@ -158,12 +159,12 @@ test.describe('acessibilidade do todos contra todos', () => {
       await completeTournament(prepared)
       await useTheme(page, theme)
 
-      await page.goto(`/t/${prepared.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
       await expect(page.getByRole('table')).toBeVisible()
       await settle(page)
       await expectNoViolations(page, `todos contra todos público [${theme}]`)
 
-      await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
       await page.getByRole('tab', { name: 'Chaveamento' }).click()
       await expect(page.getByRole('table')).toBeVisible()
       await settle(page)

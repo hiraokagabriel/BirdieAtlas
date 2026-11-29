@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { formatTvTime } from '@/lib/live'
 import { cn } from '@/lib/utils'
+import { profilePath } from '@/lib/profile'
 import { Badge } from '@/components/ui/badge'
 
 // Linha de partida do jogador ("Encontre sua próxima partida"): usada na página do jogador no torneio e no perfil.
@@ -38,24 +39,24 @@ const NAME_LINK = 'rounded-sm underline decoration-muted-foreground/50 underline
 const QUIET_LINK = 'rounded-sm underline-offset-4 decoration-primary hover:underline focus-visible:underline'
 
 /** "vencedor de A × B" (ou "do jogo de A") com os nomes ligados aos perfis. */
-function PendingLinks({ pending, quiet = false }: { pending: Pending; quiet?: boolean }) {
+function PendingLinks({ pending, perfil, quiet = false }: { pending: Pending; perfil: string; quiet?: boolean }) {
   return (
     <>
       {pending.via} {pending.sides.length === 2 ? 'de ' : 'do jogo de '}
-      <PlayerLinks players={pending.sides[0] ?? []} quiet={quiet} />
-      {pending.sides[1] && <> × <PlayerLinks players={pending.sides[1]} quiet={quiet} /></>}
+      <PlayerLinks perfil={perfil} players={pending.sides[0] ?? []} quiet={quiet} />
+      {pending.sides[1] && <> × <PlayerLinks perfil={perfil} players={pending.sides[1]} quiet={quiet} /></>}
     </>
   )
 }
 
 /** Atletas de um lado, cada um com link ao perfil, separados por " / ". */
-function PlayerLinks({ players, quiet = false }: { players: Player[]; quiet?: boolean }) {
+function PlayerLinks({ players, perfil, quiet = false }: { players: Player[]; perfil: string; quiet?: boolean }) {
   return (
     <>
       {players.map((p, i) => (
         <span key={p.id}>
           {i > 0 && ' / '}
-          <Link href={`/a/${p.id}`} className={quiet ? QUIET_LINK : NAME_LINK}>{p.name}</Link>
+          <Link href={profilePath(perfil, `/a/${p.id}`)} className={quiet ? QUIET_LINK : NAME_LINK}>{p.name}</Link>
         </span>
       ))}
     </>
@@ -89,7 +90,8 @@ function splitTime(iso: string | null): { clock: string; day: string } {
  * fase", com o adversário dela). No celular, empilha. Ver docs/DESIGN.md, "Linha de partida".
  * `highlight`: a próxima partida dele, com fundo e "Próxima" (no perfil, onde as partidas a jogar ficam juntas).
  */
-export function MatchRow({ match: m, showCategory = false, highlight = false, tournamentSlug, athleteId }: {
+export function MatchRow({ match: m, showCategory = false, highlight = false, perfil, tournamentSlug, athleteId }: {
+  perfil: string
   match: PlayerMatch
   showCategory?: boolean
   highlight?: boolean
@@ -136,7 +138,7 @@ export function MatchRow({ match: m, showCategory = false, highlight = false, to
         // Horário e quadra levam à Agenda do torneio; a célula toda é o alvo.
         return tournamentSlug && !free ? (
           <Link
-            href={`/t/${tournamentSlug}?aba=agenda`}
+            href={profilePath(perfil, `/t/${tournamentSlug}?aba=agenda`)}
             aria-label={`${[clock || 'Sem horário', day, m.courtNumber != null ? `quadra ${m.courtNumber}` : 'quadra a definir'].filter(Boolean).join(', ')} (ver na agenda)`}
             className={cn(layout, 'group -m-2 min-h-11 self-start rounded-md p-2 hover:bg-foreground/5')}
           >
@@ -152,7 +154,7 @@ export function MatchRow({ match: m, showCategory = false, highlight = false, to
           {highlight && m.kind !== 'live' && <span className="font-semibold text-primary">Próxima</span>}
           <StatusChip match={m} />
           {tournamentSlug ? (
-            <Link href={`/t/${tournamentSlug}?categoria=${m.categoryId}`} className={`inline-flex min-h-11 items-center text-muted-foreground ${NAME_LINK}`}>
+            <Link href={profilePath(perfil, `/t/${tournamentSlug}?categoria=${m.categoryId}`)} className={`inline-flex min-h-11 items-center text-muted-foreground ${NAME_LINK}`}>
               {where}<span className="sr-only"> (ver o chaveamento)</span>
             </Link>
           ) : (
@@ -167,17 +169,17 @@ export function MatchRow({ match: m, showCategory = false, highlight = false, to
           <p className="break-words text-xl font-semibold leading-tight">
             <span className="text-muted-foreground">× </span>
             {opponentPlayers.length === 1 && athleteId ? (
-              <Link href={`/a/${athleteId}/vs/${opponentPlayers[0]!.id}`} className={NAME_LINK}>
+              <Link href={profilePath(perfil, `/a/${athleteId}/vs/${opponentPlayers[0]!.id}`)} className={NAME_LINK}>
                 {opponentPlayers[0]!.name}<span className="sr-only"> (confronto direto)</span>
               </Link>
             ) : opponentPlayers.length > 0 ? (
-              <PlayerLinks players={opponentPlayers} />
+              <PlayerLinks perfil={perfil} players={opponentPlayers} />
             ) : (
               m.opponent
             )}
           </p>
         ) : m.pending?.sides && m.pending.sides.some((s) => s.length) ? (
-          <p className="break-words text-base">Contra o <PendingLinks pending={m.pending} quiet /></p>
+          <p className="break-words text-base">Contra o <PendingLinks perfil={perfil} pending={m.pending} quiet /></p>
         ) : m.opponent ? (
           <p className="break-words text-base">Contra o {m.opponent}</p>
         ) : (
@@ -201,7 +203,7 @@ export function MatchRow({ match: m, showCategory = false, highlight = false, to
                 {tournamentSlug ? (
                   // A fase leva ao chaveamento da categoria (/t/[slug]?categoria=), onde se vê o caminho até ela.
                   <Link
-                    href={`/t/${tournamentSlug}?categoria=${m.categoryId}`}
+                    href={profilePath(perfil, `/t/${tournamentSlug}?categoria=${m.categoryId}`)}
                     className="inline-flex min-h-11 items-center font-heading text-xl font-bold leading-tight text-primary underline decoration-primary/60 underline-offset-4 hover:decoration-primary"
                   >
                     {m.ifWin.roundLabel}<span className="sr-only"> (ver o chaveamento de {m.categoryName})</span>
@@ -212,9 +214,9 @@ export function MatchRow({ match: m, showCategory = false, highlight = false, to
               </p>
               <p className="break-words text-sm text-muted-foreground">
                 {(m.ifWin.players ?? []).length > 0 ? (
-                  <>contra <PlayerLinks players={m.ifWin.players} quiet /></>
+                  <>contra <PlayerLinks perfil={perfil} players={m.ifWin.players} quiet /></>
                 ) : m.ifWin.pending?.sides && m.ifWin.pending.sides.some((s) => s.length) ? (
-                  <>contra o <PendingLinks pending={m.ifWin.pending} quiet /></>
+                  <>contra o <PendingLinks perfil={perfil} pending={m.ifWin.pending} quiet /></>
                 ) : m.ifWin.opponent ? (
                   `contra ${m.ifWin.opponent}`
                 ) : (

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api } from '../support/api.js'
 import { prepareTournament, scheduleMatch, type LiveMatchView, type PreparedTournament } from '../support/factories.js'
 
@@ -28,7 +29,7 @@ test('mostra quadras, placar ao vivo em tempo real e a fila; sem o cabeçalho do
   const c = nameOf(semi2!.registration1Id)
   const d = nameOf(semi2!.registration2Id)
 
-  await page.goto(`/telao/${prepared.tournament.slug}`)
+  await page.goto(`${PROFILE_PATH}/telao/${prepared.tournament.slug}`)
   await expect(page.getByRole('heading', { level: 1, name: prepared.tournament.name })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toHaveCount(0)
 
@@ -55,6 +56,6 @@ test('mostra quadras, placar ao vivo em tempo real e a fila; sem o cabeçalho do
 })
 
 test('torneio inexistente responde com a página de não encontrado', async ({ page }) => {
-  const res = await page.goto('/telao/nao-existe-mesmo')
+  const res = await page.goto(`${PROFILE_PATH}/telao/nao-existe-mesmo`)
   expect(res?.status()).toBe(404)
 })

@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
@@ -56,6 +58,7 @@ function validate(form: Form): Errors {
 
 /** Botão "Novo torneio" e o diálogo de criação. Ao criar, abre o torneio para configurar categorias e inscrições. */
 export function CreateTournamentDialog() {
+  const perfil = useProfileSlug()
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<Form>(EMPTY)
@@ -100,7 +103,7 @@ export function CreateTournamentDialog() {
         },
       })
       close()
-      router.push(`/admin/tournaments/${created.id}`)
+      router.push(profilePath(perfil, `/admin/tournaments/${created.id}`))
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Não foi possível criar o torneio.')
     } finally {

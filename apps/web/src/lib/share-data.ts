@@ -52,19 +52,19 @@ interface CategoryRegistrationDto extends PlacedRegistration {
   id: string
 }
 
-export const loadTournamentShare = cache(async (slug: string): Promise<ShareLoad<TournamentCardModel>> => {
+export const loadTournamentShare = cache(async (tenant: string, slug: string): Promise<ShareLoad<TournamentCardModel>> => {
   try {
-    const tournament = await apiFetch<TournamentDto>(`/tournaments/by-slug/${encodeURIComponent(slug)}`)
+    const tournament = await apiFetch<TournamentDto>(`/tournaments/by-slug/${encodeURIComponent(slug)}`, { tenant })
     // Rascunho não é público: nem a imagem nem os metadados revelam que ele existe.
     if (tournament.status === 'draft') return { status: 'not_found' }
-    const summary = await apiFetch<PublicSummaryDto>(`/tournaments/${encodeURIComponent(tournament.id)}/public-summary`)
+    const summary = await apiFetch<PublicSummaryDto>(`/tournaments/${encodeURIComponent(tournament.id)}/public-summary`, { tenant })
 
     // A colocação final só existe com o torneio encerrado.
     const registrationsByCategory = new Map<string, readonly PlacedRegistration[]>()
     if (summary.tournament.status === 'completed') {
       await Promise.all(
         summary.categories.map(async (category) => {
-          const regs = await apiFetch<CategoryRegistrationDto[]>(`/tournaments/categories/${category.id}/registrations`)
+          const regs = await apiFetch<CategoryRegistrationDto[]>(`/tournaments/categories/${category.id}/registrations`, { tenant })
           registrationsByCategory.set(category.id, regs)
         }),
       )
@@ -85,9 +85,9 @@ export const loadTournamentShare = cache(async (slug: string): Promise<ShareLoad
 // ---------------------------------------------------------------------------
 // Atleta
 // ---------------------------------------------------------------------------
-export const loadAthleteShare = cache(async (athleteId: string): Promise<ShareLoad<AthleteCardModel>> => {
+export const loadAthleteShare = cache(async (tenant: string, athleteId: string): Promise<ShareLoad<AthleteCardModel>> => {
   try {
-    const profile = await fetchAthleteProfile(athleteId)
+    const profile = await fetchAthleteProfile(tenant, athleteId)
     if (!profile) return { status: 'not_found' }
     const card = buildAthleteCard(profile)
     return {
@@ -111,7 +111,7 @@ export function pickBoard(boards: readonly RankingBoard[], tenantSlug: string, r
 }
 
 export const loadRankingShare = cache(async (tenantSlug: string, rankingId: string | null): Promise<ShareLoad<RankingCardModel>> => {
-  const boards = await loadRankingBoards(10)
+  const boards = await loadRankingBoards(tenantSlug, 10)
   if (!boards.ok) return { status: 'error' }
   const board = pickBoard(boards.data, tenantSlug, rankingId)
   if (!board) return { status: 'not_found' }

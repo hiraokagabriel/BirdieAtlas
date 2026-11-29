@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useMutation } from '@tanstack/react-query'
@@ -38,6 +40,7 @@ interface Props {
 }
 
 export function TournamentSetupTab({ tournament, categories, onRefresh }: Props) {
+  const perfil = useProfileSlug()
   // ── Dados gerais ──────────────────────────────────────────────
   const [general, setGeneral] = useState({
     name: tournament.name,
@@ -230,7 +233,7 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
         <h3 id="setup-points" className="text-lg">Pontuação de ranking</h3>
         <p className="text-sm text-muted-foreground">
           Quantos pontos cada colocação vale é definido por ranking, no nível do torneio (<span className="font-medium text-foreground">{LEVEL_LABELS[tournament.level]}</span>).
-          Configure em <Link href="/admin/rankings" className="font-medium text-primary underline underline-offset-2">Rankings</Link>, aba Regras de pontos.
+          Configure em <Link href={profilePath(perfil, '/admin/rankings')} className="font-medium text-primary underline underline-offset-2">Rankings</Link>, aba Regras de pontos.
           Quando todas as partidas terminarem, distribua os pontos na aba Chaveamento.
         </p>
         {tournament.pointsAwarded && (

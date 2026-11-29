@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import {
   affiliate,
   createAthlete,
@@ -33,26 +34,26 @@ test.beforeAll(async () => {
 })
 
 const publicPages: PageCase[] = [
-  { name: 'início', path: () => '/', ready: (p) => p.getByRole('region', { name: 'Ranking', exact: true }).getByRole('tablist') },
-  { name: 'ranking', path: () => '/r/fpb-sp', ready: (p) => p.getByRole('radio', { name: /Simples|Duplas/ }).first() },
-  { name: 'torneio', path: () => `/t/${prepared.tournament.slug}`, ready: (p) => p.getByRole('region', { name: /^Chave de/ }) },
-  { name: 'atleta', path: () => `/a/${athlete.id}`, ready: (p) => p.getByRole('heading', { level: 1, name: athlete.name }) },
-  { name: 'clube', path: () => `/c/${club.slug}`, ready: (p) => p.getByRole('heading', { level: 1, name: club.name }) },
+  { name: 'início', path: () => PROFILE_PATH, ready: (p) => p.getByRole('region', { name: 'Ranking', exact: true }).getByRole('tablist') },
+  { name: 'ranking', path: () => `${PROFILE_PATH}/ranking`, ready: (p) => p.getByRole('radio', { name: /Simples|Duplas/ }).first() },
+  { name: 'torneio', path: () => `${PROFILE_PATH}/t/${prepared.tournament.slug}`, ready: (p) => p.getByRole('region', { name: /^Chave de/ }) },
+  { name: 'atleta', path: () => `${PROFILE_PATH}/a/${athlete.id}`, ready: (p) => p.getByRole('heading', { level: 1, name: athlete.name }) },
+  { name: 'clube', path: () => `${PROFILE_PATH}/c/${club.slug}`, ready: (p) => p.getByRole('heading', { level: 1, name: club.name }) },
 ]
 
 const adminPages: PageCase[] = [
-  { name: 'dashboard', path: () => '/admin', ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }) },
-  { name: 'atletas', path: () => '/admin/athletes', ready: (p) => p.getByRole('table') },
-  { name: 'duplas', path: () => '/admin/pairs', ready: (p) => p.getByRole('heading', { name: 'Duplas' }) },
-  { name: 'clubes', path: () => '/admin/clubs', ready: (p) => p.getByRole('heading', { level: 2, name: 'Clubes' }) },
-  { name: 'torneios', path: () => '/admin/tournaments', ready: (p) => p.getByRole('heading', { level: 2, name: 'Torneios' }) },
+  { name: 'dashboard', path: () => `${PROFILE_PATH}/admin`, ready: (p) => p.getByRole('heading', { level: 1, name: 'Dashboard' }) },
+  { name: 'atletas', path: () => `${PROFILE_PATH}/admin/athletes`, ready: (p) => p.getByRole('table') },
+  { name: 'duplas', path: () => `${PROFILE_PATH}/admin/pairs`, ready: (p) => p.getByRole('heading', { name: 'Duplas' }) },
+  { name: 'clubes', path: () => `${PROFILE_PATH}/admin/clubs`, ready: (p) => p.getByRole('heading', { level: 2, name: 'Clubes' }) },
+  { name: 'torneios', path: () => `${PROFILE_PATH}/admin/tournaments`, ready: (p) => p.getByRole('heading', { level: 2, name: 'Torneios' }) },
   {
     name: 'torneio (detalhe)',
-    path: () => `/admin/tournaments/${prepared.tournament.id}`,
+    path: () => `${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`,
     ready: (p) => p.getByRole('heading', { level: 2, name: prepared.tournament.name }),
   },
-  { name: 'ao vivo', path: () => '/admin/live', ready: (p) => p.getByRole('heading', { level: 2, name: 'Placar ao vivo' }) },
-  { name: 'rankings', path: () => '/admin/rankings', ready: (p) => p.getByRole('heading', { level: 2, name: 'Rankings' }) },
+  { name: 'ao vivo', path: () => `${PROFILE_PATH}/admin/live`, ready: (p) => p.getByRole('heading', { level: 2, name: 'Placar ao vivo' }) },
+  { name: 'rankings', path: () => `${PROFILE_PATH}/admin/rankings`, ready: (p) => p.getByRole('heading', { level: 2, name: 'Rankings' }) },
 ]
 
 async function openReady(page: Page, target: PageCase): Promise<void> {
@@ -118,7 +119,7 @@ for (const [group, pages] of [
 test(
   'a tela "Torneio não encontrado" tem um h1',
   async ({ page }) => {
-    await page.goto('/t/torneio-que-nao-existe')
+    await page.goto(`${PROFILE_PATH}/t/torneio-que-nao-existe`)
     await expect(page.getByRole('heading', { name: 'Torneio não encontrado' })).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
   },

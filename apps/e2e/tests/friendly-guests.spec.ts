@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { createCategory, createTournament, uniqueTag } from '../support/factories.js'
 
@@ -63,7 +64,7 @@ test('na aba Inscrições do amistoso, "Colar lista" adiciona os jogadores', asy
   const tournament = await createTournament({ name: `Amistoso Tela ${tag}`, kind: 'friendly', status: 'registration_open' })
   await createCategory(tournament.id, { discipline: 'MS' })
 
-  await page.goto(`/admin/tournaments/${tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
   await page.getByRole('button', { name: 'Colar lista' }).click()
   await page.getByLabel('Jogadores (um por linha)').fill(`Bruno Alves ${tag}\nDiego Reis ${tag}`)
   await page.getByRole('button', { name: 'Adicionar jogadores' }).click()

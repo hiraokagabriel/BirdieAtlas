@@ -6,6 +6,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Maximize, Minimize, WifiOff } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { formatTvTime, liveTitle, tvCourtSlots, tvUpcoming, type LiveMatch, type QueueMatch, type TvCourtSlot } from '@/lib/live'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConnectionBadge } from './live-now'
@@ -143,6 +145,7 @@ function QueueList({ queue }: { queue: readonly QueueMatch[] }) {
 }
 
 export function TvBoard({ tournamentId, slug, name }: { tournamentId: string; slug: string; name: string }) {
+  const perfil = useProfileSlug()
   const queryClient = useQueryClient()
   const queueKey = ['tv-queue', tournamentId]
 
@@ -194,11 +197,11 @@ export function TvBoard({ tournamentId, slug, name }: { tournamentId: string; sl
         </div>
         <div className="flex flex-wrap items-center gap-4">
           {/* No celular o QR não serve (quem lê já está no celular). */}
-          <div className="hidden md:block"><TvQrCode path={`/t/${slug}`} /></div>
+          <div className="hidden md:block"><TvQrCode path={profilePath(perfil, `/t/${slug}`)} /></div>
           <span className="font-heading text-4xl font-bold lg:text-5xl"><Clock /></span>
           <FullscreenButton />
           <nav aria-label="Telão">
-            <Link href={`/t/${slug}`} className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            <Link href={profilePath(perfil, `/t/${slug}`)} className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
               Página do torneio
             </Link>
           </nav>

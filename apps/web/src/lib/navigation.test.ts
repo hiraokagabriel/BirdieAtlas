@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ADMIN_NAV, PUBLIC_NAV, PUBLIC_TAB_NAV, isNavItemActive } from './navigation'
+import { adminNav, publicNav, publicTabNav, isNavItemActive } from './navigation'
 
 const SRC_DIR = join(__dirname, '..')
 const APP_DIR = join(SRC_DIR, 'app')
@@ -29,6 +29,9 @@ function collectRoutes(): string[][] {
 }
 
 const ROUTES = collectRoutes()
+
+/** Perfil fictício: `/p/x/...` precisa casar com `app/p/[perfil]/...`. */
+const PERFIL = 'x'
 
 function resolves(path: string): boolean {
   const segments = path.split(/[?#]/)[0].split('/').filter(Boolean)
@@ -58,15 +61,33 @@ function collectLinkLiterals(): { file: string; path: string }[] {
 }
 
 describe('navigation', () => {
-  it.each([...ADMIN_NAV, ...PUBLIC_NAV, ...PUBLIC_TAB_NAV].map((item) => [item.href]))('%s resolves to a page', (href) => {
+  it.each([...adminNav(PERFIL), ...publicNav(PERFIL), ...publicTabNav(PERFIL)].map((item) => [item.href]))('%s resolves to a page', (href) => {
     expect(resolves(href)).toBe(true)
+  })
+
+  it('versões por perfil prefixam todo href com /p/<perfil>', () => {
+    for (const item of [...adminNav('x'), ...publicNav('x'), ...publicTabNav('x')]) {
+      expect(item.href.startsWith('/p/x')).toBe(true)
+    }
+    expect(adminNav('x').map((i) => i.href)).toContain('/p/x/admin/athletes')
+    expect(publicNav('x')[0].href).toBe('/p/x')
+    expect(adminNav('x')).toHaveLength(7)
   })
 
   it('every internal link literal resolves to a page', () => {
     const links = collectLinkLiterals()
     expect(links.length).toBeGreaterThan(10)
-    const broken = links.filter(({ path }) => !resolves(path))
+    // Links ainda no formato antigo (/t, /a, /c, /admin) resolvem pelos redirects de next.config.ts, que os levam para /p/<perfil>.
+    const broken = links.filter(({ path }) => !resolves(path) && !resolves(`/p/${PERFIL}${path}`))
     expect(broken).toEqual([])
+  })
+
+  it('portal, telão e admin não usam links no formato antigo', () => {
+    const SCOPES = ['components/', 'app/p/[perfil]/'].map((s) => s.replace(/\//g, sep))
+    const OLD = /^\/(t|a|c|telao|ranking|admin)(\/|$|\?)|^\/#/
+    // O logotipo do layout leva à raiz do portal (seletor de perfis), que não é formato antigo de perfil.
+    const old = collectLinkLiterals().filter(({ file, path }) => SCOPES.some((s) => file.includes(s)) && OLD.test(path) && !file.endsWith(`(site)${sep}layout.tsx`))
+    expect(old).toEqual([])
   })
 
   it('section root is active only on itself', () => {

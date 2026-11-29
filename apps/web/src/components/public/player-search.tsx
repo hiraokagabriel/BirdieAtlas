@@ -7,6 +7,8 @@ import { User } from '@/components/icons/ba'
 import type { Paginated } from '@birdie-atlas/types'
 import { ApiError, apiFetch } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { Button } from '@/components/ui/button'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -21,6 +23,7 @@ const MIN_LENGTH = 2
  * torneio (`GET /tournaments/:id/players`) e leva à página das partidas dele.
  */
 export function PlayerSearch({ tournamentId, slug }: { tournamentId: string; slug: string }) {
+  const perfil = useProfileSlug()
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<Hit[]>([])
   const [total, setTotal] = useState(0)
@@ -112,7 +115,7 @@ export function PlayerSearch({ tournamentId, slug }: { tournamentId: string; slu
         <ul className={ROWS}>
           {hits.map((h) => (
             <li key={h.athleteId}>
-              <Link href={`/t/${slug}/jogador/${h.athleteId}`} className={cn('flex min-h-12 items-center gap-3 px-4 py-2', ROW_LINK)}>
+              <Link href={profilePath(perfil, `/t/${slug}/jogador/${h.athleteId}`)} className={cn('flex min-h-12 items-center gap-3 px-4 py-2', ROW_LINK)}>
                 <User className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
                   <span className="block break-words font-medium">{h.name}</span>

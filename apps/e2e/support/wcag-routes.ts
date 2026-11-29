@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { WcagData } from './wcag-data.js'
+import { PROFILE_PATH } from './env.js'
 
 // Rotas auditadas (públicas e do admin) com o que garante que a página terminou de carregar dados reais.
 // Usado pelos specs `wcag.spec.ts` (axe) e `wcag-targeted.spec.ts` (verificações que o axe não faz).
@@ -21,15 +22,23 @@ const openTab = (page: Page, name: string) => page.getByRole('tab', { name, exac
 export function publicPages(data: () => WcagData): PageCase[] {
   return [
   {
-    name: 'início',
+    name: 'lista de perfis',
     path: () => '/',
+    ready: async (p) => {
+      await heading(p, 'Escolha um perfil', 1)
+      await expect(p.getByRole('link', { name: /Federação|fpb/i }).first()).toBeVisible()
+    },
+  },
+  {
+    name: 'início',
+    path: () => PROFILE_PATH,
     ready: async (p) => {
       await expect(p.getByRole('region', { name: 'Ranking', exact: true }).getByRole('tablist')).toBeVisible()
     },
   },
   {
     name: 'início com busca',
-    path: () => `/?q=${encodeURIComponent('Acesso')}`,
+    path: () => `${PROFILE_PATH}?q=${encodeURIComponent('Acesso')}`,
     ready: async (p) => {
       await heading(p, /Resultados para/)
       await expect(p.getByRole('link', { name: /Acesso 01/ }).first()).toBeVisible()
@@ -37,23 +46,23 @@ export function publicPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'ranking',
-    path: () => '/r/fpb-sp',
+    path: () => `${PROFILE_PATH}/ranking`,
     ready: async (p) => {
       await heading(p, 'Ranking', 1)
       // Carregou: ou há entradas (links para atletas) ou o aviso de vazio.
-      await expect(p.locator('a[href^="/a/"]').or(p.getByText('Nenhuma entrada encontrada')).first()).toBeVisible()
+      await expect(p.locator(`a[href^="${PROFILE_PATH}/a/"]`).or(p.getByText('Nenhuma entrada encontrada')).first()).toBeVisible()
     },
   },
   {
     name: 'torneio encerrado (chave, pódio)',
-    path: () => `/t/${data().completed.tournament.slug}`,
+    path: () => `${PROFILE_PATH}/t/${data().completed.tournament.slug}`,
     ready: async (p) => {
       await expect(p.getByRole('region', { name: /^Chave de/ })).toBeVisible()
     },
   },
   {
     name: 'torneio com partida ao vivo',
-    path: () => `/t/${data().running.tournament.slug}`,
+    path: () => `${PROFILE_PATH}/t/${data().running.tournament.slug}`,
     ready: async (p) => {
       const live = p.getByRole('region', { name: 'Ao vivo agora' })
       await expect(live.getByText('Ao vivo', { exact: true })).toBeVisible()
@@ -63,28 +72,28 @@ export function publicPages(data: () => WcagData): PageCase[] {
   {
     // "Encontre sua próxima partida": partidas de um jogador do torneio em andamento.
     name: 'partidas do jogador no torneio',
-    path: () => `/t/${data().running.tournament.slug}/jogador/${data().running.athletes[0]!.id}`,
+    path: () => `${PROFILE_PATH}/t/${data().running.tournament.slug}/jogador/${data().running.athletes[0]!.id}`,
     ready: async (p) => {
       await expect(p.getByRole('heading', { level: 1, name: data().running.athletes[0]!.name })).toBeVisible()
     },
   },
   {
     name: 'súmulas do torneio em andamento',
-    path: () => `/t/${data().running.tournament.slug}/sumulas`,
+    path: () => `${PROFILE_PATH}/t/${data().running.tournament.slug}/sumulas`,
     ready: async (p) => {
       await expect(p.getByRole('article', { name: /^Súmula:/ }).first()).toBeVisible()
     },
   },
   {
     name: 'todas as chaves do torneio em andamento',
-    path: () => `/t/${data().running.tournament.slug}/chaves`,
+    path: () => `${PROFILE_PATH}/t/${data().running.tournament.slug}/chaves`,
     ready: async (p) => {
       await expect(p.getByRole('region', { name: /^Chave de/ }).first()).toBeVisible()
     },
   },
   {
     name: 'telão do torneio em andamento',
-    path: () => `/telao/${data().running.tournament.slug}`,
+    path: () => `${PROFILE_PATH}/telao/${data().running.tournament.slug}`,
     forcedTheme: 'dark',
     ready: async (p) => {
       await expect(p.getByRole('article', { name: /^Quadra 1:/ })).toBeVisible()
@@ -93,22 +102,22 @@ export function publicPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'torneio inexistente',
-    path: () => '/t/torneio-que-nao-existe',
+    path: () => `${PROFILE_PATH}/t/torneio-que-nao-existe`,
     ready: (p) => heading(p, 'Torneio não encontrado'),
   },
   {
     name: 'atleta (pódios, ranking, clube)',
-    path: () => `/a/${data().champion.id}`,
+    path: () => `${PROFILE_PATH}/a/${data().champion.id}`,
     ready: (p) => heading(p, data().champion.name, 1),
   },
   {
     name: 'atleta inexistente',
-    path: () => '/a/00000000-0000-0000-0000-000000000000',
+    path: () => `${PROFILE_PATH}/a/00000000-0000-0000-0000-000000000000`,
     ready: (p) => heading(p, /não encontrado/i),
   },
   {
     name: 'clube',
-    path: () => `/c/${data().club.slug}`,
+    path: () => `${PROFILE_PATH}/c/${data().club.slug}`,
     ready: (p) => heading(p, data().club.name, 1),
   },
   {
@@ -123,10 +132,10 @@ export function publicPages(data: () => WcagData): PageCase[] {
 
 export function adminPages(data: () => WcagData): PageCase[] {
   return [
-  { name: 'dashboard', path: () => '/admin', ready: (p) => heading(p, 'Dashboard', 1) },
+  { name: 'dashboard', path: () => `${PROFILE_PATH}/admin`, ready: (p) => heading(p, 'Dashboard', 1) },
   {
     name: 'atletas',
-    path: () => '/admin/athletes',
+    path: () => `${PROFILE_PATH}/admin/athletes`,
     ready: async (p) => {
       await expect(p.getByRole('table')).toBeVisible()
       await expect(p.getByRole('row').nth(1)).toBeVisible()
@@ -134,7 +143,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'duplas',
-    path: () => '/admin/pairs',
+    path: () => `${PROFILE_PATH}/admin/pairs`,
     ready: async (p) => {
       await heading(p, 'Duplas', 2)
       await expect(p.getByText(/Parceiro Acessível/).first()).toBeVisible()
@@ -142,7 +151,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'clubes',
-    path: () => '/admin/clubs',
+    path: () => `${PROFILE_PATH}/admin/clubs`,
     ready: async (p) => {
       await heading(p, 'Clubes', 2)
       await expect(p.getByText(data().club.name).first()).toBeVisible()
@@ -150,20 +159,20 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'clube (detalhe)',
-    path: () => `/admin/clubs/${data().club.id}`,
+    path: () => `${PROFILE_PATH}/admin/clubs/${data().club.id}`,
     ready: (p) => heading(p, data().club.name),
   },
   {
     name: 'torneios',
-    path: () => '/admin/tournaments',
+    path: () => `${PROFILE_PATH}/admin/tournaments`,
     ready: async (p) => {
       await heading(p, 'Torneios', 2)
-      await expect(p.locator('a[href^="/admin/tournaments/"]').first()).toBeVisible()
+      await expect(p.locator(`a[href^="${PROFILE_PATH}/admin/tournaments/"]`).first()).toBeVisible()
     },
   },
   {
     name: 'torneio: inscrições (pendentes)',
-    path: () => `/admin/tournaments/${data().open.tournament.id}`,
+    path: () => `${PROFILE_PATH}/admin/tournaments/${data().open.tournament.id}`,
     ready: async (p) => {
       await heading(p, data().open.tournament.name, 2)
       await expect(p.getByText(/Inscrito 02/).first()).toBeVisible()
@@ -171,7 +180,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'torneio: chaveamento (em andamento)',
-    path: () => `/admin/tournaments/${data().running.tournament.id}`,
+    path: () => `${PROFILE_PATH}/admin/tournaments/${data().running.tournament.id}`,
     ready: async (p) => {
       await openTab(p, 'Chaveamento')
       await expect(p.getByRole('region', { name: /^Chave de/ })).toBeVisible()
@@ -179,7 +188,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'torneio: chaveamento (encerrado)',
-    path: () => `/admin/tournaments/${data().completed.tournament.id}`,
+    path: () => `${PROFILE_PATH}/admin/tournaments/${data().completed.tournament.id}`,
     ready: async (p) => {
       await openTab(p, 'Chaveamento')
       await expect(p.getByRole('region', { name: /^Chave de/ })).toBeVisible()
@@ -187,7 +196,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'torneio: agenda',
-    path: () => `/admin/tournaments/${data().running.tournament.id}`,
+    path: () => `${PROFILE_PATH}/admin/tournaments/${data().running.tournament.id}`,
     ready: async (p) => {
       await openTab(p, 'Agenda')
       await expect(p.getByText('Quadra 1').first()).toBeVisible()
@@ -195,7 +204,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'torneio: configurações',
-    path: () => `/admin/tournaments/${data().running.tournament.id}`,
+    path: () => `${PROFILE_PATH}/admin/tournaments/${data().running.tournament.id}`,
     ready: async (p) => {
       await openTab(p, 'Configurações')
       await expect(p.getByRole('tabpanel').getByRole('heading').first()).toBeVisible()
@@ -203,7 +212,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'ao vivo (operador, quadra com partida)',
-    path: () => '/admin/live',
+    path: () => `${PROFILE_PATH}/admin/live`,
     ready: async (p) => {
       await p.getByLabel('Torneio').selectOption({ label: data().running.tournament.name })
       await p.getByRole('button', { name: /^Quadra 1/ }).click()
@@ -212,7 +221,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'rankings',
-    path: () => '/admin/rankings',
+    path: () => `${PROFILE_PATH}/admin/rankings`,
     ready: async (p) => {
       await heading(p, 'Rankings', 2)
       await expect(p.getByText(data().ranking.name).first()).toBeVisible()
@@ -220,7 +229,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'ranking (detalhe, regras de pontos)',
-    path: () => `/admin/rankings/${data().ranking.id}`,
+    path: () => `${PROFILE_PATH}/admin/rankings/${data().ranking.id}`,
     ready: (p) => heading(p, data().ranking.name),
   },
   ]

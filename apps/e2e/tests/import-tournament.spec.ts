@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { PROFILE_PATH } from '../support/env.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -177,7 +178,7 @@ test.describe('importar torneio (API)', () => {
 })
 
 async function openDialog(page: Page) {
-  await page.goto('/admin/tournaments')
+  await page.goto(`${PROFILE_PATH}/admin/tournaments`)
   await page.getByRole('button', { name: 'Importar planilha' }).click()
   return page.getByRole('dialog', { name: 'Importar torneio por planilha' })
 }
@@ -292,7 +293,7 @@ test.describe('importar para um torneio já criado', () => {
       `Exemplo Simples Masculino A;Exemplo Carlos Almeida;;M;;;;;;`,
     ].join('\r\n')
 
-    await page.goto(`/admin/tournaments/${t.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${t.id}`)
     await page.getByRole('button', { name: 'Importar planilha' }).click()
     const dialog = page.getByRole('dialog', { name: 'Importar inscrições por planilha' })
     await expect(dialog.getByRole('textbox', { name: /^Nome/ })).toHaveCount(0) // sem dados do torneio

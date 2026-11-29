@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { prepareTournament, uniqueTag } from '../support/factories.js'
 
 // Impressão da chave: o cabeçalho do torneio e a chave saem na mesma página A4 paisagem, sem página em branco
@@ -10,7 +11,7 @@ function pageCount(pdf: Buffer): number {
 
 test('chave pequena imprime numa página só, com o cabeçalho', async ({ page }) => {
   const prepared = await prepareTournament({ athleteCount: 8, name: `Impressão ${uniqueTag()}` })
-  await page.goto(`/t/${prepared.tournament.slug}`)
+  await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
   await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
   await page.emulateMedia({ media: 'print' })
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
@@ -20,7 +21,7 @@ test('chave pequena imprime numa página só, com o cabeçalho', async ({ page }
 
 test('chave de 64 não deixa a primeira página só com o cabeçalho', async ({ page }) => {
   const prepared = await prepareTournament({ athleteCount: 40, name: `Impressão grande ${uniqueTag()}` })
-  await page.goto(`/t/${prepared.tournament.slug}`)
+  await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
   await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
   await page.emulateMedia({ media: 'print' })
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))

@@ -1,3 +1,5 @@
+'use client'
+
 import Link from 'next/link'
 import { Check, Pencil } from 'lucide-react'
 import { Trophy } from '@/components/icons/ba'
@@ -15,6 +17,8 @@ import {
   type SlotView,
   type StatusChip,
 } from '@/lib/bracket'
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { formatLiveScore, type LiveMatch } from '@/lib/live'
 
 const CHIP_STYLES: Record<StatusChip['key'], string> = {
@@ -52,6 +56,7 @@ export type MatchCardProps = {
 }
 
 function ParticipantName({ slot, link }: { slot: SlotView; link: boolean }) {
+  const perfil = useProfileSlug()
   if (slot.kind === 'bye') return <span className="truncate text-sm italic">BYE</span>
   if (slot.kind === 'tbd') return <span className="truncate text-sm italic">A definir</span>
   return (
@@ -61,7 +66,7 @@ function ParticipantName({ slot, link }: { slot: SlotView; link: boolean }) {
           {index > 0 && ' / '}
           {link && athlete.id ? (
             <Link
-              href={`/a/${athlete.id}`}
+              href={profilePath(perfil, `/a/${athlete.id}`)}
               className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {athlete.name}

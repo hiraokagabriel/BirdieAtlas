@@ -25,6 +25,8 @@ import { PlayerSearch } from '@/components/public/player-search'
 import { PrintButton } from '@/components/shared/print-button'
 import { ShareControl } from '@/components/shared/share-control'
 import { shareImageFilename, shareImagePath } from '@/lib/share'
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 /** Dados vindos do servidor (page.tsx) para o controle de compartilhar. */
@@ -87,14 +89,15 @@ function PageSkeleton() {
 // Página 404
 // ---------------------------------------------------------------------------
 function NotFound() {
+  const perfil = useProfileSlug()
   return (
     <div className="space-y-3">
-      <BackLink />
+      <BackLink perfil={perfil} />
       <h1 className="font-heading text-3xl font-bold leading-tight">Torneio não encontrado</h1>
       <p className="max-w-prose text-muted-foreground">
         O link que você acessou não corresponde a nenhum torneio. Confira o endereço ou busque o torneio na página inicial.
       </p>
-      <Link href="/#busca" className="inline-flex h-11 items-center rounded-md bg-primary px-4 font-semibold text-primary-foreground transition-colors hover:bg-primary-strong">
+      <Link href={`${profilePath(perfil)}#busca`} className="inline-flex h-11 items-center rounded-md bg-primary px-4 font-semibold text-primary-foreground transition-colors hover:bg-primary-strong">
         Buscar torneios e atletas
       </Link>
     </div>
@@ -105,6 +108,7 @@ function NotFound() {
 // Lista de Inscritos por categoria
 // ---------------------------------------------------------------------------
 function RegistrationsList({ categoryId, isDoubles, slug }: { categoryId: string; isDoubles: boolean; slug: string }) {
+  const perfil = useProfileSlug()
   const [regs, setRegs]       = useState<Registration[] | null>(null)
   const [error, setError]     = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -143,7 +147,7 @@ function RegistrationsList({ categoryId, isDoubles, slug }: { categoryId: string
   const playerLink = (athleteId: string | null, name: string | null, status: string) =>
     athleteId && name && status === 'approved'
       // Cor de link e alvo de 44 px (o toque no celular não tem hover).
-      ? <Link href={`/t/${slug}/jogador/${athleteId}`} className={`inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline ${INLINE_LINK}`}>{name}</Link>
+      ? <Link href={profilePath(perfil, `/t/${slug}/jogador/${athleteId}`)} className={`inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline ${INLINE_LINK}`}>{name}</Link>
       : (name ?? '—')
 
   const renderRow = (r: Registration) => (
@@ -194,6 +198,7 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
   initialCategoryId?: string
   initialTab?: 'bracket' | 'registrations' | 'schedule'
 }) {
+  const perfil = useProfileSlug()
   const [summary, setSummary]   = useState<PublicSummary | null>(null)
   const [notFound, setNotFound] = useState(false)
   const [tab, setTab]           = useState<'bracket' | 'registrations' | 'schedule'>(initialTab)
@@ -292,7 +297,7 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
     <div className="space-y-6">
 
       <header className="space-y-3">
-        <BackLink />
+        <BackLink perfil={perfil} />
         <h1 className="font-heading text-3xl font-bold leading-tight md:text-4xl">{tournament.name}</h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
           <StatusBadge status={tournament.status} />
@@ -344,11 +349,11 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
           title={share.title}
           text={share.text}
           images={[
-            { label: 'Baixar imagem', href: shareImagePath(`/t/${slug}`, { download: '1' }), filename: shareImageFilename(tournament.name) },
+            { label: 'Baixar imagem', href: shareImagePath(profilePath(perfil, `/t/${slug}`), { download: '1' }), filename: shareImageFilename(tournament.name) },
             ...(tournament.status === 'completed'
               ? [{
                   label: 'Baixar imagem (story)',
-                  href: shareImagePath(`/t/${slug}`, { format: 'portrait', download: '1' }),
+                  href: shareImagePath(profilePath(perfil, `/t/${slug}`), { format: 'portrait', download: '1' }),
                   filename: shareImageFilename(tournament.name, 'story'),
                 }]
               : []),
@@ -356,7 +361,7 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
             ...(tournament.status === 'completed' && categories.length > 1
               ? [{
                   label: 'Baixar imagem com todos os pódios',
-                  href: shareImagePath(`/t/${slug}`, { format: 'podiums', download: '1' }),
+                  href: shareImagePath(profilePath(perfil, `/t/${slug}`), { format: 'podiums', download: '1' }),
                   filename: shareImageFilename(tournament.name, 'podios'),
                 }]
               : []),
@@ -395,7 +400,7 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
           )}
           {drawLoaded && draw && !drawError && (
             <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 print:hidden">
-              <Link href={`/t/${tournament.slug}/chaves`} className="flex min-h-(--control-h) items-center text-sm font-medium text-primary underline underline-offset-4">
+              <Link href={profilePath(perfil, `/t/${tournament.slug}/chaves`)} className="flex min-h-(--control-h) items-center text-sm font-medium text-primary underline underline-offset-4">
                 Todas as chaves em PDF
               </Link>
               <PrintButton />
@@ -463,7 +468,7 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
           tournamentId={tournament.id}
           categories={categories}
           readonly
-          playerHref={(id) => `/t/${slug}/jogador/${id}`}
+          playerHref={(id) => profilePath(perfil, `/t/${slug}/jogador/${id}`)}
         />
       </TabsContent>
       </Tabs>

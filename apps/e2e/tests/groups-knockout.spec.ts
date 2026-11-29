@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { expectNoViolations } from '../support/axe.js'
 import { settle, THEMES, useTheme } from '../support/wcag-page.js'
@@ -132,7 +133,7 @@ test.describe('grupos + eliminatória (interface)', () => {
     const category = await createCategory(tournament.id, { drawType: 'group_then_elimination', name: `Grupos ${tag}` })
     await registerApproved(category.id, await createAthletes(8, { gender: 'M', prefix: 'GKOUI' }))
 
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
     await page.getByLabel('Número de grupos').fill('9') // inválido para 8 inscritos
     await page.getByRole('button', { name: 'Sortear chave' }).click()
@@ -157,7 +158,7 @@ test.describe('grupos + eliminatória (interface)', () => {
 
   test('o formato "Grupos + eliminatória" aparece no cadastro de categorias', async ({ page }) => {
     const tournament = await createTournament({ status: 'draft' })
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Configurações' }).click()
     await page.getByLabel('Formato').selectOption('group_then_elimination')
     await page.getByLabel('Nome da categoria').fill('Fase de grupos e mata-mata')
@@ -172,13 +173,13 @@ test.describe('grupos + eliminatória (interface)', () => {
       await api.post(`/draws/${p.draw.id}/knockout`)
       await useTheme(page, theme)
 
-      await page.goto(`/t/${p.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}`)
       await expect(page.getByRole('heading', { name: 'Grupo A' })).toBeVisible()
       await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
       await settle(page)
       await expectNoViolations(page, `grupos + eliminatória público [${theme}]`)
 
-      await page.goto(`/admin/tournaments/${p.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${p.tournament.id}`)
       await page.getByRole('tab', { name: 'Chaveamento' }).click()
       await expect(page.getByRole('heading', { name: 'Grupo A' })).toBeVisible()
       await settle(page)
