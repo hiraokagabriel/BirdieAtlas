@@ -5,7 +5,6 @@ import {
   draws, matches, matchLiveStates, matchResultEvents, matchResults, tournamentCategories, tournaments,
 } from '../db/schema.js'
 import { getSlotForPosition } from '../domain/bracket.js'
-import { fillFreeCourts } from './court-allocation.js'
 import { DEFAULT_SCORING, validateSets, type ScoringRule } from '@birdie-atlas/validators'
 
 // Resultado oficial de uma partida: grava os sets, faz o vencedor avançar e desfaz em cascata o que
@@ -14,7 +13,7 @@ import { DEFAULT_SCORING, validateSets, type ScoringRule } from '@birdie-atlas/v
 // é lido aqui nem pelos cálculos de colocação e pontos.
 
 /** `db` ou uma transação. */
-export type Executor = Pick<typeof db, 'select' | 'insert' | 'update' | 'delete' | 'execute'>
+export type Executor = Pick<typeof db, 'select' | 'insert' | 'update' | 'delete'>
 
 export interface ResultSetInput {
   setNumber: number
@@ -171,9 +170,6 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
     resetMatchCount: undoneMatchIds.length,
   })
 
-  // A quadra desta partida pode ter ficado livre e o vencedor pode ter completado a próxima: distribui as quadras.
-  if (owner) await fillFreeCourts(ex, owner.id)
-
   return { ok: true, match: { ...match, status: body.status }, results, tournamentId: owner?.id ?? null, resetMatchIds }
 }
 
@@ -247,7 +243,8 @@ async function cascadeReset(ex: Executor, matchId: string, regIdToRemove: string
   // Partida seguinte que estava ao vivo perde o adversário: o placar provisório deixa de valer.
   await ex.delete(matchLiveStates).where(eq(matchLiveStates.matchId, matchId))
   await ex.update(matches)
-    .set({ [isSlot1 ? 'registration1Id' : 'registration2Id']: null, status: 'pending', updatedAt: new Date() })
+    // Perdeu um lado: deixa de estar chamada e devolve a quadra.
+    .set({ [isSlot1 ? 'registration1Id' : 'registration2Id']: null, status: 'pending', courtNumber: null, updatedAt: new Date() })
     .where(eq(matches.id, matchId))
   resetMatchIds.push(matchId)
   if (match.nextMatchId && prevWinnerRegId) await cascadeReset(ex, match.nextMatchId, prevWinnerRegId, resetMatchIds, undoneMatchIds)

@@ -213,7 +213,7 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
     if (court !== null) push(courtIntervals, court, interval)
     else virtualCourtPending.push(interval)
   }
-  // Pendente só com horário (distribuição dinâmica) ocupa, na simulação, a menor quadra livre no horário dela.
+  // Pendente só com horário (ainda não chamada) ocupa, na simulação, a menor quadra livre no horário dela.
   const virtualCourtPending: Interval[] = []
   const placeVirtualCourts = () => {
     for (const iv of virtualCourtPending.sort((a, b) => a.start - b.start)) {
@@ -241,7 +241,7 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
       }
       continue
     }
-    // Com a distribuição dinâmica, a pendente guarda só o horário estimado; a quadra vem quando fica livre.
+    // A pendente guarda só o horário estimado; a quadra vem quando a mesa chama a partida.
     if (!reschedule && m.scheduledAt !== null) {
       fixedStart.set(m.id, (m.scheduledAt as Date).getTime())
       fixedPending.push(m)

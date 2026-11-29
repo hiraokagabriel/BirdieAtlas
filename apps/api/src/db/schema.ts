@@ -166,7 +166,7 @@ export const tournaments = pgTable('tournaments', {
   state: text('state'),
   // Informativo (aparece nas telas); quem fecha as inscrições continua sendo o ciclo de vida.
   registrationDeadline: date('registration_deadline'),
-  // Quadras do torneio para a distribuição dinâmica (gravado pela agenda automática). Nulo: sem distribuição.
+  // Quadras disponíveis no torneio (1..court_count), para chamar partidas. Nulo: não configurado.
   courtCount: integer('court_count'),
   pointsAwarded: boolean('points_awarded').notNull().default(false),
   ...softDelete,
@@ -192,6 +192,8 @@ export const tournamentCategories = pgTable('tournament_categories', {
   setsToWin: integer('sets_to_win').notNull().default(2),
   // Configuração padrão do sorteio (grupos, rodadas do suíço, reset da dupla eliminação); o sorteio pode sobrescrever.
   drawConfig: jsonb('draw_config').$type<CategoryDrawConfig>(),
+  // Quadras exclusivas da categoria (só ela joga nelas). Nulo: usa as quadras não reservadas do torneio.
+  courts: integer('courts').array(),
   ...softDelete,
   ...timestamps,
 })

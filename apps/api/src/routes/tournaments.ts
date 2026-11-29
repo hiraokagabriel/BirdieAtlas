@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { db } from '../db/index.js'
+import { loadCourtsState } from '../services/courts.js'
+import { holdsCourt } from '../domain/courts.js'
 import {
   tournaments, tournamentCategories, tournamentRegistrations,
   draws, matches, matchResults, athletes,
@@ -18,6 +20,7 @@ import {
   scoringRuleSchema,
   categoryDrawConfigSchema,
   type ScoringRule,
+  courtCountSchema, categoryCourtsSchema,
 } from '@birdie-atlas/validators'
 import { categoryChangeBlock } from '../domain/category-config.js'
 import { isTournamentLocked } from '../services/match-result.js'
@@ -44,6 +47,7 @@ const createTournamentSchema = z.object({
   startDate: z.string().date(),
   endDate: z.string().date(),
   registrationDeadline: z.string().date().nullable().optional(),
+  courtCount: courtCountSchema.optional(),
 })
 
 const categoryFieldsSchema = z.object({
@@ -54,6 +58,7 @@ const categoryFieldsSchema = z.object({
   drawType: z.enum(DRAW_FORMATS).optional(),
   scoring: scoringRuleSchema.optional(),
   drawConfig: categoryDrawConfigSchema.nullable().optional(),
+  courts: categoryCourtsSchema.optional(),
 })
 const createCategorySchema = categoryFieldsSchema
 // A disciplina não muda: as inscrições dependem dela.
@@ -249,6 +254,15 @@ export async function tournamentsRoutes(app: FastifyInstance) {
       const [current] = await db.select({ pointsAwarded: tournaments.pointsAwarded }).from(tournaments).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt)))
       if (current?.pointsAwarded) {
         return reply.status(409).send({ error: 'Os pontos deste torneio já foram distribuídos. Reabra o torneio para tirá-los antes de torná-lo amistoso.', code: 'POINTS_ALREADY_AWARDED' })
+      }
+    }
+    // Menos quadras do que uma já ocupada deixaria a partida chamada fora do painel.
+    if (body.courtCount !== undefined) {
+      const state = await loadCourtsState(db, id, false)
+      const inUse = state.matches.filter(holdsCourt).map((m) => m.courtNumber as number)
+      const highest = Math.max(0, ...inUse)
+      if (highest > 0 && (body.courtCount === null || body.courtCount < highest)) {
+        return reply.status(409).send({ error: `A quadra ${highest} está ocupada. Encerre ou desfaça a chamada antes de reduzir as quadras.`, code: 'COURTS_IN_USE', details: { courtNumber: highest } })
       }
     }
     const [t] = await db.update(tournaments).set({ ...body, updatedAt: new Date() }).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt))).returning()

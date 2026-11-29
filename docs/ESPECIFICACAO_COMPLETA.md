@@ -65,7 +65,7 @@ Admin, sob `/admin`, identificando registros por `id`:
 
 | Rota | Conteúdo |
 |---|---|
-| `/admin` | Dashboard com dados reais da API: "Quadras" do torneio em andamento (quem joga em cada uma, placar, e nas livres a próxima da fila com "Chamar partida", que abre `/admin/live` naquele torneio e quadra; seletor quando há mais de um torneio), "Precisa de você" (até 6 pendências de `/dashboard/attention`, cada uma com a ação que leva ao torneio), faixa de números (atletas, clubes, disciplinas em jogo, partidas encerradas), ranking de pontos, próximas partidas em linhas de partida e resultados recentes, cada bloco com carregando, vazio e erro |
+| `/admin` | Dashboard com dados reais da API: "Quadras" do torneio em andamento (cada quadra livre, chamada ou ao vivo com placar, e a fila sem quadra com "Chamar partida", que abre o diálogo de quadra; seletor quando há mais de um torneio), "Precisa de você" (até 6 pendências de `/dashboard/attention`, cada uma com a ação que leva ao torneio), faixa de números (atletas, clubes, disciplinas em jogo, partidas encerradas), ranking de pontos, próximas partidas em linhas de partida e resultados recentes, cada bloco com carregando, vazio e erro |
 | `/admin/athletes` | Atletas, cadastro e importação; abas Cadastrados e Avulsos (lista dos avulsos com "Juntar com atleta") |
 | `/admin/pairs` | Duplas |
 | `/admin/clubs`, `/admin/clubs/[clubId]` | Clubes (lista com divisórias: escudo, nome e cidade) |
@@ -191,7 +191,7 @@ Tabelas:
 | `athletes` | Atleta global; nome, gênero, ano de nascimento (opcional), nacionalidade |
 | `athlete_affiliations` | Vínculo histórico atleta ↔ clube ↔ tenant (`startedAt`, `endedAt`) |
 | `pairs` | Dupla de dois atletas numa disciplina |
-| `tournaments` | Torneio de um tenant, com status, nível, `pointsAwarded` e `courtCount` (quadras da distribuição dinâmica); slug único |
+| `tournaments` | Torneio de um tenant, com status, nível, `pointsAwarded` e `courtCount` (quadras disponíveis para chamar partidas); slug único |
 | `tournament_categories` | Categoria de um torneio: disciplina, formato, limite de inscrições, número de cabeças de chave, pontuação (`points_per_set`, `set_point_cap`, `sets_to_win`) e padrão do sorteio (`draw_config`) |
 | `tournament_registrations` | Inscrição numa categoria: `athleteId` (simples) XOR `pairId` (duplas, constraint `registrations_athlete_xor_pair`), seed, `status` e `notes`. Índices únicos parciais impedem o mesmo atleta ou dupla duas vezes na categoria (recusadas e excluídas não ocupam a vaga) |
 | `draws` | Chave de uma categoria; `published` bloqueia o ressorteio |
@@ -325,7 +325,7 @@ draft → registration_open → registration_closed → in_progress → complete
 
 ### Agenda automática
 
-`POST /tournaments/:id/schedule/auto` propõe ou grava o horário estimado (`scheduledAt`) das partidas do torneio: quadras, início, duração e descanso são parâmetros da chamada. A quadra da proposta é só estimativa: ao aplicar, a rota grava `courts` em `tournaments.court_count` (migration `0017_tournament_court_count.sql`), limpa a quadra das partidas planejadas e chama a distribuição dinâmica de quadras (abaixo). Como toda escrita, exige modo admin (inclusive a pré-visualização, que é um `POST`). A regra é pura e mora em `apps/api/src/domain/schedule.ts` (`planSchedule`); a rota (`routes/schedule.ts`) só carrega os dados e grava. O corpo é validado por `autoScheduleBodySchema` (`packages/validators/src/schedule.ts`).
+`POST /tournaments/:id/schedule/auto` propõe ou grava o horário estimado (`scheduledAt`) das partidas do torneio: quadras, início, duração e descanso são parâmetros da chamada. A quadra da proposta é só estimativa: aplicar grava só o horário; a quadra vem ao chamar a partida (abaixo). No web, "Quadras" começa com o `court_count` do torneio. Como toda escrita, exige modo admin (inclusive a pré-visualização, que é um `POST`). A regra é pura e mora em `apps/api/src/domain/schedule.ts` (`planSchedule`); a rota (`routes/schedule.ts`) só carrega os dados e grava. O corpo é validado por `autoScheduleBodySchema` (`packages/validators/src/schedule.ts`).
 
 Corpo:
 
@@ -371,15 +371,17 @@ Regras do algoritmo:
 
 Erros: `409 TOURNAMENT_LOCKED` com torneio encerrado ou cancelado (mesma regra do resultado de partida); `404` com torneio inexistente ou excluído; `422 NO_MATCHES` sem chaves geradas; `400 VALIDATION_ERROR` no corpo. Aplicar (`dryRun: false`) lê, planeja e grava numa transação só, com o torneio travado. Como as demais rotas de torneio, a busca é por id e não filtra por tenant (lacuna conhecida, fora do escopo desta entrega). No web, a aba Agenda tem o botão "Gerar agenda automática": pré-visualiza (`dryRun: true`) agrupando por dia e quadra estimada e só então aplica.
 
-#### Distribuição dinâmica de quadras
+#### Quadras e "Chamar partida"
 
-As partidas não nascem com quadra. Com `tournaments.court_count` definido (pela agenda automática aplicada), cada quadra livre recebe a próxima partida pronta da fila. Regra pura em `apps/api/src/domain/court-allocation.ts` (`allocateCourts`); a gravação em `services/court-allocation.ts` (`fillFreeCourts`).
+As partidas não nascem com quadra e nada é distribuído sozinho: a mesa chama cada partida. Regra pura em `apps/api/src/domain/courts.ts`; leitura do estado em `services/courts.ts`; rotas em `routes/courts.ts`; corpos em `packages/validators/src/courts.ts`.
 
-- Quadra ocupada: há partida `in_progress`, ou `pending` com os dois lados, do torneio com aquele `courtNumber`. Partida encerrada (inclusive W.O. e desistência) libera a quadra. Pendente que perdeu um lado na cascata (o vencedor anterior mudou) devolve a quadra.
-- Partida pronta: `pending`, sem quadra, com os dois lados definidos e nenhum atleta (os dois parceiros de uma dupla) em partida em andamento ou já chamada para quadra.
-- Fila: horário estimado (sem horário por último), fase (primeira fase antes), chave, posição. Cada quadra livre, da menor para a maior, recebe a primeira partida pronta.
-- Quando roda: ao aplicar a agenda automática (que antes tira a quadra de toda pendente), a cada resultado gravado (`saveMatchResult`: diálogo do admin e encerramento ao vivo), quando a partida começa em outra quadra (`live/start`) e quando o `PATCH` de agenda muda ou tira a quadra. Sempre na transação de quem disparou, sob uma trava consultiva por torneio (`pg_advisory_xact_lock`), para duas quadras liberadas juntas não chamarem a mesma partida. Geração de rodada do suíço ou da eliminatória dos grupos não dispara: a quadra é preenchida no próximo resultado. Torneio encerrado ou cancelado, ou sem `court_count`, não distribui nada. A quadra atribuída não gera evento no stream ao vivo; as telas a veem no próximo polling.
-- O descanso mínimo não é verificado na hora da distribuição (o horário estimado já o considera). A quadra atribuída continua editável à mão (`PATCH` de agenda) e o operador ainda pode iniciar em outra quadra (`live/start` com `courtNumber`).
+- Quadras do torneio: `tournaments.court_count` (1 a 32, `null` = não configurado), editado em `PUT /tournaments/:id` (`courtCount`) e no campo "Quadras disponíveis" da aba Configurações. Reduzir abaixo de uma quadra ocupada (ou limpar) é recusado com `409 COURTS_IN_USE` (`details.courtNumber`).
+- Quadras exclusivas: `tournament_categories.courts` (migration `0018_category_courts.sql`), lista de números distintos ou `null` (padrão, desligado), editada em `PATCH /tournaments/categories/:categoryId` (`courts`) e na opção "Quadras exclusivas para esta categoria" do diálogo da categoria. A categoria com quadras exclusivas só joga nelas; as demais categorias usam as quadras que nenhuma categoria reservou. Quadra exclusiva acima de `court_count` é ignorada; sem nenhuma dentro da faixa, a categoria usa as quadras comuns.
+- Quadra ocupada: partida `in_progress`, ou chamada (`pending` com `courtNumber` e os dois lados). Encerrada (inclusive W.O. e desistência) libera. A partida que perde um lado na cascata (o vencedor anterior mudou) volta a `pending` sem quadra.
+- `GET /tournaments/:id/courts` (público, sem dado pessoal) devolve `{ courtCount, courts: [{ courtNumber, status: 'free' | 'called' | 'playing', matchId, freeSince, reservedFor }] }`. `freeSince` é o fim da última partida na quadra (o `updatedAt` da partida encerrada; uma correção de resultado o adianta). `404 TOURNAMENT_NOT_FOUND`.
+- `POST /draws/matches/:matchId/call` (admin) `{ courtNumber?: number }` grava a quadra da partida e devolve `{ matchId, courtNumber }`. Sem `courtNumber`, escolhe entre as livres permitidas para a categoria a livre há mais tempo (nunca usada antes; empate pelo menor número). Erros: `422 NO_COURTS_CONFIGURED`, `422 MATCH_NOT_READY` (falta um lado), `422 COURT_NOT_ALLOWED`, `409 MATCH_NOT_CALLABLE` (não está pendente), `409 MATCH_ALREADY_CALLED`, `409 ATHLETE_BUSY` (atleta em outra partida chamada ou em andamento), `409 COURT_BUSY`, `409 NO_FREE_COURT`, `409 TOURNAMENT_LOCKED`, `404 MATCH_NOT_FOUND`. Trava a partida e depois o torneio (`FOR UPDATE`, a mesma ordem do `live/start`), para duas chamadas simultâneas não pegarem a mesma quadra.
+- Desfazer uma chamada: `PATCH /draws/matches/:matchId/schedule` com `courtNumber: null` (o corpo exige `scheduledAt`: reenvie o horário para não apagá-lo). Com quadras configuradas, levar uma partida pendente a outra quadra pelo mesmo `PATCH` segue as regras do `/call` (quadra livre e permitida, atleta livre), menos a exigência dos dois lados; `courtNumber` é inteiro de 1 a 32. `live/start` continua aceitando outra quadra e só recusa quadra com partida em andamento (`COURT_BUSY`).
+- Web: o painel "Quadras" do dashboard lista as quadras (Livre, com "livre há X min"; Chamada; Ao vivo) e a fila sem quadra, cada partida com "Chamar partida". O diálogo mostra as quadras livres permitidas com a sugerida marcada e deixa escolher outra; ao confirmar, oferece ir para `/admin/live` naquela quadra. A tela do operador usa o mesmo diálogo na lista "Sem quadra definida".
 
 ### Placar ao vivo
 

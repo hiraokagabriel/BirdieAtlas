@@ -267,7 +267,7 @@ describe('planSchedule: partidas já agendadas', () => {
     expect(hhmm(r.assignments[0]!.scheduledAt)).toBe('11:40')
   })
 
-  it('horário sem quadra (distribuição dinâmica) é mantido, sem aviso', () => {
+  it('horário sem quadra (partida não chamada) é mantido, sem aviso', () => {
     const ms = bracket('d1', ['r1', 'r2'])
     ms[0]!.scheduledAt = at('15:00')
     const r = plan({ matches: ms })

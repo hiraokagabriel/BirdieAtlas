@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { apiCall } from '../support/api.js'
-import { listMatches, prepareTournament, recordResult, type Match, type PreparedTournament } from '../support/factories.js'
+import { listMatches, prepareTournament, type Match, type PreparedTournament } from '../support/factories.js'
 
 // Agenda automática: pré-visualizar (não grava), aplicar e conferir pela API que nenhum atleta joga duas
-// partidas sobrepostas nem sem o descanso mínimo. A agenda grava só o horário estimado; as quadras são
-// distribuídas conforme ficam livres. Parâmetros fixos: 2 quadras, 40 min por partida, 15 de descanso.
+// partidas sobrepostas nem sem o descanso mínimo. A agenda grava só o horário estimado; a quadra vem ao
+// chamar a partida (courts.spec.ts). Parâmetros fixos: 2 quadras, 40 min por partida, 15 de descanso.
 
 const MATCH_MINUTES = 40
 const REST_MINUTES = 15
@@ -47,19 +47,6 @@ function assertNoAthleteConflicts(matches: readonly Match[]): void {
   }
 }
 
-/** Distribuição dinâmica: cada quadra tem no máximo uma partida não encerrada, e só partidas prontas ganham quadra. */
-function assertCourtsInUse(matches: readonly Match[], courts: number): Match[] {
-  const holding = matches.filter((m) => m.courtNumber !== null && (m.status === 'pending' || m.status === 'in_progress'))
-  const used = holding.map((m) => m.courtNumber)
-  expect(new Set(used).size, 'duas partidas na mesma quadra').toBe(used.length)
-  for (const m of holding) {
-    expect(m.courtNumber).toBeGreaterThanOrEqual(1)
-    expect(m.courtNumber).toBeLessThanOrEqual(courts)
-    expect(m.registration1Id && m.registration2Id, `partida ${m.id} em quadra sem os dois lados`).toBeTruthy()
-  }
-  return holding
-}
-
 test('pré-visualiza sem gravar, aplica e a agenda respeita atletas e quadras', async ({ page }) => {
   await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
@@ -81,7 +68,7 @@ test('pré-visualiza sem gravar, aplica e a agenda respeita atletas e quadras', 
   const afterPreview = await listMatches(prepared.draw.id)
   expect(afterPreview.every((m) => m.scheduledAt === null && m.courtNumber === null)).toBe(true)
 
-  // Aplicar grava os horários da proposta; as duas quadras recebem as duas primeiras partidas da fila.
+  // Aplicar grava os horários da proposta e nenhuma quadra.
   await dialog.getByRole('button', { name: 'Aplicar agenda' }).click()
   await expect(dialog.getByText('Agenda aplicada: 7 partidas agendadas.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Fechar', exact: true }).click()
@@ -91,12 +78,10 @@ test('pré-visualiza sem gravar, aplica e a agenda respeita atletas e quadras', 
   expect(scheduled).toHaveLength(7)
   for (const match of scheduled) expect(match.scheduledAt, `partida ${match.id}`).not.toBeNull()
   assertNoAthleteConflicts(scheduled)
-  expect(assertCourtsInUse(scheduled, 2).map((m) => m.courtNumber).sort()).toEqual([1, 2])
+  expect(scheduled.every((m) => m.courtNumber === null)).toBe(true)
 
-  // A aba Agenda passa a mostrar horários e as quadras já distribuídas.
+  // A aba Agenda passa a mostrar os horários.
   await expect(page.getByText('Sem horário definido')).toHaveCount(0)
-  await expect(page.getByText('Quadra 1').first()).toBeVisible()
-  await expect(page.getByText('Quadra 2').first()).toBeVisible()
 })
 
 test('com tudo agendado, uma nova pré-visualização não tem partidas para planejar', async ({ page }) => {
@@ -128,7 +113,7 @@ test('com tudo agendado, uma nova pré-visualização não tem partidas para pla
   await dialog.getByRole('button', { name: 'Aplicar agenda' }).click()
   await expect(dialog.getByText('Agenda aplicada: 7 partidas agendadas.')).toBeVisible()
   const rescheduled = await listMatches(prepared.draw.id)
-  assertCourtsInUse(rescheduled, 2)
+  expect(rescheduled.every((m) => m.courtNumber === null)).toBe(true)
 })
 
 test('valida os parâmetros do formulário antes de chamar a API', async ({ page }) => {
@@ -176,29 +161,4 @@ test('abrir a aba Agenda antes de as categorias chegarem não deixa a lista vazi
   await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
   await expect(page.getByText('Sem horário definido')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('Nenhuma partida encontrada')).toHaveCount(0)
-})
-
-test('quando uma partida termina, a quadra dela vai para a próxima partida da fila', async () => {
-  const own = await prepareTournament({ athleteCount: 8, name: `Quadras E2E ${Date.now().toString(36)}` })
-  const applied = await apiCall('POST', `/tournaments/${own.tournament.id}/schedule/auto`, {
-    courts: 2,
-    startAt: '2098-03-10T09:00:00-03:00',
-    matchMinutes: MATCH_MINUTES,
-    restMinutes: REST_MINUTES,
-    dryRun: false,
-  })
-  expect(applied.ok).toBe(true)
-  const before = await listMatches(own.draw.id)
-  const onCourt1 = before.find((m) => m.courtNumber === 1 && m.status === 'pending')
-  if (!onCourt1) throw new Error('Nenhuma partida pendente na quadra 1.')
-  const waiting = before.filter((m) => m.status === 'pending' && m.courtNumber === null && m.registration1Id && m.registration2Id)
-  expect(waiting.length).toBeGreaterThan(0)
-
-  await recordResult(onCourt1.id)
-
-  const after = await listMatches(own.draw.id)
-  const holding = assertCourtsInUse(after, 2)
-  const nowOnCourt1 = holding.find((m) => m.courtNumber === 1)
-  expect(nowOnCourt1, 'quadra 1 continua livre').toBeTruthy()
-  expect(waiting.map((m) => m.id)).toContain(nowOnCourt1?.id)
 })

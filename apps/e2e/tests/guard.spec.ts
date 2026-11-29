@@ -61,6 +61,7 @@ test.describe('API', () => {
     { title: 'POST /draws/:id/unpublish', method: 'POST', path: () => `/draws/${playing.draw.id}/unpublish` },
     { title: 'POST /draws/matches/:id/result', method: 'POST', path: () => `/draws/matches/${playing.matches[0]?.id}/result`, body: { sets: [], status: 'completed' } },
     { title: 'POST /draws/matches/:id/live/start', method: 'POST', path: () => `/draws/matches/${playing.matches[0]?.id}/live/start`, body: {} },
+    { title: 'POST /draws/matches/:id/call', method: 'POST', path: () => `/draws/matches/${playing.matches[0]?.id}/call`, body: {} },
     { title: 'POST /tournaments/:id/schedule/auto', method: 'POST', path: () => `/tournaments/${playing.tournament.id}/schedule/auto`, body: { courts: 1 } },
     { title: 'DELETE /tournaments/:id', method: 'DELETE', path: () => `/tournaments/${draftTournament.id}` },
   ]
