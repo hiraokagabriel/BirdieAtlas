@@ -204,7 +204,7 @@ export async function TopRankings() {
 /** Atletas vêm de `GET /athletes/search` (só campos públicos); clubes são filtrados de `GET /clubs`. */
 export async function SearchResults({ query }: { query: string }) {
   if (query.length < SEARCH_MIN_LENGTH) {
-    return <EmptyNotice>Digite pelo menos {SEARCH_MIN_LENGTH} caracteres para buscar por nome ou código.</EmptyNotice>
+    return <EmptyNotice>Digite pelo menos {SEARCH_MIN_LENGTH} letras para buscar.</EmptyNotice>
   }
 
   const [athletes, clubs] = await Promise.all([loadAthleteSearch(query, SEARCH_RESULT_LIMIT), loadClubs()])
