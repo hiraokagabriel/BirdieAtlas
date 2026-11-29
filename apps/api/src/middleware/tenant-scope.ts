@@ -38,6 +38,9 @@ export function tenantScopeHook({ directory, owners }: TenantScopeDeps) {
   return async function tenantScope(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const routeUrl = request.routeOptions.url
     if (request.method === 'OPTIONS' || routeUrl === undefined) return
+    // Saúde e modo de desenvolvimento não usam perfil e não podem tocar o banco: o E2E sonda /dev/admin-mode antes de
+    // o banco existir.
+    if (/^\/(health|dev)(\/|$)/.test(routeUrl)) return
 
     const slug = headerSlug(request.headers['x-tenant'])
     const headerTenant = slug === null ? null : await directory.bySlug(slug)
