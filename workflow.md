@@ -63,6 +63,19 @@ Ordem de implementação recomendada, de dentro para fora:
 - **UI:** use `Field`, `ChoiceGroup`, `Tabs`, `Dialog`; trate carregamento, erro, vazio e sucesso; navegação só em `apps/web/src/lib/navigation.ts`.
 - **Commits pequenos e frequentes** na branch, em Conventional Commits (`feat(api): ...`, `fix(web): ...`, `test(e2e): ...`). Cada commit deve compilar.
 
+### Agentes por custo
+
+| Agente | Modelo, esforço | Quando |
+|---|---|---|
+| `birdie-explorer` | Haiku, baixo | Achar onde algo fica antes de planejar (passos 2 e 3) |
+| `birdie-coder` | Haiku, médio | Fatia de código já especificada (passo 4) |
+| `birdie-docs` | Sonnet, baixo | `PROGRESS.md` e especificação no fim da entrega (passo 8) |
+| `birdie-verifier` | Sonnet, médio | Passo 6 |
+| `birdie-designer` | Sonnet, médio | Passo 7, PR que muda UI |
+| `birdie-reviewer` | Opus, alto | Passo 7 |
+
+Todo briefing nomeia a branch e proíbe commit, push, `db:push`, o banco `birdie_atlas` e as portas 3000/3001.
+
 ## 5. Gates locais
 
 Rode do mais barato ao mais caro e pare no primeiro que falhar:
