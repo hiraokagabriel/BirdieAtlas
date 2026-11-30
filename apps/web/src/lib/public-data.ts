@@ -75,8 +75,8 @@ interface EntryDto {
   totalPoints: number
   athleteId: string
   athlete2Id: string | null
-  athlete: { id: string; name: string } | null
-  athlete2: { id: string; name: string } | null
+  athlete: { id: string; name: string; tenantSlug?: string; tenantName?: string } | null
+  athlete2: { id: string; name: string; tenantSlug?: string; tenantName?: string } | null
 }
 
 export interface BoardEntry {
@@ -87,6 +87,11 @@ export interface BoardEntry {
   athleteName: string
   athlete2Id: string | null
   athlete2Name: string | null
+  /** Perfil de origem do atleta (filho do perfil pai); ausente em API antiga. */
+  athleteTenantSlug: string | null
+  athleteTenantName: string | null
+  athlete2TenantSlug: string | null
+  athlete2TenantName: string | null
 }
 
 export interface RankingBoard {
@@ -109,6 +114,10 @@ function toBoardEntry(e: EntryDto): BoardEntry {
     athleteName: e.athlete?.name ?? '—',
     athlete2Id: e.athlete2Id,
     athlete2Name: e.athlete2?.name ?? null,
+    athleteTenantSlug: e.athlete?.tenantSlug ?? null,
+    athleteTenantName: e.athlete?.tenantName ?? null,
+    athlete2TenantSlug: e.athlete2?.tenantSlug ?? null,
+    athlete2TenantName: e.athlete2?.tenantName ?? null,
   }
 }
 

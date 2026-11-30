@@ -22,6 +22,12 @@ interface RankingTabsProps {
 
 const NAME_LINK = 'inline-flex min-h-11 items-center rounded-sm hover:underline'
 
+/** Perfil de origem do atleta quando difere do perfil atual. */
+function Origin({ slug, name, perfil }: { slug: string | null; name: string | null; perfil: string }) {
+  if (!slug || !name || slug === perfil) return null
+  return <span className="text-muted-foreground"> · {name}</span>
+}
+
 /** Abas dos rankings ativos (`Tabs`, docs/DESIGN.md); o conteúdo de todas já vem do servidor. */
 export function RankingTabs({ boards, showTenant }: RankingTabsProps) {
   const perfil = useProfileSlug()
@@ -60,15 +66,17 @@ export function RankingTabs({ boards, showTenant }: RankingTabsProps) {
                   <li key={entry.id} className="flex items-center gap-3 px-4">
                     <PlacementBadge placement={entry.position} className="size-8 text-sm" />
                     <span className="min-w-0 flex-1 font-medium">
-                      <Link href={profilePath(perfil, `/a/${entry.athleteId}`)} className={NAME_LINK}>
+                      <Link href={profilePath(entry.athleteTenantSlug ?? perfil, `/a/${entry.athleteId}`)} className={NAME_LINK}>
                         {entry.athleteName}
                       </Link>
+                      <Origin slug={entry.athleteTenantSlug} name={entry.athleteTenantName} perfil={perfil} />
                       {doubles && entry.athlete2Id && (
                         <>
                           {' / '}
-                          <Link href={profilePath(perfil, `/a/${entry.athlete2Id}`)} className={NAME_LINK}>
+                          <Link href={profilePath(entry.athlete2TenantSlug ?? perfil, `/a/${entry.athlete2Id}`)} className={NAME_LINK}>
                             {entry.athlete2Name ?? '—'}
                           </Link>
+                          <Origin slug={entry.athlete2TenantSlug} name={entry.athlete2TenantName} perfil={perfil} />
                         </>
                       )}
                     </span>

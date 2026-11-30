@@ -163,8 +163,12 @@ export async function rankingsRoutes(app: FastifyInstance) {
           .limit(limit).offset(offset)
 
         const athleteIds = [...new Set(entries.flatMap((e) => [e.athleteId, e.athlete2Id].filter(Boolean) as string[]))]
+        // Sem filtro de tenant: a entrada do pai pode apontar para atleta de um perfil filho.
         const athleteList = athleteIds.length
-          ? await db.select(publicAthleteColumns).from(athletes).where(inArray(athletes.id, athleteIds))
+          ? await db.select({ ...publicAthleteColumns, tenantSlug: tenants.slug, tenantName: tenants.name })
+            .from(athletes)
+            .innerJoin(tenants, eq(athletes.tenantId, tenants.id))
+            .where(inArray(athletes.id, athleteIds))
           : []
         const athleteMap = new Map(athleteList.map((a) => [a.id, a]))
 

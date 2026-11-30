@@ -24,12 +24,18 @@ type Ranking = {
   discipline: 'MS' | 'WS' | 'MD' | 'WD' | 'XD'
   year: number; tenantId: string
 }
-type AthleteData = { id: string; name: string; gender: string }
+type AthleteData = { id: string; name: string; gender: string; tenantSlug?: string; tenantName?: string }
 type Entry = {
   id: string; position: number; totalPoints: number
   athleteId: string; athlete2Id: string | null
   athlete: AthleteData | null; athlete2: AthleteData | null
 }
+/** Perfil de origem do atleta quando difere do perfil atual. */
+function Origin({ athlete, perfil }: { athlete: AthleteData | null; perfil: string }) {
+  if (!athlete?.tenantSlug || !athlete.tenantName || athlete.tenantSlug === perfil) return null
+  return <span className="text-muted-foreground"> · {athlete.tenantName}</span>
+}
+
 type RankingResponse = Paginated<Entry> & { ranking: Ranking }
 
 export function RankingView({ tenantSlug, share, initialRankingId }: { tenantSlug: string; share: RankingShare; initialRankingId?: string }) {
@@ -167,19 +173,21 @@ export function RankingView({ tenantSlug, share, initialRankingId }: { tenantSlu
                       </td>
 
                       <td className="min-w-0 px-2 py-1.5 font-medium">
-                        <Link href={profilePath(tenantSlug, `/a/${entry.athleteId}`)} className="inline-flex min-h-11 items-center rounded-sm hover:underline">
+                        <Link href={profilePath(entry.athlete?.tenantSlug ?? tenantSlug, `/a/${entry.athleteId}`)} className="inline-flex min-h-11 items-center rounded-sm hover:underline">
                           {entry.athlete?.name ?? '—'}
                         </Link>
+                        <Origin athlete={entry.athlete} perfil={tenantSlug} />
                         {isDoubles && (
                           <>
                             {' / '}
                             {entry.athlete2Id ? (
-                              <Link href={profilePath(tenantSlug, `/a/${entry.athlete2Id}`)} className="inline-flex min-h-11 items-center rounded-sm hover:underline">
+                              <Link href={profilePath(entry.athlete2?.tenantSlug ?? tenantSlug, `/a/${entry.athlete2Id}`)} className="inline-flex min-h-11 items-center rounded-sm hover:underline">
                                 {entry.athlete2?.name ?? '—'}
                               </Link>
                             ) : (
                               <span>{entry.athlete2?.name ?? '—'}</span>
                             )}
+                            <Origin athlete={entry.athlete2} perfil={tenantSlug} />
                           </>
                         )}
                       </td>
