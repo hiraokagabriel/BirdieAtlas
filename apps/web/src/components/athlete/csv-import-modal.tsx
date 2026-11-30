@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import { Upload, Download, CheckCircle2, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { ChoiceGroup } from '@/components/ui/choice-group'
 import { fetchImportCandidates, type ImportCandidate, type ImportPerson } from '@/hooks/use-import-candidates'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -147,7 +148,7 @@ export function CsvImportModal({ open, onClose }: Props) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Button type="button" variant="ghost" size="sm" onClick={downloadTemplate} className="-ml-2">
             <Download aria-hidden="true" />
             Baixar template CSV
@@ -164,12 +165,12 @@ export function CsvImportModal({ open, onClose }: Props) {
           )}
 
           {rows.length > 0 && !result && (
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <p className="text-xs font-medium text-muted-foreground">
                 Pré-visualização: {rows.length} linha{rows.length !== 1 ? 's' : ''} detectada{rows.length !== 1 ? 's' : ''}
                 {rows.length > 5 ? ' (mostrando as primeiras 5)' : ''}
               </p>
-              <div tabIndex={0} role="region" aria-label="Pré-visualização do CSV" className="max-h-48 overflow-auto rounded-lg border border-border">
+              <div tabIndex={0} role="region" aria-label="Pré-visualização do CSV" className="max-h-48 max-w-full min-w-0 overflow-auto rounded-lg border border-border">
                 <table className="w-full text-xs">
                   <caption className="sr-only">Primeiras linhas do arquivo CSV</caption>
                   <thead>
@@ -195,17 +196,20 @@ export function CsvImportModal({ open, onClose }: Props) {
 
           {rows.length > 0 && !result && (
             <div aria-live="polite" className="space-y-3">
-              {candidatesQuery.isLoading && (
-                <p className="text-xs text-muted-foreground">Procurando em outros perfis…</p>
-              )}
+              {candidatesQuery.isLoading && <Skeleton className="h-14 w-full" />}
               {!candidatesQuery.isLoading && candidatesQuery.isError && (
-                <p className="text-xs text-muted-foreground">
-                  Não foi possível procurar em outros perfis. Você ainda pode importar o arquivo.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-destructive">
+                    Não foi possível procurar em outros perfis. Você ainda pode importar o arquivo.
+                  </p>
+                  <Button type="button" variant="outline" disabled={candidatesQuery.isFetching} onClick={() => candidatesQuery.refetch()}>
+                    Tentar de novo
+                  </Button>
+                </div>
               )}
               {!candidatesQuery.isLoading && found.length > 0 && (
                 <section className="space-y-3">
-                  <h3 className="text-sm font-medium">Encontrados em outros perfis ({found.length})</h3>
+                  <h3 className="text-lg font-semibold">Encontrados em outros perfis ({found.length})</h3>
                   {found.map(({ candidates, index }) => (
                     <ChoiceGroup
                       key={index}
@@ -216,7 +220,7 @@ export function CsvImportModal({ open, onClose }: Props) {
                       options={[
                         ...candidates.map((c) => ({
                           value: c.id,
-                          label: `Importar de ${c.tenantName} · código ${c.publicCode}`,
+                          label: `Usar o cadastro de ${c.tenantName} (código ${c.publicCode})`,
                         })),
                         { value: NEW, label: 'Cadastrar como novo' },
                       ]}
@@ -238,11 +242,11 @@ export function CsvImportModal({ open, onClose }: Props) {
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5 text-success">
                   <CheckCircle2 className="size-4" aria-hidden="true" />
-                  <span className="text-sm font-semibold">{result.created} importado{result.created !== 1 ? 's' : ''}</span>
+                  <span className="text-sm font-semibold">
+                    {result.created} importado{result.created !== 1 ? 's' : ''}
+                    {result.imported > 0 && ` (${result.imported} vindo${result.imported !== 1 ? 's' : ''} de outro perfil)`}
+                  </span>
                 </div>
-                {result.imported > 0 && (
-                  <span className="text-sm text-muted-foreground">{result.imported} de outros perfis</span>
-                )}
                 {result.failed > 0 && (
                   <div className="flex items-center gap-1.5 text-destructive">
                     <AlertCircle className="size-4" aria-hidden="true" />

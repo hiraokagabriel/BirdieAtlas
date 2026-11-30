@@ -142,7 +142,7 @@ test.describe('UI', () => {
     await expect(dialog.getByRole('button', { name: new RegExp(`^Importar ${source.name}`) })).toBeVisible()
   })
 
-  test('CSV: a linha que casa vem marcada para importar e o resultado conta "1 de outros perfis"', async ({ page }) => {
+  test('CSV: a linha que casa vem marcada para importar e o resultado conta "1 vindo de outro perfil"', async ({ page }) => {
     const source = await createSource()
     await page.goto(`/p/${tenantB.slug}/admin/athletes`)
     await page.getByRole('button', { name: 'Importar CSV' }).click()
@@ -153,8 +153,8 @@ test.describe('UI', () => {
       buffer: Buffer.from(`name,gender,birthYear,nationality,code\n${source.name},M,${YEAR},BR,\n`),
     })
     await expect(dialog.getByRole('heading', { name: /Encontrados em outros perfis/ })).toBeVisible()
-    await expect(dialog.getByRole('radio', { name: /^Importar de .* · código/ })).toBeChecked()
+    await expect(dialog.getByRole('radio', { name: /^Usar o cadastro de .* \(código/ })).toBeChecked()
     await dialog.getByRole('button', { name: /^Importar 1 atleta/ }).click()
-    await expect(dialog.getByText('1 de outros perfis')).toBeVisible()
+    await expect(dialog.getByText('1 importado (1 vindo de outro perfil)')).toBeVisible()
   })
 })

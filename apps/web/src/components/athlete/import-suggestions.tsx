@@ -1,6 +1,7 @@
 'use client'
 
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useImportCandidates, type ImportCandidate } from '@/hooks/use-import-candidates'
 
 interface Props {
@@ -11,22 +12,35 @@ interface Props {
   onImport: (candidate: ImportCandidate) => void
 }
 
+const CODE_RE = /^[1-9]d{5}$/
+
 export function ImportSuggestions({ name, birthYear, code, disabled, onImport }: Props) {
-  const { data, isLoading, isError } = useImportCandidates({ name, birthYear, code })
+  const { data, isLoading, isError, refetch, isFetching } = useImportCandidates({ name, birthYear, code })
   const candidates = data ?? []
+  const trimmedCode = code.trim()
 
   return (
     <div aria-live="polite">
-      {isLoading && <p className="text-xs text-muted-foreground">Procurando em outros perfis…</p>}
+      {isLoading && <Skeleton className="h-14 w-full" />}
       {!isLoading && isError && (
-        <p className="text-xs text-muted-foreground">Não foi possível procurar em outros perfis.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-destructive">Não foi possível procurar em outros perfis.</p>
+          <Button type="button" variant="outline" disabled={isFetching} onClick={() => refetch()}>
+            Tentar de novo
+          </Button>
+        </div>
+      )}
+      {!isLoading && !isError && data && candidates.length === 0 && CODE_RE.test(trimmedCode) && (
+        <p className="text-sm text-muted-foreground">
+          Nenhum atleta com o código {trimmedCode} em outros perfis. Confira o número ou cadastre normalmente.
+        </p>
       )}
       {!isLoading && !isError && candidates.length > 0 && (
-        <section className="grid gap-2 rounded-md border p-3">
-          <h3 className="text-sm font-medium">Já cadastrado em outro perfil</h3>
-          <ul className="grid gap-2">
+        <section className="grid gap-2">
+          <h3 className="text-lg font-semibold">Já cadastrado em outro perfil</h3>
+          <ul className="divide-y divide-border">
             {candidates.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-3">
+              <li key={c.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <div className="min-w-0 text-sm">
                   <p className="truncate font-medium">{c.name}</p>
                   <p className="text-xs text-muted-foreground">
@@ -36,7 +50,7 @@ export function ImportSuggestions({ name, birthYear, code, disabled, onImport }:
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
+                  className="w-full sm:w-auto"
                   disabled={disabled}
                   aria-label={`Importar ${c.name} de ${c.tenantName}`}
                   onClick={() => onImport(c)}
