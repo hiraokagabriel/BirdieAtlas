@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { db } from '../db/index.js'
 import { tenantLinks, tenants } from '../db/schema.js'
 import { publicTenantColumns } from '../db/public-columns.js'
@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto'
 import { createTenantLinkSchema, paginationQuerySchema } from '@birdie-atlas/validators'
 import { paginate } from '../domain/pagination.js'
 import { wouldCreateCycle } from '../domain/tenant-links.js'
+import { recalculateTenantRankings } from '../services/ranking-engine.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
 
 // Vínculos entre perfis (Fase C; ver especificação, Tenant). O perfil da requisição (X-Tenant) é o pai no POST e
@@ -125,6 +126,12 @@ export async function tenantLinksRoutes(app: FastifyInstance) {
       return { status: 200, body: accepted }
     })
 
+    if (outcome.status === 200) {
+      // O pai de um vínculo não muda: lido depois da transação para não alterar o retorno do accept.
+      const [link] = await db.select({ parentTenantId: tenantLinks.parentTenantId }).from(tenantLinks).where(eq(tenantLinks.id, linkId))
+      if (link) await refreshTenantRankings(request, link.parentTenantId)
+    }
+
     return reply.status(outcome.status).send(outcome.body)
   })
 
@@ -132,16 +139,31 @@ export async function tenantLinksRoutes(app: FastifyInstance) {
     const { linkId } = linkParamsSchema.parse(request.params)
     const tenantId = requestTenantId(request)
 
-    const [revoked] = await db
-      .update(tenantLinks)
-      .set({ status: 'revoked', revokedAt: new Date(), updatedAt: new Date() })
-      .where(and(
-        eq(tenantLinks.id, linkId),
-        inArray(tenantLinks.status, [...ACTIVE_STATUSES]),
-        or(eq(tenantLinks.parentTenantId, tenantId), eq(tenantLinks.childTenantId, tenantId)),
-      ))
-      .returning({ id: tenantLinks.id })
+    const where = and(
+      eq(tenantLinks.id, linkId),
+      inArray(tenantLinks.status, [...ACTIVE_STATUSES]),
+      or(eq(tenantLinks.parentTenantId, tenantId), eq(tenantLinks.childTenantId, tenantId)),
+    )
+    // Lê o status anterior na mesma transação: o RETURNING só devolve o valor novo ('revoked').
+    const revoked = await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ status: tenantLinks.status, parentTenantId: tenantLinks.parentTenantId })
+        .from(tenantLinks).where(where).for('update')
+      if (!current) return null
+      await tx.update(tenantLinks).set({ status: 'revoked', revokedAt: new Date(), updatedAt: new Date() }).where(where)
+      return current
+    })
     if (!revoked) return reply.status(404).send({ error: 'Vínculo não encontrado.', code: 'TENANT_LINK_NOT_FOUND' })
+    if (revoked.status === 'accepted') await refreshTenantRankings(request, revoked.parentTenantId)
     return reply.status(204).send()
   })
+}
+
+/** Recalcula os rankings do perfil pai depois de aceitar ou revogar um vínculo; falha só vai ao log. */
+async function refreshTenantRankings(request: FastifyRequest, tenantId: string): Promise<void> {
+  try {
+    await recalculateTenantRankings(tenantId)
+  } catch (err) {
+    request.log.error({ err }, 'falha ao recalcular rankings dos perfis pai')
+  }
 }

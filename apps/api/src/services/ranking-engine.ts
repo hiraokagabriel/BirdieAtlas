@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, between, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { db } from '../db/index.js'
 import { selectRegistrations } from '../db/registrations.js'
@@ -11,6 +11,8 @@ import { computeDrawPlacements } from '../domain/placements.js'
 import { findRule, resolvePoints } from '../domain/points.js'
 import { sortRankingEntries } from '../domain/ranking-order.js'
 import { isDrawFinished } from '../domain/groups.js'
+import { personKey, pickCanonicalAthlete, type CanonicalCandidate } from '../domain/ranking-identity.js'
+import { acceptedChildTenantIds, acceptedParentTenantIds } from './tenant-links.js'
 
 // ---------------------------------------------------------------------------
 // Motor único de ranking. Toda pontuação sai de `point_rules`; distribuir pontos de um
@@ -32,16 +34,28 @@ export function isPendingMatch(match: { status: string; registration1Id: string 
 // Acumulador por atleta com histórico por torneio (para countBestResults)
 // ---------------------------------------------------------------------------
 type TournamentResult = { tournamentId: string; points: number; placement: number }
+// A pessoa (ou dupla) é identificada pelo código público: a mesma pessoa em perfis filhos soma (Fase C2).
 type AthleteAcc = {
-  athleteId: string
-  athlete2Id: string | null
+  codes: number[]
   resultsByTournament: Map<string, TournamentResult>
 }
 
 // ---------------------------------------------------------------------------
 // Recálculo
 // ---------------------------------------------------------------------------
-export async function recalculateRanking(rankingId: string) {
+// Um recálculo por ranking de cada vez, leitura e gravação: dois em paralelo (ex.: cascatas de dois filhos) poderiam
+// gravar uma foto velha por cima de uma nova. shortcut: fila em memória, uma instância; com várias, lock no banco.
+const recalcQueue = new Map<string, Promise<unknown>>()
+
+export function recalculateRanking(rankingId: string): Promise<{ recalculated: number }> {
+  const previous = recalcQueue.get(rankingId) ?? Promise.resolve()
+  const next = previous.catch(() => undefined).then(() => recalculateRankingNow(rankingId))
+  recalcQueue.set(rankingId, next)
+  void next.finally(() => { if (recalcQueue.get(rankingId) === next) recalcQueue.delete(rankingId) }).catch(() => undefined)
+  return next
+}
+
+async function recalculateRankingNow(rankingId: string) {
   const [ranking] = await db.select().from(rankings).where(eq(rankings.id, rankingId))
   if (!ranking) throw new Error('Ranking not found')
 
@@ -62,21 +76,47 @@ export async function recalculateRanking(rankingId: string) {
     }))
   }
 
-  await db.delete(rankingEntries).where(eq(rankingEntries.rankingId, rankingId))
-
-  if (!tournamentLinks.length) return { recalculated: 0 }
-
   const rules = await db.select().from(pointRules)
     .where(and(eq(pointRules.rankingId, rankingId), isNull(pointRules.deletedAt)))
 
+  // Perfis filhos com vínculo aceito: seus torneios oficiais encerrados do ano, de nível com regra, entram com peso 1.
+  const childIds = await acceptedChildTenantIds(ranking.tenantId)
+  // Torneio de filho só conta pelos critérios da Fase C2, nunca por vínculo manual (ranking_tournaments).
+  const eligibleChild = new Set<string>()
+  if (childIds.length) {
+    const childTournaments = await db.select().from(tournaments).where(and(
+      inArray(tournaments.tenantId, childIds),
+      eq(tournaments.kind, 'official'),
+      eq(tournaments.status, 'completed'),
+      isNull(tournaments.deletedAt),
+      between(tournaments.startDate, `${ranking.year}-01-01`, `${ranking.year}-12-31`),
+    ))
+    const linked = new Set(tournamentLinks.map((l) => l.tournamentId))
+    for (const t of childTournaments) {
+      if (!findRule(rules, t.level, ranking.discipline)) continue
+      eligibleChild.add(t.id)
+      if (linked.has(t.id)) continue
+      tournamentLinks.push({ tournamentId: t.id, tournamentMultiplier: 1.0, levelOverride: null, isScoring: true })
+    }
+  }
+  const tenantIds = [ranking.tenantId, ...childIds]
+
   const isDoubles = isDoublesDiscipline(ranking.discipline)
   const acc = new Map<string, AthleteAcc>()
+  // Linhas de atleta vistas por código, para escolher o atleta canônico de cada pessoa.
+  const seenByCode = new Map<number, Map<string, CanonicalCandidate>>()
+  const see = (a: CanonicalCandidate & { publicCode: number }) => {
+    const rows = seenByCode.get(a.publicCode) ?? new Map<string, CanonicalCandidate>()
+    rows.set(a.id, a)
+    seenByCode.set(a.publicCode, rows)
+  }
 
   for (const link of tournamentLinks) {
     const { tournamentId, tournamentMultiplier, levelOverride } = link
 
-    const [tournament] = await db.select().from(tournaments).where(and(eq(tournaments.id, tournamentId), eq(tournaments.tenantId, ranking.tenantId)))
+    const [tournament] = await db.select().from(tournaments).where(and(eq(tournaments.id, tournamentId), inArray(tournaments.tenantId, tenantIds)))
     if (!tournament || tournament.kind === 'friendly') continue
+    if (tournament.tenantId !== ranking.tenantId && !eligibleChild.has(tournament.id)) continue
 
     const effectiveLevel = levelOverride ?? tournament.level
 
@@ -107,7 +147,7 @@ export async function recalculateRanking(rankingId: string) {
       const regs = await selectRegistrations(inArray(tournamentRegistrations.id, regIds), { includeDeleted: true })
       const allAthleteIds = [...new Set(regs.flatMap((r) => [r.athleteId, r.athlete2Id].filter(Boolean) as string[]))]
       const athleteRows = allAthleteIds.length
-        ? await db.select().from(athletes).where(and(inArray(athletes.id, allAthleteIds), eq(athletes.tenantId, ranking.tenantId)))
+        ? await db.select().from(athletes).where(and(inArray(athletes.id, allAthleteIds), inArray(athletes.tenantId, tenantIds)))
         : []
       const athleteMap = new Map(athleteRows.map((a) => [a.id, a]))
 
@@ -121,25 +161,16 @@ export async function recalculateRanking(rankingId: string) {
 
         const pts = Math.round(resolvePoints(rules, effectiveLevel, ranking.discipline, placement) * tournamentMultiplier)
 
-        const getOrCreate = (key: string, athleteId: string, athlete2Id: string | null): AthleteAcc => {
-          if (!acc.has(key)) acc.set(key, { athleteId, athlete2Id, resultsByTournament: new Map() })
-          return acc.get(key)!
-        }
-
-        if (isDoubles) {
-          if (!reg.athlete2Id) continue
-          const [normA1, normA2] = normalizePair(reg.athleteId, reg.athlete2Id)
-          const entry = getOrCreate(`${normA1}::${normA2}`, normA1, normA2)
-          const prev = entry.resultsByTournament.get(tournamentId)
-          if (!prev || pts > prev.points) {
-            entry.resultsByTournament.set(tournamentId, { tournamentId, points: pts, placement })
-          }
-        } else {
-          const entry = getOrCreate(reg.athleteId, reg.athleteId, null)
-          const prev = entry.resultsByTournament.get(tournamentId)
-          if (!prev || pts > prev.points) {
-            entry.resultsByTournament.set(tournamentId, { tournamentId, points: pts, placement })
-          }
+        if (isDoubles && !a2) continue
+        const codes = isDoubles ? [a1.publicCode, a2!.publicCode] : [a1.publicCode]
+        const key = personKey(codes)
+        if (!acc.has(key)) acc.set(key, { codes, resultsByTournament: new Map() })
+        const entry = acc.get(key)!
+        see(a1)
+        if (isDoubles) see(a2!)
+        const prev = entry.resultsByTournament.get(tournamentId)
+        if (!prev || pts > prev.points) {
+          entry.resultsByTournament.set(tournamentId, { tournamentId, points: pts, placement })
         }
       }
     }
@@ -150,7 +181,20 @@ export async function recalculateRanking(rankingId: string) {
     resultsDetail: TournamentResult[]; counted: TournamentResult[]
   }[] = []
 
+  // Atleta canônico por código: entram também as linhas do perfil do ranking (a cópia do pai vence).
+  const allCodes = [...seenByCode.keys()]
+  if (allCodes.length) {
+    const own = await db.select().from(athletes)
+      .where(and(eq(athletes.tenantId, ranking.tenantId), inArray(athletes.publicCode, allCodes)))
+    for (const a of own) see(a)
+  }
+  const canonical = (code: number) => pickCanonicalAthlete([...(seenByCode.get(code)?.values() ?? [])], ranking.tenantId)!
+
   for (const entry of acc.values()) {
+    const [c1, c2] = entry.codes
+    const [athleteId, athlete2Id] = c2 === undefined
+      ? [canonical(c1!), null]
+      : normalizePair(canonical(c1!), canonical(c2))
     const allResults = [...entry.resultsByTournament.values()]
     const tournamentsCount = allResults.length
 
@@ -161,8 +205,8 @@ export async function recalculateRanking(rankingId: string) {
       : allResults
 
     final.push({
-      athleteId: entry.athleteId,
-      athlete2Id: entry.athlete2Id,
+      athleteId,
+      athlete2Id,
       totalPoints: resultsToCount.reduce((sum, r) => sum + r.points, 0),
       tournamentsCount,
       resultsDetail: [...allResults].sort((a, b) => b.points - a.points),
@@ -173,8 +217,12 @@ export async function recalculateRanking(rankingId: string) {
   // Desempate: ver domain/ranking-order.ts.
   const sorted = sortRankingEntries(final)
 
-  if (sorted.length) {
-    await db.insert(rankingEntries).values(
+  // Grava de uma vez, sob lock do ranking: dois recálculos simultâneos (ex.: em cascata dos filhos) não duplicam.
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ranking:${rankingId}`}))`)
+    await tx.delete(rankingEntries).where(eq(rankingEntries.rankingId, rankingId))
+    if (sorted.length) {
+      await tx.insert(rankingEntries).values(
       sorted.map((e, i) => ({
         id: randomUUID(),
         rankingId,
@@ -185,12 +233,12 @@ export async function recalculateRanking(rankingId: string) {
         resultsDetail: e.resultsDetail,
         position: i + 1,
       }))
-    )
-  }
-
-  await db.update(rankings)
-    .set({ lastCalculatedAt: new Date(), updatedAt: new Date() })
-    .where(eq(rankings.id, rankingId))
+      )
+    }
+    await tx.update(rankings)
+      .set({ lastCalculatedAt: new Date(), updatedAt: new Date() })
+      .where(eq(rankings.id, rankingId))
+  })
 
   return { recalculated: sorted.length }
 }
@@ -345,4 +393,20 @@ export async function revokeTournamentPoints(tournament: TournamentRow): Promise
   if (links.length) await db.delete(rankingTournaments).where(eq(rankingTournaments.tournamentId, tournament.id))
   for (const rankingId of affected) await recalculateRanking(rankingId)
   return affected.length
+}
+
+// ---------------------------------------------------------------------------
+// Recálculo em cascata entre perfis (Fase C2)
+// ---------------------------------------------------------------------------
+
+/** Recalcula todos os rankings ativos de um perfil (ex.: vínculo aceito ou revogado). */
+export async function recalculateTenantRankings(tenantId: string): Promise<void> {
+  const list = await db.select({ id: rankings.id }).from(rankings)
+    .where(and(eq(rankings.tenantId, tenantId), eq(rankings.status, 'active'), isNull(rankings.deletedAt)))
+  for (const r of list) await recalculateRanking(r.id)
+}
+
+/** Recalcula os rankings dos perfis pai aceitos de um perfil (torneio do filho encerrado, reaberto ou excluído). */
+export async function recalculateParentRankings(childTenantId: string): Promise<void> {
+  for (const parentId of await acceptedParentTenantIds(childTenantId)) await recalculateTenantRankings(parentId)
 }

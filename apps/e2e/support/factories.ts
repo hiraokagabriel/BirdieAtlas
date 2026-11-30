@@ -144,7 +144,7 @@ export async function createAthlete(
 /** Atletas com nomes ordenáveis e únicos (`Prefixo 01 tag`, `Prefixo 02 tag`...). */
 export async function createAthletes(
   count: number,
-  options: { gender?: Gender; prefix?: string } = {},
+  options: { gender?: Gender; prefix?: string; tenant?: string } = {},
 ): Promise<Athlete[]> {
   const tag = uniqueTag()
   const prefix = options.prefix ?? 'Atleta'
@@ -154,6 +154,7 @@ export async function createAthletes(
       await createAthlete({
         name: `${prefix} ${String(i).padStart(2, '0')} ${tag}`,
         ...(options.gender ? { gender: options.gender } : {}),
+        ...(options.tenant ? { tenant: options.tenant } : {}),
       }),
     )
   }
@@ -230,28 +231,28 @@ export function createCategory(
 }
 
 /** Inscreve e aprova cada atleta (só aprovadas entram na chave). Devolve as inscrições na ordem recebida. */
-export async function registerApproved(categoryId: string, athletes: readonly Athlete[]): Promise<Registration[]> {
+export async function registerApproved(categoryId: string, athletes: readonly Athlete[], tenant?: string): Promise<Registration[]> {
   const registrations: Registration[] = []
   for (const athlete of athletes) {
     const reg = await api.post<Registration>(`/tournaments/categories/${categoryId}/register`, {
       athleteId: athlete.id,
-    })
-    registrations.push(await api.post<Registration>(`/registrations/${reg.id}/approve`, {}))
+    }, tenantOption(tenant))
+    registrations.push(await api.post<Registration>(`/registrations/${reg.id}/approve`, {}, tenantOption(tenant)))
   }
   return registrations
 }
 
-export async function generateDraw(categoryId: string, mode: 'random' | 'seeded' = 'random'): Promise<Draw> {
-  const res = await api.post<{ draw: Draw }>(`/draws/generate/${categoryId}`, { mode })
+export async function generateDraw(categoryId: string, mode: 'random' | 'seeded' = 'random', tenant?: string): Promise<Draw> {
+  const res = await api.post<{ draw: Draw }>(`/draws/generate/${categoryId}`, { mode }, tenantOption(tenant))
   return res.draw
 }
 
-export function publishDraw(drawId: string): Promise<Draw> {
-  return api.post<Draw>(`/draws/${drawId}/publish`)
+export function publishDraw(drawId: string, tenant?: string): Promise<Draw> {
+  return api.post<Draw>(`/draws/${drawId}/publish`, undefined, tenantOption(tenant))
 }
 
-export function listMatches(drawId: string): Promise<Match[]> {
-  return api.get<Match[]>(`/draws/${drawId}/matches`)
+export function listMatches(drawId: string, tenant?: string): Promise<Match[]> {
+  return api.get<Match[]>(`/draws/${drawId}/matches`, tenantOption(tenant))
 }
 
 export interface SetScore {
@@ -273,26 +274,27 @@ export function recordResult(
   matchId: string,
   sets: readonly SetScore[] = SIDE1_WINS,
   status: 'completed' | 'walkover' | 'retired' = 'completed',
+  tenant?: string,
 ): Promise<unknown> {
   return api.post(`/draws/matches/${matchId}/result`, {
     sets: sets.map((s, i) => ({ setNumber: i + 1, ...s })),
     status,
-  })
+  }, tenantOption(tenant))
 }
 
 /**
  * Joga a chave inteira: a cada rodada (da primeira fase à final) o lado 1 vence todas as partidas
  * prontas. Com `winner: 2`, é o lado 2. Leva o torneio a ter todas as partidas encerradas.
  */
-export async function playWholeDraw(drawId: string, winner: 1 | 2 = 1): Promise<void> {
+export async function playWholeDraw(drawId: string, winner: 1 | 2 = 1, tenant?: string): Promise<void> {
   for (let guard = 0; guard < 16; guard++) {
-    const matches = await listMatches(drawId)
+    const matches = await listMatches(drawId, tenant)
     const playable = matches.filter(
       (m) => m.status === 'pending' && m.registration1Id !== null && m.registration2Id !== null,
     )
     if (playable.length === 0) return
     for (const match of playable) {
-      await recordResult(match.id, winner === 1 ? SIDE1_WINS : SIDE2_WINS)
+      await recordResult(match.id, winner === 1 ? SIDE1_WINS : SIDE2_WINS, 'completed', tenant)
     }
   }
   throw new Error('playWholeDraw não terminou: a chave tem partidas que nunca ficam prontas.')
@@ -324,9 +326,13 @@ export async function prepareTournament(
     athletes?: Athlete[]
     drawType?: 'single_elimination' | 'round_robin' | 'group_then_elimination' | 'swiss' | 'double_elimination'
     kind?: 'official' | 'friendly'
+    /** Slug do perfil dono (`X-Tenant`); os atletas passados em `athletes` precisam ser desse perfil. */
+    tenant?: string
   } = {},
 ): Promise<PreparedTournament> {
+  const tenant = options.tenant
   const tournament = await createTournament({
+    ...(tenant ? { tenant } : {}),
     status: options.status ?? 'in_progress',
     ...(options.level ? { level: options.level } : {}),
     ...(options.kind ? { kind: options.kind } : {}),
@@ -334,12 +340,12 @@ export async function prepareTournament(
     ...(options.startDate ? { startDate: options.startDate } : {}),
     ...(options.endDate ? { endDate: options.endDate } : {}),
   })
-  const category = await createCategory(tournament.id, options.drawType ? { drawType: options.drawType } : {})
-  const athletes = options.athletes ?? (await createAthletes(options.athleteCount ?? 4, { gender: 'M' }))
-  const registrations = await registerApproved(category.id, athletes)
-  const draw = await generateDraw(category.id, 'random')
-  if (options.publish ?? true) await publishDraw(draw.id)
-  const matches = await listMatches(draw.id)
+  const category = await createCategory(tournament.id, { ...(options.drawType ? { drawType: options.drawType } : {}), ...(tenant ? { tenant } : {}) })
+  const athletes = options.athletes ?? (await createAthletes(options.athleteCount ?? 4, { gender: 'M', ...(tenant ? { tenant } : {}) }))
+  const registrations = await registerApproved(category.id, athletes, tenant)
+  const draw = await generateDraw(category.id, 'random', tenant)
+  if (options.publish ?? true) await publishDraw(draw.id, tenant)
+  const matches = await listMatches(draw.id, tenant)
   return { tournament, category, athletes, registrations, draw, matches }
 }
 
@@ -348,20 +354,21 @@ export interface FinalizeReport {
   report: { categoryId: string; podium: { placement: number; athleteId: string; athleteName: string }[] }[]
 }
 
-export function finalizeTournament(tournamentId: string): Promise<FinalizeReport> {
-  return api.post<FinalizeReport>(`/tournaments/${tournamentId}/finalize`)
+export function finalizeTournament(tournamentId: string, tenant?: string): Promise<FinalizeReport> {
+  return api.post<FinalizeReport>(`/tournaments/${tournamentId}/finalize`, undefined, tenantOption(tenant))
 }
 
 /** Joga tudo (lado 1 vence) e encerra o torneio. */
-export async function completeTournament(prepared: PreparedTournament): Promise<FinalizeReport> {
-  await playWholeDraw(prepared.draw.id)
-  return finalizeTournament(prepared.tournament.id)
+export async function completeTournament(prepared: PreparedTournament, tenant?: string): Promise<FinalizeReport> {
+  await playWholeDraw(prepared.draw.id, 1, tenant)
+  return finalizeTournament(prepared.tournament.id, tenant)
 }
 
 export async function createRankingWithRules(options: {
   discipline?: Discipline
   year: number
   level?: TournamentLevel
+  tenant?: string
 }): Promise<Ranking> {
   const tag = uniqueTag()
   const ranking = await api.post<Ranking>('/rankings', {
@@ -370,7 +377,7 @@ export async function createRankingWithRules(options: {
     discipline: options.discipline ?? 'MS',
     year: options.year,
     minTournamentsRequired: 0,
-  })
+  }, tenantOption(options.tenant))
   await api.post(`/rankings/${ranking.id}/point-rules`, {
     tournamentLevel: options.level ?? 'state',
     multiplier: 1,
@@ -380,7 +387,7 @@ export async function createRankingWithRules(options: {
       { placement: 2, basePoints: 70 },
       { placement: 3, basePoints: 50 },
     ],
-  })
+  }, tenantOption(options.tenant))
   return ranking
 }
 

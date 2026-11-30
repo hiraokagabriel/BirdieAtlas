@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { db } from '../db/index.js'
 import { loadCourtsState } from '../services/courts.js'
 import { holdsCourt } from '../domain/courts.js'
@@ -29,7 +29,7 @@ import { acceptedChildTenantIds } from '../services/tenant-links.js'
 import { paginate } from '../domain/pagination.js'
 import { computeDrawPlacements, DRAW_FORMATS } from '../domain/placements.js'
 import { isDrawFinished } from '../domain/groups.js'
-import { revokeTournamentPoints } from '../services/ranking-engine.js'
+import { recalculateParentRankings, revokeTournamentPoints } from '../services/ranking-engine.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
 
 const listTournamentsQuerySchema = paginationQuerySchema
@@ -281,6 +281,10 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     }
     const [t] = await db.update(tournaments).set({ ...body, updatedAt: new Date() }).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt))).returning()
     if (!t) return reply.status(404).send({ error: 'Tournament not found' })
+    // Tipo, nível ou data de torneio encerrado mudam o que entra no ranking dos perfis pai.
+    if (t.status === 'completed' && (body.kind !== undefined || body.level !== undefined || body.startDate !== undefined)) {
+      await refreshParentRankings(request, t.tenantId)
+    }
     return t
   })
 
@@ -397,6 +401,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
       }
       await tx.update(tournaments).set({ status: 'completed', updatedAt: new Date() }).where(eq(tournaments.id, id))
     })
+    if (tournament.kind === 'official') await refreshParentRankings(request, tournament.tenantId)
     return { message: 'Torneio encerrado com sucesso.', report }
   })
 
@@ -427,14 +432,28 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     })
     // Os rankings que contavam o torneio são recalculados pelo motor único, com as regras de pontos de cada um.
     if (tournament.pointsAwarded) await revokeTournamentPoints(tournament)
+    if (tournament.kind === 'official') await refreshParentRankings(request, tournament.tenantId)
     return t
   })
 
   app.delete('/tournaments/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
+    // Lê antes de excluir: depois do soft delete o torneio não aparece mais na consulta.
+    const [current] = await db.select({ tenantId: tournaments.tenantId, status: tournaments.status })
+      .from(tournaments).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt)))
     await db.update(tournaments).set({ deletedAt: new Date(), updatedAt: new Date() }).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt)))
+    if (current?.status === 'completed') await refreshParentRankings(request, current.tenantId)
     return reply.status(204).send()
   })
+}
+
+/** Recalcula os rankings dos perfis pai depois da gravação do filho; falha só vai ao log (o pai tem "Recalcular"). */
+async function refreshParentRankings(request: FastifyRequest, childTenantId: string): Promise<void> {
+  try {
+    await recalculateParentRankings(childTenantId)
+  } catch (err) {
+    request.log.error({ err }, 'falha ao recalcular rankings dos perfis pai')
+  }
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
