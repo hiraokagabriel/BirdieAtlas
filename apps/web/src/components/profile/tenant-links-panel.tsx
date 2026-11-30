@@ -38,7 +38,7 @@ interface Confirm {
   action: string
 }
 
-function Row({ name, note, children }: { name: string; note?: string; children?: ReactNode }) {
+function Row({ name, note, children }: { name: ReactNode; note?: string; children?: ReactNode }) {
   return (
     <li className="flex min-h-14 flex-wrap items-center justify-between gap-2 px-4 py-2">
       <span className="min-w-0">
@@ -53,8 +53,8 @@ function Row({ name, note, children }: { name: string; note?: string; children?:
 function Group({ title, empty, children }: { title: string; empty: string; children: ReactNode[] }) {
   const headingId = useId()
   return (
-    <section className="space-y-2" aria-labelledby={headingId}>
-      <h4 id={headingId} className="text-base font-semibold">{title}</h4>
+    <section className="space-y-2 pt-2" aria-labelledby={headingId}>
+      <h3 id={headingId} className="text-base font-semibold">{title}</h3>
       {children.length === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : <ul className={ROWS}>{children}</ul>}
     </section>
   )
@@ -119,6 +119,35 @@ export function TenantLinksPanel() {
     })
   }
 
+  const receivedGroup = (
+    <Group title="Pedidos recebidos" empty="Nenhum pedido recebido.">
+      {received.map((l) => (
+        <Row
+          key={l.id}
+          name={
+            <>
+              {l.parent.name}
+              <span className="font-normal text-muted-foreground"> quer exibir os torneios públicos deste perfil no próprio portal.</span>
+            </>
+          }
+        >
+          <Button
+            disabled={accept.isPending}
+            onClick={() => accept.mutate(l.id, { onSuccess: () => toast({ title: 'Vínculo aceito' }), onError: fail })}
+          >
+            Aceitar
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => ask(l, 'Recusar pedido', `Recusar o pedido de ${l.parent.name}?`, 'Recusar')}
+          >
+            Recusar
+          </Button>
+        </Row>
+      ))}
+    </Group>
+  )
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -132,7 +161,6 @@ export function TenantLinksPanel() {
         </Button>
       </div>
 
-      <h3 className="text-lg font-semibold">Vínculos</h3>
       {links.isError ? (
         <div className="space-y-2">
           <ErrorNotice>Não foi possível carregar os vínculos: {links.error.message}.</ErrorNotice>
@@ -141,21 +169,32 @@ export function TenantLinksPanel() {
           </Button>
         </div>
       ) : links.isPending ? (
-        <div role="status" aria-busy="true" className="space-y-2">
+        <div role="status" aria-busy="true" className="space-y-6">
           <span className="sr-only">Carregando vínculos…</span>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-14 w-full" />
+          {[0, 1].map((g) => (
+            <div key={g} className="space-y-2 pt-2">
+              <Skeleton className="h-5 w-32" />
+              <div className={ROWS}>
+                {[0, 1].map((i) => (
+                  <div key={i} className="flex h-14 items-center justify-between gap-2 px-4">
+                    <Skeleton className="h-4 w-48" />
+                    <Skeleton className="h-9 w-24" />
+                  </div>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       ) : all.length === 0 ? (
         <div role="status">
           <EmptyNotice>
-            Um vínculo liga este perfil a outro: o perfil pai exibe os torneios públicos do filho. Use &quot;Vincular perfil filho&quot; para propor o primeiro.
+            Um vínculo liga este perfil a outro: o perfil pai exibe os torneios públicos do filho. Use “Vincular perfil filho” para propor o primeiro.
           </EmptyNotice>
         </div>
       ) : (
         <div className="space-y-6">
-          <Group title="Perfis filhos" empty="Nenhum perfil filho.">
+          {received.length > 0 && receivedGroup}
+          <Group title="Perfis filhos" empty="Nenhum perfil filho. Use “Vincular perfil filho” para propor.">
             {children.map((l) => (
               <Row key={l.id} name={l.child.name} note={l.status === 'pending' ? 'Aguardando aceite' : undefined}>
                 <Button
@@ -166,12 +205,12 @@ export function TenantLinksPanel() {
                       : ask(l, 'Revogar vínculo', `${l.child.name} deixa de aparecer neste perfil. Revogar o vínculo?`, 'Revogar')
                   }
                 >
-                  {l.status === 'pending' ? 'Cancelar' : 'Revogar'}
+                  {l.status === 'pending' ? 'Cancelar pedido' : 'Revogar'}
                 </Button>
               </Row>
             ))}
           </Group>
-          <Group title="Perfis pai" empty="Nenhum perfil pai.">
+          <Group title="Perfis pai" empty="Nenhum perfil pai. Um perfil pai exibe seus torneios públicos; ele propõe e você aceita aqui.">
             {parents.map((l) => (
               <Row key={l.id} name={l.parent.name}>
                 <Button
@@ -183,27 +222,7 @@ export function TenantLinksPanel() {
               </Row>
             ))}
           </Group>
-          <Group title="Pedidos recebidos" empty="Nenhum pedido recebido.">
-            {received.map((l) => (
-              <Row
-                key={l.id}
-                name={`${l.parent.name} quer exibir seus torneios públicos no portal dele.`}
-              >
-                <Button
-                  disabled={accept.isPending}
-                  onClick={() => accept.mutate(l.id, { onSuccess: () => toast({ title: 'Vínculo aceito' }), onError: fail })}
-                >
-                  Aceitar
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => ask(l, 'Recusar pedido', `Recusar o pedido de ${l.parent.name}?`, 'Recusar')}
-                >
-                  Recusar
-                </Button>
-              </Row>
-            ))}
-          </Group>
+          {received.length === 0 && receivedGroup}
         </div>
       )}
 

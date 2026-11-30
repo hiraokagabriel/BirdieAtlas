@@ -31,8 +31,12 @@ export function TournamentRow({ tournament: t, perfil }: { tournament: Tournamen
           <LevelBadge level={t.level} className="bg-muted text-muted-foreground" />
           <span>{formatDateRange(t.startDate, t.endDate)}</span>
           {place && <span>{place}</span>}
-          {t.tenantSlug && t.tenantSlug !== perfil && <span>{t.tenantName ?? t.tenantSlug}</span>}
         </span>
+        {t.tenantSlug && t.tenantSlug !== perfil && (
+          <span className="mt-0.5 block break-words text-xs text-muted-foreground">
+            Organizado por {t.tenantName ?? t.tenantSlug}
+          </span>
+        )}
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     </Link>
