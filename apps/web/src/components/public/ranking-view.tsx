@@ -33,7 +33,8 @@ type Entry = {
 /** Perfil de origem do atleta quando difere do perfil atual. */
 function Origin({ athlete, perfil }: { athlete: AthleteData | null; perfil: string }) {
   if (!athlete?.tenantSlug || !athlete.tenantName || athlete.tenantSlug === perfil) return null
-  return <span className="text-muted-foreground"> · {athlete.tenantName}</span>
+  // Metadado em body-sm; o ponto não fica órfão no fim da linha.
+  return <>{' '}<span className="whitespace-nowrap text-sm font-normal text-muted-foreground">· {athlete.tenantName}</span></>
 }
 
 type RankingResponse = Paginated<Entry> & { ranking: Ranking }

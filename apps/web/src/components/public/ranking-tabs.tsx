@@ -25,7 +25,8 @@ const NAME_LINK = 'inline-flex min-h-11 items-center rounded-sm hover:underline'
 /** Perfil de origem do atleta quando difere do perfil atual. */
 function Origin({ slug, name, perfil }: { slug: string | null; name: string | null; perfil: string }) {
   if (!slug || !name || slug === perfil) return null
-  return <span className="text-muted-foreground"> · {name}</span>
+  // Metadado em body-sm; o ponto não fica órfão no fim da linha.
+  return <>{' '}<span className="whitespace-nowrap text-sm font-normal text-muted-foreground">· {name}</span></>
 }
 
 /** Abas dos rankings ativos (`Tabs`, docs/DESIGN.md); o conteúdo de todas já vem do servidor. */
