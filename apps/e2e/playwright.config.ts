@@ -81,8 +81,8 @@ export default defineConfig({
     },
     {
       command: webCommand,
-      // Página do admin que não consulta a API no servidor (o banco ainda não existe quando o web sobe).
-      url: `${WEB_URL}/admin/live`,
+      // /offline não consulta a API no servidor (o banco ainda não existe quando o web sobe; as rotas /p/* resolvem o perfil na API).
+      url: `${WEB_URL}/offline`,
       reuseExistingServer: false,
       timeout: 600_000,
       stdout: 'pipe',

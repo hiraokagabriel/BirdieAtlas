@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import type { TournamentSummary } from '@/lib/home-data'
 import { formatDateRange } from '@/lib/format'
+import { profilePath } from '@/lib/profile'
 import { LevelBadge } from './level-badge'
 import { StatusBadge } from './status-badge'
 import { KindBadge } from '@/components/shared/kind-badge'
@@ -9,13 +10,13 @@ import { KindBadge } from '@/components/shared/kind-badge'
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
 /** Linha de torneio (docs/DESIGN.md: listas com divisórias no lugar de grade de cartões). Vai dentro de `<ul>` com `divide-y`. */
-export function TournamentRow({ tournament: t }: { tournament: TournamentSummary }) {
+export function TournamentRow({ tournament: t, perfil }: { tournament: TournamentSummary; perfil: string }) {
   const place = [t.city, t.state].filter(Boolean).join(' / ')
   // startDate é "AAAA-MM-DD": lido como texto para não deslocar o dia pelo fuso.
   const [, month, day] = t.startDate.slice(0, 10).split('-')
   return (
     <Link
-      href={`/t/${t.slug}`}
+      href={profilePath(perfil, `/t/${t.slug}`)}
       className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-offset-[-2px]"
     >
       <span aria-hidden="true" className="w-12 shrink-0 text-center leading-none">

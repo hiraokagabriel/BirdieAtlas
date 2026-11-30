@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { expectNoViolations } from '../support/axe.js'
 import { settle, THEMES, useTheme } from '../support/wcag-page.js'
@@ -213,7 +214,7 @@ test.describe('editar inscrição (tela)', () => {
     await affiliate(p1.id, club.id)
     const reg = await register(a.id, p1.id, p2.id)
 
-    await page.goto(`/admin/tournaments/${t.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${t.id}`)
     await expect(page.getByText(`(Clube Ed ${tag})`)).toBeVisible()
     await page.getByRole('button', { name: `Editar inscrição de ${p1.name}` }).click()
     const form = page.getByRole('form', { name: `Editar inscrição de ${p1.name}` })
@@ -242,7 +243,7 @@ test.describe('editar inscrição (tela)', () => {
     await register(b.id, x.id)
     await register(a.id, x.id)
 
-    await page.goto(`/admin/tournaments/${t.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${t.id}`)
     await page.getByRole('button', { name: `Editar inscrição de ${x.name}` }).click()
     const form = page.getByRole('form', { name: `Editar inscrição de ${x.name}` })
     await form.getByRole('combobox', { name: /^Categoria/ }).selectOption(b.id)
@@ -258,7 +259,7 @@ test.describe('editar inscrição (tela)', () => {
       const cat = await createCategory(t.id, { name: 'Duplas', discipline: 'MD' })
       const [p, q] = [await createAthlete({ gender: 'M' }), await createAthlete({ gender: 'M' })]
       await register(cat.id, p.id, q.id)
-      await page.goto(`/admin/tournaments/${t.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${t.id}`)
       await page.getByRole('button', { name: `Editar inscrição de ${p.name}` }).click()
       await expect(page.getByRole('form', { name: `Editar inscrição de ${p.name}` })).toBeVisible()
       await settle(page)

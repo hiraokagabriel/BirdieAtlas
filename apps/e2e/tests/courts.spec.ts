@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { expectNoViolations } from '../support/axe.js'
 import { api, apiCall } from '../support/api.js'
 import { listMatches, prepareTournament, recordResult, type Match } from '../support/factories.js'
@@ -92,7 +93,7 @@ const categoryCourts = async (tournamentId: string, categoryId: string) =>
 
 test('admin define as quadras disponíveis do torneio na aba Configurações', async ({ page }) => {
   const prepared = await prepareTournament({ athleteCount: 2, name: `Quadras UI ${Date.now().toString(36)}` })
-  await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Configurações' }).click()
   await page.getByLabel('Quadras disponíveis').fill('4')
   await page.getByRole('button', { name: 'Salvar dados' }).click()
@@ -103,7 +104,7 @@ test('admin define as quadras disponíveis do torneio na aba Configurações', a
 test('quadras exclusivas da categoria: vem desmarcada, grava as escolhidas e desmarcar volta a null', async ({ page }) => {
   const prepared = await prepareTournament({ athleteCount: 2, name: `Exclusivas UI ${Date.now().toString(36)}` })
   await api.put(`/tournaments/${prepared.tournament.id}`, { courtCount: 3 })
-  await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Configurações' }).click()
 
   await page.getByRole('button', { name: `Editar ${prepared.category.name}` }).click()
@@ -131,7 +132,7 @@ test('dashboard: chamar partida pelo diálogo, trocando a quadra sugerida', asyn
   const target = semis[0]!
   const nameOf = (regId: string | null) => prepared.registrations.find((r) => r.id === regId)?.athleteName ?? ''
 
-  await page.goto('/admin')
+  await page.goto(`${PROFILE_PATH}/admin`)
   const panel = page.getByRole('region', { name: 'Quadras' })
   const selector = panel.getByLabel('Torneio')
   // Só aparece com mais de um torneio em andamento (outros specs deixam torneios abertos).
@@ -158,7 +159,7 @@ test('dashboard: chamar partida pelo diálogo, trocando a quadra sugerida', asyn
 test('diálogo Chamar partida passa no axe', async ({ page }) => {
   const prepared = await prepareTournament({ athleteCount: 4, name: `Axe quadras ${Date.now().toString(36)}` })
   await api.put(`/tournaments/${prepared.tournament.id}`, { courtCount: 2 })
-  await page.goto('/admin')
+  await page.goto(`${PROFILE_PATH}/admin`)
   const panel = page.getByRole('region', { name: 'Quadras' })
   const selector = panel.getByLabel('Torneio')
   await expect(selector.or(panel.getByText(prepared.tournament.name)).first()).toBeVisible()

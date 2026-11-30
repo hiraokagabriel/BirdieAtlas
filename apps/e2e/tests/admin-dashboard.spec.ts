@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api } from '../support/api.js'
 import {
   createAthletes,
@@ -31,10 +32,10 @@ test('"Precisa de você" mostra as inscrições pendentes do torneio e leva a el
   // Inscrições abertas: ainda não cobra chave.
   expect(attention.items.filter((i) => i.tournamentId === tournament.id)).toHaveLength(1)
 
-  await page.goto('/admin')
+  await page.goto(`${PROFILE_PATH}/admin`)
   const panel = page.getByRole('region', { name: 'Precisa de você' })
   const review = panel.getByRole('link', { name: new RegExp(`^Revisar 2 inscrições aguardando aprovação, ${tournament.name}$`) })
-  await expect(review).toHaveAttribute('href', `/admin/tournaments/${tournament.id}`)
+  await expect(review).toHaveAttribute('href', `${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
 })
 
 test.describe('Quadras', () => {
@@ -52,7 +53,7 @@ test.describe('Quadras', () => {
     const semis = prepared.matches.filter((m) => m.round === 2).sort((a, b) => a.position - b.position)
     const nameOf = (id: string | null) => prepared.registrations.find((r) => r.id === id)?.athleteName ?? '?'
 
-    await page.goto('/admin')
+    await page.goto(`${PROFILE_PATH}/admin`)
     const panel = page.getByRole('region', { name: 'Quadras' })
     // Com mais de um torneio em andamento, o painel pede para escolher; espera carregar antes de decidir.
     const picker = panel.getByLabel('Torneio')

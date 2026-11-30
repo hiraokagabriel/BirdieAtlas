@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { api, apiCall } from '../support/api.js'
-import { WEB_URL } from '../support/env.js'
+import { WEB_URL, PROFILE_PATH } from '../support/env.js'
 import {
   listLiveMatches,
   listMatches,
@@ -44,13 +44,13 @@ test.describe('operador no celular e público em tempo real', () => {
     const publicPage = await viewer.newPage()
     const requests: { type: string; url: string }[] = []
     publicPage.on('request', (request) => requests.push({ type: request.resourceType(), url: request.url() }))
-    await publicPage.goto(`/t/${prepared.tournament.slug}`)
+    await publicPage.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     const liveNow = publicPage.getByRole('region', { name: 'Ao vivo agora' })
     await expect(liveNow.getByText('Ao vivo', { exact: true })).toBeVisible() // conexão SSE estabelecida
     await expect(liveNow.getByText('Nenhuma partida ao vivo no momento.')).toBeVisible()
 
     // Operador: escolhe o torneio e a quadra 1.
-    await page.goto('/admin/live')
+    await page.goto(`${PROFILE_PATH}/admin/live`)
     await expect(page.getByRole('navigation', { name: 'Navegação administrativa' })).toBeVisible() // faixa no lugar da sidebar
     await page.getByLabel('Torneio').selectOption({ label: prepared.tournament.name })
     await page.getByRole('button', { name: /^Quadra 1/ }).click()
@@ -125,11 +125,11 @@ test.describe('operador no celular e público em tempo real', () => {
 
     const viewer = await browser.newContext({ baseURL: WEB_URL, locale: 'pt-BR' })
     const publicPage = await viewer.newPage()
-    await publicPage.goto(`/t/${prepared.tournament.slug}`)
+    await publicPage.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     const liveNow = publicPage.getByRole('region', { name: 'Ao vivo agora' })
     await expect(liveNow.getByText('Ao vivo', { exact: true })).toBeVisible()
 
-    await page.goto('/admin/live')
+    await page.goto(`${PROFILE_PATH}/admin/live`)
     await page.getByLabel('Torneio').selectOption({ label: prepared.tournament.name })
     await page.getByRole('button', { name: /^Quadra 2/ }).click()
     await page.getByRole('button', { name: 'Iniciar' }).click()
@@ -152,7 +152,7 @@ test.describe('operador no celular: quadra selecionada', () => {
   test(
     'cancelar o início mantém a quadra selecionada pelo operador',
     async ({ page }) => {
-      await page.goto('/admin/live')
+      await page.goto(`${PROFILE_PATH}/admin/live`)
       await page.getByLabel('Torneio').selectOption({ label: prepared.tournament.name })
       await page.getByRole('button', { name: /^Quadra 2/ }).click()
       await page.getByRole('button', { name: 'Iniciar' }).click()

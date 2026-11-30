@@ -26,6 +26,9 @@ export const DATABASE_URL =
 /** Mesmo tenant do `.env.example` da API; o seed o cria. */
 export const TENANT_SLUG = 'fpb-sp'
 
+/** Prefixo das rotas web do perfil padrão (A3). */
+export const PROFILE_PATH = `/p/${TENANT_SLUG}`
+
 /** Pasta de build do Next só do E2E (não pisa no `.next` do desenvolvimento). */
 export const WEB_DIST_DIR = '.next-e2e'
 

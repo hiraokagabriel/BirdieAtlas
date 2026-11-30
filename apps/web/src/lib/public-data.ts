@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import { unstable_rethrow } from 'next/navigation'
 import type { Paginated } from '@birdie-atlas/types'
-import { apiFetch } from '@/lib/api'
+import { ApiError, apiFetch } from '@/lib/api'
 import type { Loaded, TournamentSummary } from '@/lib/home-data'
 import type { LiveMatch } from '@/lib/live'
 
@@ -18,14 +18,14 @@ async function safe<T>(run: () => Promise<T>): Promise<Loaded<T>> {
 }
 
 /** Um único fetch por requisição, compartilhado pelos blocos "próximos" e "recentes". */
-export const loadTournaments = cache(() =>
+export const loadTournaments = cache((tenant: string) =>
   // public=true: a API já esconde rascunhos. 100 é o máximo por página.
-  safe(async () => (await apiFetch<Paginated<TournamentSummary>>('/tournaments?public=true&pageSize=100')).data),
+  safe(async () => (await apiFetch<Paginated<TournamentSummary>>('/tournaments?public=true&pageSize=100', { tenant })).data),
 )
 
 /** Partidas em quadra de um torneio, no momento da requisição (a home não usa o stream). */
-export const loadLiveMatches = cache((tournamentId: string) =>
-  safe(() => apiFetch<LiveMatch[]>(`/tournaments/${tournamentId}/live/matches`)),
+export const loadLiveMatches = cache((tenant: string, tournamentId: string) =>
+  safe(() => apiFetch<LiveMatch[]>(`/tournaments/${tournamentId}/live/matches`, { tenant })),
 )
 
 export interface PublicClub {
@@ -36,8 +36,8 @@ export interface PublicClub {
   state: string | null
 }
 
-export const loadClubs = cache(() =>
-  safe(async () => (await apiFetch<Paginated<PublicClub>>('/clubs?pageSize=100')).data),
+export const loadClubs = cache((tenant: string) =>
+  safe(async () => (await apiFetch<Paginated<PublicClub>>('/clubs?pageSize=100', { tenant })).data),
 )
 
 export interface AthleteSearchHit {
@@ -49,10 +49,10 @@ export interface AthleteSearchHit {
 }
 
 /** Busca pública por nome (mín. 2 caracteres); a API devolve só campos públicos. */
-export const loadAthleteSearch = cache((query: string, limit: number) =>
+export const loadAthleteSearch = cache((tenant: string, query: string, limit: number) =>
   safe(
     async () =>
-      (await apiFetch<Paginated<AthleteSearchHit>>(`/athletes/search?q=${encodeURIComponent(query)}&pageSize=${limit}`)).data,
+      (await apiFetch<Paginated<AthleteSearchHit>>(`/athletes/search?q=${encodeURIComponent(query)}&pageSize=${limit}`, { tenant })).data,
   ),
 )
 
@@ -112,13 +112,13 @@ function toBoardEntry(e: EntryDto): BoardEntry {
   }
 }
 
-async function loadBoardsUncached(pageSize: number): Promise<RankingBoard[]> {
-  const tenants = (await apiFetch<Paginated<TenantDto>>('/tenants?pageSize=100')).data
+async function loadBoardsUncached(tenantSlug: string, pageSize: number): Promise<RankingBoard[]> {
+  const tenants = [await apiFetch<TenantDto>(`/tenants/by-slug/${encodeURIComponent(tenantSlug)}`)]
   const perTenant = await Promise.all(
     tenants.map(async (tenant) => {
       // Com tenantSlug a API devolve só rankings ativos e públicos.
       const rankings = (
-        await apiFetch<Paginated<RankingDto>>(`/rankings?tenantSlug=${encodeURIComponent(tenant.slug)}&pageSize=100`)
+        await apiFetch<Paginated<RankingDto>>(`/rankings?tenantSlug=${encodeURIComponent(tenant.slug)}&pageSize=100`, { tenant: tenant.slug })
       ).data
       return Promise.all(
         rankings.map(async (ranking): Promise<RankingBoard> => {
@@ -131,7 +131,7 @@ async function loadBoardsUncached(pageSize: number): Promise<RankingBoard[]> {
             tenantName: tenant.name,
           }
           try {
-            const res = await apiFetch<Paginated<EntryDto>>(`/rankings/${ranking.id}/entries?page=1&pageSize=${pageSize}`)
+            const res = await apiFetch<Paginated<EntryDto>>(`/rankings/${ranking.id}/entries?page=1&pageSize=${pageSize}`, { tenant: tenant.slug })
             return { ...base, entries: res.data.map(toBoardEntry) }
           } catch (err) {
             unstable_rethrow(err)
@@ -144,5 +144,17 @@ async function loadBoardsUncached(pageSize: number): Promise<RankingBoard[]> {
   return perTenant.flat()
 }
 
-/** Rankings públicos e ativos de todas as federações, cada um com as primeiras `pageSize` posições. */
-export const loadRankingBoards = cache((pageSize: number) => safe(() => loadBoardsUncached(pageSize)))
+/** Rankings públicos e ativos do perfil, cada um com as primeiras `pageSize` posições. */
+export const loadRankingBoards = cache((tenantSlug: string, pageSize: number) => safe(() => loadBoardsUncached(tenantSlug, pageSize)))
+
+export type Tenant = TenantDto & { type: 'confederation' | 'federation' | 'club' | 'private' }
+
+/** Perfil por slug; `null` quando não existe (404). Qualquer outra falha sobe para o error boundary. */
+export const loadTenant = cache(async (slug: string): Promise<Tenant | null> => {
+  try {
+    return await apiFetch<Tenant>(`/tenants/by-slug/${encodeURIComponent(slug)}`)
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 400)) return null
+    throw err
+  }
+})

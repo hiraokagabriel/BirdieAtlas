@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { createCategory, createTournament, generateDraw, listLiveMatches, listMatches, publishDraw, transition, uniqueTag } from '../support/factories.js'
 
@@ -38,7 +39,7 @@ test('o jogador com bye acha as partidas pela busca do torneio', async ({ page }
   expect((await apiCall('GET', `/tournaments/${tournament.id}/players/00000000-0000-0000-0000-000000000000/matches`)).status).toBe(404)
 
   // Tela: busca no torneio, abre o jogador, vê o bye e a próxima partida em destaque.
-  await page.goto(`/t/${tournament.slug}`)
+  await page.goto(`${PROFILE_PATH}/t/${tournament.slug}`)
   await page.getByRole('searchbox', { name: 'Encontre sua próxima partida' }).fill(name)
   await page.getByRole('region', { name: 'Encontre sua próxima partida' }).getByRole('link', { name: new RegExp(name) }).click()
   await expect(page).toHaveURL(new RegExp(`/t/${tournament.slug}/jogador/${byeReg.athleteId}$`))
@@ -47,7 +48,7 @@ test('o jogador com bye acha as partidas pela busca do torneio', async ({ page }
   const next = page.getByRole('region', { name: 'Próxima partida' })
   await expect(next).toContainText('Semifinal')
   await expect(next).toContainText('Se vencer: Final')
-  await expect(next.getByRole('link', { name: /\(ver na agenda\)$/ })).toHaveAttribute('href', `/t/${tournament.slug}?aba=agenda`)
+  await expect(next.getByRole('link', { name: /\(ver na agenda\)$/ })).toHaveAttribute('href', `${PROFILE_PATH}/t/${tournament.slug}?aba=agenda`)
   // A fase do "Se vencer" leva ao chaveamento da categoria.
   await next.getByRole('link', { name: /^Final \(ver o chaveamento de Simples Masculino\)$/ }).click()
   await expect(page).toHaveURL(new RegExp(`/t/${tournament.slug}[?]categoria=${category.id}$`))
@@ -77,13 +78,13 @@ test('partida ao vivo mostra o placar corrente do ponto de vista do jogador', as
   const schedule = await api.get<{ matches: (PlayerMatch & { score: string | null })[] }>(`/tournaments/${tournament.id}/players/${side2.athleteId}/matches`)
   expect(schedule.matches[0]).toMatchObject({ kind: 'live', score: '2-1' })
 
-  await page.goto(`/t/${tournament.slug}/jogador/${side2.athleteId}`)
+  await page.goto(`${PROFILE_PATH}/t/${tournament.slug}/jogador/${side2.athleteId}`)
   const next = page.getByRole('region', { name: 'Jogando agora' })
   await expect(next).toContainText('2-1')
   // Simples: o adversário leva ao confronto direto dos dois; a fase, ao chaveamento.
   const side1 = regs.find((r) => r.id === match!.registration1Id)!
-  await expect(next.getByRole('link', { name: `${side1.athleteName} (confronto direto)` })).toHaveAttribute('href', `/a/${side2.athleteId}/vs/${side1.athleteId}`)
-  await expect(next.getByRole('link', { name: /\(ver o chaveamento\)$/ })).toHaveAttribute('href', `/t/${tournament.slug}?categoria=${category.id}`)
+  await expect(next.getByRole('link', { name: `${side1.athleteName} (confronto direto)` })).toHaveAttribute('href', `${PROFILE_PATH}/a/${side2.athleteId}/vs/${side1.athleteId}`)
+  await expect(next.getByRole('link', { name: /\(ver o chaveamento\)$/ })).toHaveAttribute('href', `${PROFILE_PATH}/t/${tournament.slug}?categoria=${category.id}`)
 })
 
 test('a página do jogador abre pelos Inscritos, pelo perfil do atleta e pelo admin', async ({ page }) => {
@@ -105,27 +106,27 @@ test('a página do jogador abre pelos Inscritos, pelo perfil do atleta e pelo ad
   expect(upcoming.data).toEqual([expect.objectContaining({ tournament: expect.objectContaining({ slug: tournament.slug }), matches: [expect.objectContaining({ kind: 'upcoming', opponent: `Edu Links ${tag}` })] })])
 
   // Torneio › Inscritos: o nome é link.
-  await page.goto(`/t/${tournament.slug}`)
+  await page.goto(`${PROFILE_PATH}/t/${tournament.slug}`)
   await page.getByRole('tab', { name: 'Inscritos' }).click()
   await page.getByRole('link', { name, exact: true }).click()
   await expect(page).toHaveURL(playerUrl)
 
   // Torneio › Agenda: o nome leva às partidas do jogador no torneio.
-  await page.goto(`/t/${tournament.slug}?aba=agenda`)
+  await page.goto(`${PROFILE_PATH}/t/${tournament.slug}?aba=agenda`)
   await page.getByRole('tabpanel', { name: 'Agenda' }).getByRole('link', { name, exact: true }).click()
   await expect(page).toHaveURL(playerUrl)
 
   // Perfil público: bloco Próximas partidas.
-  await page.goto(`/a/${athleteId}`)
+  await page.goto(`${PROFILE_PATH}/a/${athleteId}`)
   const section = page.getByRole('region', { name: 'Próximas partidas' })
   await expect(section).toContainText(`Edu Links ${tag}`)
   // As partidas ficam no próprio perfil; o nome do torneio leva à página do torneio.
   await expect(section).toContainText('Próxima')
   await expect(section).toContainText('Simples Masculino · Final')
-  await expect(section.getByRole('link', { name: `Amistoso Links ${tag}` })).toHaveAttribute('href', `/t/${tournament.slug}`)
+  await expect(section.getByRole('link', { name: `Amistoso Links ${tag}` })).toHaveAttribute('href', `${PROFILE_PATH}/t/${tournament.slug}`)
 
   // Admin › Inscrições: "Ver partidas" aponta para a mesma página.
-  await page.goto(`/admin/tournaments/${tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
   await page.getByRole('tab', { name: /Inscrições/ }).click()
-  await expect(page.getByRole('link', { name: `Ver partidas de ${name} (abre em nova aba)` })).toHaveAttribute('href', `/t/${tournament.slug}/jogador/${athleteId}`)
+  await expect(page.getByRole('link', { name: `Ver partidas de ${name} (abre em nova aba)` })).toHaveAttribute('href', `${PROFILE_PATH}/t/${tournament.slug}/jogador/${athleteId}`)
 })

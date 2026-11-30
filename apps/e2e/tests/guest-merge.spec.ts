@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { createAthlete, createCategory, createTournament, uniqueTag } from '../support/factories.js'
 
@@ -63,7 +64,7 @@ test('tela: aba Avulsos em Atletas junta o avulso pelo diálogo', async ({ page 
   await friendlyWithGuest(tag, name)
   const target = await createAthlete({ name: `Caio Cadastrado ${tag}`, gender: 'M' })
 
-  await page.goto('/admin/athletes')
+  await page.goto(`${PROFILE_PATH}/admin/athletes`)
   await page.getByRole('tab', { name: 'Avulsos' }).click()
   await page.getByRole('searchbox', { name: 'Buscar avulso' }).fill(name)
   await page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Juntar com atleta' }).click()

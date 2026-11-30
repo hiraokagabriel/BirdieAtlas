@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { formatDate } from '@/lib/format'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
@@ -42,6 +44,7 @@ export function AthleteSheet({
   open: boolean
   onClose: () => void
 }) {
+  const perfil = useProfileSlug()
   const { data: affiliations, isLoading } = useQuery({
     queryKey: ['affiliations', athlete?.id],
     queryFn: () => apiFetch<Affiliation[]>(`/athletes/${athlete!.id}/affiliations`),
@@ -67,7 +70,7 @@ export function AthleteSheet({
                   </SheetDescription>
                   {/* Link para página pública */}
                   <Link
-                    href={`/a/${athlete.id}`}
+                    href={profilePath(perfil, `/a/${athlete.id}`)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-6 items-center gap-1 mt-2 text-xs text-primary underline underline-offset-2"

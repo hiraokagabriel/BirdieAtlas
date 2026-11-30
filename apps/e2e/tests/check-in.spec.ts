@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import {
   createAthlete, createCategory, createTournament, finalizeTournament, playWholeDraw, prepareTournament, uniqueTag,
@@ -83,7 +84,7 @@ test('na aba Inscrições, o botão Presente confirma e desfaz, com a contagem',
   const reg = await api.post<RegistrationRow>(`/tournaments/categories/${category.id}/register`, { athleteId: athlete.id })
   await api.post(`/registrations/${reg.id}/approve`, {})
 
-  await page.goto(`/admin/tournaments/${tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
   const toggle = page.getByRole('button', { name: `Presente: ${athlete.name}` })
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByText('Presença confirmada: 0 de 1 aprovadas')).toBeVisible()

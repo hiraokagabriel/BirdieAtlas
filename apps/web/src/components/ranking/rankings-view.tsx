@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Paginated } from '@birdie-atlas/types'
@@ -61,6 +63,7 @@ const EMPTY_FORM: CreateForm = {
 const RULE_CHIP = 'inline-flex h-5.5 items-center gap-1 rounded-sm px-1.5 text-xs font-semibold'
 
 export function RankingsView() {
+  const perfil = useProfileSlug()
   const queryClient = useQueryClient()
   // O tenant é definido pela API; rankings de uma federação cabem numa página.
   const { data: rankings, isPending, isError, error } = useQuery({
@@ -242,7 +245,7 @@ export function RankingsView() {
         <ul className={ROWS}>
           {rankings.map((r) => (
             <li key={r.id}>
-              <Link href={`/admin/rankings/${r.id}`} className={cn('flex min-h-14 items-center gap-3 px-4 py-2.5', ROW_LINK)}>
+              <Link href={profilePath(perfil, `/admin/rankings/${r.id}`)} className={cn('flex min-h-14 items-center gap-3 px-4 py-2.5', ROW_LINK)}>
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="break-words font-semibold leading-snug">{r.name}</p>
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

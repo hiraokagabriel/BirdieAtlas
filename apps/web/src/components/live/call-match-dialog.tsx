@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -24,6 +26,7 @@ type Props = {
 
 /** "Chamar partida": mostra a partida e as quadras livres permitidas; a livre há mais tempo vem marcada. */
 export function CallMatchDialog({ match, tournamentId, onClose, onCalled }: Props) {
+  const perfil = useProfileSlug()
   const queryClient = useQueryClient()
   const [picked, setPicked] = useState<string | null>(null)
   const [called, setCalled] = useState<number | null>(null)
@@ -122,7 +125,7 @@ export function CallMatchDialog({ match, tournamentId, onClose, onCalled }: Prop
           {called !== null ? (
             <>
               <Button type="button" variant="outline" onClick={close}>Fechar</Button>
-              <Button asChild><Link href="/admin/live">Ir para o placar</Link></Button>
+              <Button asChild><Link href={profilePath(perfil, '/admin/live')}>Ir para o placar</Link></Button>
             </>
           ) : (
             <>

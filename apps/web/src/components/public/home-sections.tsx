@@ -5,6 +5,7 @@ import { selectLiveBoards, selectRecent, selectUpcoming } from '@/lib/home-data'
 import { disciplineLabel } from '@/lib/labels'
 import { sortLive, type LiveMatch } from '@/lib/live'
 import { loadAthleteSearch, loadClubs, loadLiveMatches, loadRankingBoards, loadTournaments } from '@/lib/public-data'
+import { profilePath } from '@/lib/profile'
 import { matchesQuery } from '@/lib/search'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -33,7 +34,7 @@ export function Section({
   id: string
   title: string
   action?: ReactNode
-  /** Âncora da barra inferior do celular (`/#ao-vivo`, `/#ranking`). */
+  /** Âncora da barra inferior do celular (#ao-vivo, #ranking). */
   anchor?: string
   children: ReactNode
 }) {
@@ -89,8 +90,8 @@ export function SearchSkeleton() {
   return <RowsSkeleton count={2} rowClass="h-12" />
 }
 
-export async function UpcomingTournaments() {
-  const result = await loadTournaments()
+export async function UpcomingTournaments({ perfil }: { perfil: string }) {
+  const result = await loadTournaments(perfil)
   if (!result.ok) return <ErrorNotice>Não foi possível carregar os torneios agora. Tente novamente em instantes.</ErrorNotice>
   const upcoming = selectUpcoming(result.data, TOURNAMENT_LIMIT)
   if (upcoming.length === 0) return <EmptyNotice>Nenhum torneio com inscrições abertas ou em andamento no momento. Os próximos aparecem aqui assim que forem publicados.</EmptyNotice>
@@ -98,15 +99,15 @@ export async function UpcomingTournaments() {
     <ul className={ROWS}>
       {upcoming.map((t) => (
         <li key={t.id}>
-          <TournamentRow tournament={t} />
+          <TournamentRow tournament={t} perfil={perfil} />
         </li>
       ))}
     </ul>
   )
 }
 
-export async function RecentTournaments() {
-  const result = await loadTournaments()
+export async function RecentTournaments({ perfil }: { perfil: string }) {
+  const result = await loadTournaments(perfil)
   if (!result.ok) return <ErrorNotice>Não foi possível carregar os resultados agora. Tente novamente em instantes.</ErrorNotice>
   const recent = selectRecent(result.data, TOURNAMENT_LIMIT)
   if (recent.length === 0) return <EmptyNotice>Nenhum torneio encerrado ainda.</EmptyNotice>
@@ -114,7 +115,7 @@ export async function RecentTournaments() {
     <ul className={ROWS}>
       {recent.map((t) => (
         <li key={t.id}>
-          <TournamentRow tournament={t} />
+          <TournamentRow tournament={t} perfil={perfil} />
         </li>
       ))}
     </ul>
@@ -146,14 +147,14 @@ function LiveMatchRow({ match: m }: { match: LiveMatch }) {
 
 /**
  * "Ao vivo agora": partidas em quadra dos torneios em andamento (`GET /tournaments/:id/live/matches`).
- * A seção sempre existe, porque a barra inferior aponta para ela (`/#ao-vivo`); sem partida em quadra,
+ * A seção sempre existe, porque a barra inferior aponta para ela (#ao-vivo); sem partida em quadra,
  * diz isso. O placar é o do momento em que a página carregou; o ao vivo com atualização contínua fica na
  * página do torneio, para onde o cabeçalho de cada bloco leva.
  */
-export async function LiveNowHome() {
-  const tournaments = await loadTournaments()
+export async function LiveNowHome({ perfil }: { perfil: string }) {
+  const tournaments = await loadTournaments(perfil)
   const running = tournaments.ok ? tournaments.data.filter((t) => t.status === 'in_progress') : []
-  const loaded = await Promise.all(running.map(async (t) => ({ tournament: t, live: await loadLiveMatches(t.id) })))
+  const loaded = await Promise.all(running.map(async (t) => ({ tournament: t, live: await loadLiveMatches(perfil, t.id) })))
   const boards = selectLiveBoards(loaded, LIVE_TOURNAMENT_LIMIT)
   return (
     <Section id="live-title" anchor="ao-vivo" title="Ao vivo agora">
@@ -165,7 +166,7 @@ export async function LiveNowHome() {
         <div className="space-y-3">
           {boards.map(({ tournament: t, live }) => (
             <div key={t.id} className={ROWS}>
-              <Link href={`/t/${t.slug}`} className={cn('flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3', ROW_LINK)}>
+              <Link href={profilePath(perfil, `/t/${t.slug}`)} className={cn('flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3', ROW_LINK)}>
                 <Badge variant="live">Ao vivo</Badge>
                 <span className="font-semibold">{t.name}</span>
                 {live.ok && (
@@ -193,8 +194,8 @@ export async function LiveNowHome() {
   )
 }
 
-export async function TopRankings() {
-  const result = await loadRankingBoards(TOP_N)
+export async function TopRankings({ perfil }: { perfil: string }) {
+  const result = await loadRankingBoards(perfil, TOP_N)
   if (!result.ok) return <ErrorNotice>Não foi possível carregar os rankings agora. Tente novamente em instantes.</ErrorNotice>
   if (result.data.length === 0) return <EmptyNotice>Nenhum ranking público ativo ainda.</EmptyNotice>
   const tenantCount = new Set(result.data.map((b) => b.tenantSlug)).size
@@ -202,12 +203,12 @@ export async function TopRankings() {
 }
 
 /** Atletas vêm de `GET /athletes/search` (só campos públicos); clubes são filtrados de `GET /clubs`. */
-export async function SearchResults({ query }: { query: string }) {
+export async function SearchResults({ perfil, query }: { perfil: string; query: string }) {
   if (query.length < SEARCH_MIN_LENGTH) {
     return <EmptyNotice>Digite pelo menos {SEARCH_MIN_LENGTH} letras para buscar.</EmptyNotice>
   }
 
-  const [athletes, clubs] = await Promise.all([loadAthleteSearch(query, SEARCH_RESULT_LIMIT), loadClubs()])
+  const [athletes, clubs] = await Promise.all([loadAthleteSearch(perfil, query, SEARCH_RESULT_LIMIT), loadClubs(perfil)])
 
   const athleteHits = athletes.ok ? athletes.data : []
   const clubHits = clubs.ok ? clubs.data.filter((c) => matchesQuery(c.name, query)).slice(0, SEARCH_RESULT_LIMIT) : []
@@ -225,7 +226,7 @@ export async function SearchResults({ query }: { query: string }) {
           <ul className={ROWS}>
             {athleteHits.map((a) => (
               <li key={a.id} className="min-w-0">
-                <Link href={`/a/${a.id}`} className={cn('flex min-h-12 items-center gap-3 px-4 py-2 font-medium', ROW_LINK)}>
+                <Link href={profilePath(perfil, `/a/${a.id}`)} className={cn('flex min-h-12 items-center gap-3 px-4 py-2 font-medium', ROW_LINK)}>
                   <User className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words">{a.name}</span>
@@ -246,7 +247,7 @@ export async function SearchResults({ query }: { query: string }) {
           <ul className={ROWS}>
             {clubHits.map((c) => (
               <li key={c.id} className="min-w-0">
-                <Link href={`/c/${c.slug}`} className={cn('flex min-h-12 items-center gap-3 px-4 py-2 font-medium', ROW_LINK)}>
+                <Link href={profilePath(perfil, `/c/${c.slug}`)} className={cn('flex min-h-12 items-center gap-3 px-4 py-2 font-medium', ROW_LINK)}>
                   <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words">{c.name}</span>

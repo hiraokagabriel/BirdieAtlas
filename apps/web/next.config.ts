@@ -8,6 +8,18 @@ const nextConfig: NextConfig = {
   // carrega a página sem JavaScript. Lista separada por vírgula, ex.: 192.168.15.4. Não afeta `next start`.
   allowedDevOrigins: process.env.ALLOWED_DEV_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean),
 
+  // Rotas antigas (sem perfil) vão para o perfil padrão. 307 (temporário): o destino depende do ambiente.
+  async redirects() {
+    const perfil = `/p/${process.env.NEXT_PUBLIC_DEFAULT_PROFILE ?? "fpb-sp"}`;
+    return [
+      ...["t", "a", "c", "telao"].map((prefix) => ({ source: `/${prefix}/:path*`, destination: `${perfil}/${prefix}/:path*`, permanent: false })),
+      { source: "/admin", destination: `${perfil}/admin`, permanent: false },
+      { source: "/admin/:path*", destination: `${perfil}/admin/:path*`, permanent: false },
+      { source: "/r/:slug", destination: "/p/:slug/ranking", permanent: false },
+      { source: "/r/:slug/share-image", destination: "/p/:slug/ranking/share-image", permanent: false },
+    ];
+  },
+
   async headers() {
     return [
       // Cabeçalhos de segurança em todas as rotas (o HSTS só vale quando servido por HTTPS).

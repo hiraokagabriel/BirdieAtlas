@@ -59,10 +59,10 @@ export interface ProfileData {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** `null` quando o atleta não existe (id malformado, 400 ou 404); qualquer outra falha sobe. */
-export async function fetchAthleteProfile(athleteId: string): Promise<ProfileData | null> {
+export async function fetchAthleteProfile(tenant: string, athleteId: string): Promise<ProfileData | null> {
   if (!UUID_PATTERN.test(athleteId)) return null
   try {
-    return await apiFetch<ProfileData>(`/athletes/${encodeURIComponent(athleteId)}/profile`)
+    return await apiFetch<ProfileData>(`/athletes/${encodeURIComponent(athleteId)}/profile`, { tenant })
   } catch (err) {
     if (err instanceof ApiError && (err.status === 404 || err.status === 400)) return null
     throw err
@@ -123,10 +123,10 @@ export interface HeadToHead {
 }
 
 /** `null` se a API falhar: o perfil continua útil sem as estatísticas. */
-export async function fetchAthleteStats(athleteId: string): Promise<AthleteStats | null> {
+export async function fetchAthleteStats(tenant: string, athleteId: string): Promise<AthleteStats | null> {
   if (!UUID_PATTERN.test(athleteId)) return null
   try {
-    return await apiFetch<AthleteStats>(`/athletes/${encodeURIComponent(athleteId)}/stats`)
+    return await apiFetch<AthleteStats>(`/athletes/${encodeURIComponent(athleteId)}/stats`, { tenant })
   } catch {
     return null
   }
@@ -139,21 +139,22 @@ export type UpcomingMatch = {
 }
 
 /** Partidas a jogar em cada torneio em andamento. Falha da API vira lista vazia: o bloco só some do perfil. */
-export async function fetchAthleteUpcoming(athleteId: string): Promise<UpcomingMatch[]> {
+export async function fetchAthleteUpcoming(tenant: string, athleteId: string): Promise<UpcomingMatch[]> {
   if (!UUID_PATTERN.test(athleteId)) return []
   try {
-    return (await apiFetch<{ data: UpcomingMatch[] }>(`/athletes/${encodeURIComponent(athleteId)}/upcoming-matches`)).data
+    return (await apiFetch<{ data: UpcomingMatch[] }>(`/athletes/${encodeURIComponent(athleteId)}/upcoming-matches`, { tenant })).data
   } catch {
     return []
   }
 }
 
 /** `null` quando algum dos atletas não existe ou o par é inválido (mesmo atleta, id malformado). */
-export async function fetchHeadToHead(athleteId: string, opponentId: string): Promise<HeadToHead | null> {
+export async function fetchHeadToHead(tenant: string, athleteId: string, opponentId: string): Promise<HeadToHead | null> {
   if (!UUID_PATTERN.test(athleteId) || !UUID_PATTERN.test(opponentId)) return null
   try {
     return await apiFetch<HeadToHead>(
       `/athletes/${encodeURIComponent(athleteId)}/head-to-head/${encodeURIComponent(opponentId)}`,
+      { tenant },
     )
   } catch (err) {
     if (err instanceof ApiError && (err.status === 404 || err.status === 400)) return null

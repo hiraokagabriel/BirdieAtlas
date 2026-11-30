@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import {
   expectNoHorizontalScroll,
   focusIndicator,
@@ -69,7 +70,8 @@ test.describe('estrutura de cada página', () => {
       await expect(page.getByRole('banner'), target.name).toHaveCount(1)
       const navs = page.getByRole('navigation')
       const count = await navs.count()
-      expect(count, `${target.name}: sem navegação`).toBeGreaterThan(0)
+      // Fora de um perfil (lista de perfis e 404 da raiz) não há navegação do site.
+      if (!['lista de perfis', 'rota inexistente (404)'].includes(target.name)) expect(count, `${target.name}: sem navegação`).toBeGreaterThan(0)
       const names: string[] = []
       for (let i = 0; i < count; i++) {
         const name = (await navs.nth(i).getAttribute('aria-label')) ?? ''
@@ -130,17 +132,17 @@ test.describe('estrutura de cada página', () => {
   })
 
   test('navegação atual marcada com aria-current="page" (1.3.1)', async ({ page }) => {
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await expect(page.getByRole('navigation', { name: 'Navegação administrativa' }).getByRole('link', { name: 'Atletas' })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('navigation', { name: 'Navegação administrativa' }).getByRole('link', { name: 'Clubes' })).not.toHaveAttribute('aria-current', 'page')
-    await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
     await expect(page.getByRole('navigation', { name: 'Navegação administrativa' }).getByRole('link', { name: 'Torneios' })).toHaveAttribute('aria-current', 'page')
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Início' })).toHaveAttribute('aria-current', 'page')
   })
 
   test('estado selecionado vem de checked/selected, não só da cor (1.4.1, 4.1.2)', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
     // Abas: exatamente uma selecionada.
     await expect(page.getByRole('tab', { selected: true })).toHaveCount(1)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
@@ -148,12 +150,12 @@ test.describe('estrutura de cada página', () => {
     // Seletor de categoria: grupo de rádios com um marcado.
     await expect(page.getByRole('radio', { checked: true })).toHaveCount(1)
     // Ranking público: um ranking marcado.
-    await page.goto('/r/fpb-sp')
+    await page.goto(`${PROFILE_PATH}/ranking`)
     await expect(page.getByRole('radio', { checked: true }).first()).toBeVisible()
   })
 
   test('chave: ordem de leitura da primeira fase à final e cada partida com nome completo (1.3.2, 2.4.6)', async ({ page }) => {
-    await page.goto(`/t/${data.completed.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${data.completed.tournament.slug}`)
     const bracket = page.getByRole('region', { name: /^Chave de/ })
     await expect(bracket).toBeVisible()
     const rounds = await bracket.locator('section[aria-label]').evaluateAll((sections) => sections.map((s) => s.getAttribute('aria-label') ?? ''))
@@ -170,7 +172,7 @@ test.describe('estrutura de cada página', () => {
   })
 
   test('status por texto, nunca só por cor: cartões de partida e selos (1.4.1)', async ({ page }) => {
-    await page.goto(`/t/${data.running.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${data.running.tournament.slug}`)
     await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
     const cards = page.getByRole('region', { name: /^Chave de/ }).getByRole('group')
     const count = await cards.count()
@@ -190,7 +192,7 @@ test.describe('estrutura de cada página', () => {
 
 test.describe('teclado e foco', () => {
   test('o primeiro Tab leva ao link "Pular para o conteúdo", e Enter move o foco para o main (2.4.1)', async ({ page }) => {
-    for (const path of ['/', `/admin`]) {
+    for (const path of [PROFILE_PATH, `${PROFILE_PATH}/admin`]) {
       await page.goto(path)
       await expect(page.getByRole('main')).toBeVisible()
       await page.keyboard.press('Tab')
@@ -248,7 +250,7 @@ test.describe('teclado e foco', () => {
   }
 
   test('abas do torneio: setas, Home e End movem a seleção (2.1.1, 4.1.2)', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
     const tabs = page.getByRole('tablist', { name: 'Seções do torneio' })
     await tabs.getByRole('tab', { name: 'Inscrições' }).focus()
     await page.keyboard.press('ArrowRight')
@@ -263,7 +265,7 @@ test.describe('teclado e foco', () => {
   })
 
   test('menu de tema só pelo teclado: abre, anda com as setas e escolhe (2.1.1)', async ({ page }) => {
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     await tabUntil(page, { selector: 'button[aria-label="Alterar tema"]' })
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
@@ -277,7 +279,7 @@ test.describe('teclado e foco', () => {
   test('lançar um resultado só pelo teclado: chave, partida, placar, confirmar (2.1.1, 2.4.3)', async ({ page }) => {
     // Torneio próprio: o resultado grava de verdade e não pode mexer nos dados dos outros testes.
     const own = await prepareTournament({ athleteCount: 4, name: `Teclado ${data.tag} ${Date.now().toString(36)}` })
-    await page.goto(`/admin/tournaments/${own.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${own.tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
@@ -302,7 +304,7 @@ test.describe('teclado e foco', () => {
   })
 
   test('cadastrar atleta só pelo teclado, com o foco voltando ao botão que abriu o diálogo (2.1.1, 2.4.3)', async ({ page }) => {
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await expect(page.getByRole('table')).toBeVisible()
     await tabUntil(page, { selector: 'button', name: '^Novo atleta$' })
     const trigger = page.getByRole('button', { name: 'Novo atleta' })
@@ -330,7 +332,7 @@ test.describe('diálogos e painéis', () => {
     {
       name: 'lançar resultado',
       open: async (page) => {
-        await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+        await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
         await page.getByRole('tab', { name: 'Chaveamento' }).click()
         await page.getByRole('button', { name: /Abrir resultado/ }).first().click()
       },
@@ -339,7 +341,7 @@ test.describe('diálogos e painéis', () => {
     {
       name: 'novo atleta',
       open: async (page) => {
-        await page.goto('/admin/athletes')
+        await page.goto(`${PROFILE_PATH}/admin/athletes`)
         await page.getByRole('button', { name: 'Novo atleta' }).click()
       },
       trigger: (page) => page.getByRole('button', { name: 'Novo atleta' }),
@@ -347,7 +349,7 @@ test.describe('diálogos e painéis', () => {
     {
       name: 'novo clube',
       open: async (page) => {
-        await page.goto('/admin/clubs')
+        await page.goto(`${PROFILE_PATH}/admin/clubs`)
         await page.getByRole('button', { name: 'Novo clube' }).click()
       },
       trigger: (page) => page.getByRole('button', { name: 'Novo clube' }),
@@ -355,7 +357,7 @@ test.describe('diálogos e painéis', () => {
     {
       name: 'encerrar campeonato',
       open: async (page) => {
-        await page.goto(`/admin/tournaments/${data.readyToFinalize.tournament.id}`)
+        await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.readyToFinalize.tournament.id}`)
         await page.getByRole('button', { name: 'Encerrar campeonato' }).click()
       },
       trigger: (page) => page.getByRole('button', { name: 'Encerrar campeonato' }),
@@ -363,7 +365,7 @@ test.describe('diálogos e painéis', () => {
     {
       name: 'detalhes do atleta (sheet)',
       open: async (page) => {
-        await page.goto('/admin/athletes')
+        await page.goto(`${PROFILE_PATH}/admin/athletes`)
         await page.getByRole('searchbox', { name: /Buscar atletas/ }).fill(data.champion.name)
         await page.getByRole('button', { name: new RegExp(data.champion.name) }).first().click()
       },
@@ -372,7 +374,7 @@ test.describe('diálogos e painéis', () => {
     {
       name: 'agendar partida',
       open: async (page) => {
-        await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+        await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
         await page.getByRole('tab', { name: 'Agenda' }).click()
         await page.getByRole('button', { name: /^Agendar partida/ }).first().click()
       },
@@ -381,7 +383,7 @@ test.describe('diálogos e painéis', () => {
     {
       name: 'agenda automática',
       open: async (page) => {
-        await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+        await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
         await page.getByRole('tab', { name: 'Agenda' }).click()
         await page.getByRole('button', { name: 'Gerar agenda automática' }).click()
       },
@@ -421,7 +423,7 @@ test.describe('diálogos e painéis', () => {
 
   test('menu e lista abertos prendem o foco: Tab não chega ao shell escondido pelo Radix (2.4.3, 4.1.2)', async ({ page }) => {
     // Base da exceção do axe para "aria-hidden-focus": com o overlay aberto, o shell fica aria-hidden e inalcançável.
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     await page.getByRole('button', { name: 'Alterar tema' }).click()
     const menu = page.getByRole('menu')
     await expect(menu).toBeVisible()
@@ -431,7 +433,7 @@ test.describe('diálogos e painéis', () => {
     }
     await page.keyboard.press('Escape')
 
-    await page.goto(`/admin/rankings/${data.ranking.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/rankings/${data.ranking.id}`)
     await page.getByRole('tab', { name: 'Regras de Pontos' }).click()
     await page.getByRole('button', { name: 'Nova Regra' }).click()
     await page.getByRole('combobox', { name: /Nível do Torneio/ }).click()
@@ -446,7 +448,7 @@ test.describe('diálogos e painéis', () => {
   })
 
   test('menu de tema: Escape fecha e devolve o foco ao botão (2.1.2, 2.4.3)', async ({ page }) => {
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     await page.getByRole('button', { name: 'Alterar tema' }).click()
     await expect(page.getByRole('menu')).toBeVisible()
     await page.keyboard.press('Escape')
@@ -457,7 +459,7 @@ test.describe('diálogos e painéis', () => {
 
 test.describe('formulários', () => {
   test('erros anunciados e ligados ao campo: aria-invalid, aria-describedby, role=alert e foco no primeiro erro (3.3.1, 3.3.3, 4.1.3)', async ({ page }) => {
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await page.getByRole('button', { name: 'Novo atleta' }).click()
     const dialog = page.getByRole('dialog', { name: 'Novo atleta' })
     await dialog.getByLabel('Ano de nascimento').fill('1800')
@@ -484,7 +486,7 @@ test.describe('formulários', () => {
   })
 
   test('erro de validação do resultado é anunciado e os campos apontam para ele (3.3.1, 4.1.3)', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${data.running.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.running.tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
     await page.getByRole('button', { name: /Abrir resultado/ }).first().click()
     const dialog = page.getByRole('dialog', { name: 'Lançar resultado' })
@@ -501,11 +503,11 @@ test.describe('formulários', () => {
   })
 
   test('ícones de ação têm nome e tamanho: ações da lista de duplas e inscrições (4.1.2, 2.5.8)', async ({ page }) => {
-    await page.goto('/admin/pairs')
+    await page.goto(`${PROFILE_PATH}/admin/pairs`)
     await expect(page.getByText(/Parceiro Acessível/).first()).toBeVisible()
     await expect(page.getByRole('button', { name: /^Editar dupla/ }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: /^(Desativar|Reativar) dupla/ }).first()).toBeVisible()
-    await page.goto(`/admin/tournaments/${data.open.tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${data.open.tournament.id}`)
     await expect(page.getByRole('button', { name: /^Aprovar inscrição de/ }).first()).toBeVisible()
   })
 })
@@ -522,26 +524,26 @@ test.describe('movimento reduzido', () => {
 
     const withMotion = await browser.newContext({ reducedMotion: 'no-preference', baseURL: test.info().project.use.baseURL ?? '' })
     const motionPage = await withMotion.newPage()
-    await motionPage.goto(`/t/${data.running.tournament.slug}`)
+    await motionPage.goto(`${PROFILE_PATH}/t/${data.running.tournament.slug}`)
     await expect(motionPage.getByRole('region', { name: 'Ao vivo agora' }).getByRole('article')).toBeVisible()
     expect((await running(motionPage)).length, 'sem preferência, os pontos pulsam (o teste mede algo)').toBeGreaterThan(0)
     await withMotion.close()
 
     const reduced = await browser.newContext({ reducedMotion: 'reduce', baseURL: test.info().project.use.baseURL ?? '' })
     const reducedPage = await reduced.newPage()
-    await reducedPage.goto(`/t/${data.running.tournament.slug}`)
+    await reducedPage.goto(`${PROFILE_PATH}/t/${data.running.tournament.slug}`)
     await expect(reducedPage.getByRole('region', { name: 'Ao vivo agora' }).getByRole('article')).toBeVisible()
     await expect.poll(() => running(reducedPage)).toEqual([])
 
     // Operador: pontos de "ao vivo" e spinners também.
-    await reducedPage.goto('/admin/live')
+    await reducedPage.goto(`${PROFILE_PATH}/admin/live`)
     await reducedPage.getByLabel('Torneio').selectOption({ label: data.running.tournament.name })
     await reducedPage.getByRole('button', { name: /^Quadra 1/ }).click()
     await expect(reducedPage.getByRole('region', { name: /^Partida ao vivo:/ })).toBeVisible()
     await expect.poll(() => running(reducedPage)).toEqual([])
 
     // Transições e entradas de diálogo viram instantâneas.
-    await reducedPage.goto('/admin/athletes')
+    await reducedPage.goto(`${PROFILE_PATH}/admin/athletes`)
     await reducedPage.getByRole('button', { name: 'Novo atleta' }).click()
     await expect(reducedPage.getByRole('dialog')).toBeVisible()
     const durations = await reducedPage.getByRole('dialog').evaluate((el) => getComputedStyle(el).animationDuration)
@@ -569,7 +571,7 @@ test.describe('reflow, zoom e alvos de toque', () => {
 
   test('console do operador em 320 px também reflui (1.4.10)', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
-    await page.goto('/admin/live')
+    await page.goto(`${PROFILE_PATH}/admin/live`)
     await page.getByLabel('Torneio').selectOption({ label: data.running.tournament.name })
     await page.getByRole('button', { name: /^Quadra 1/ }).click()
     await expect(page.getByRole('region', { name: /^Partida ao vivo:/ })).toBeVisible()
@@ -606,7 +608,7 @@ test.describe('reflow, zoom e alvos de toque', () => {
 
   test('console do operador: alvos de 44 px ou mais (2.5.5, recomendação da especificação)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/admin/live')
+    await page.goto(`${PROFILE_PATH}/admin/live`)
     await page.getByLabel('Torneio').selectOption({ label: data.running.tournament.name })
     await page.getByRole('button', { name: /^Quadra 1/ }).click()
     const board = page.getByRole('region', { name: /^Partida ao vivo:/ })
@@ -639,7 +641,7 @@ test.describe('regiões ao vivo', () => {
   })
 
   test('placar do operador: uma região ao vivo, que reflete o novo placar a cada ponto (4.1.3)', async ({ page }) => {
-    await page.goto('/admin/live')
+    await page.goto(`${PROFILE_PATH}/admin/live`)
     await page.getByLabel('Torneio').selectOption({ label: data.running.tournament.name })
     await page.getByRole('button', { name: /^Quadra 1/ }).click()
     const board = page.getByRole('region', { name: /^Partida ao vivo:/ })

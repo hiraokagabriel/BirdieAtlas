@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import {
   createAthletes,
@@ -70,7 +71,7 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
   })
 
   test('abre inscrições, encerra inscrições e inicia o torneio', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await expect(page.getByRole('heading', { name: tournament.name })).toBeVisible()
     await expect(page.getByText('Rascunho', { exact: true })).toBeVisible()
 
@@ -88,12 +89,12 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
   })
 
   test('a aba Inscrições lista os atletas aprovados', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     for (const athlete of athletes) await expect(page.getByText(athlete.name).first()).toBeVisible()
   })
 
   test('sorteia a chave e publica', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
 
     await expect(page.getByText('Chave ainda não sorteada')).toBeVisible()
@@ -117,7 +118,7 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
   })
 
   test('lança os resultados pelo diálogo até aparecer o campeão', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
     const bracket = page.getByRole('region', { name: 'Chave de Simples Masculino' })
     await expect(bracket).toBeVisible()
@@ -156,7 +157,7 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
   })
 
   test('encerra o campeonato e a colocação final aparece no perfil público', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('button', { name: 'Encerrar campeonato' }).click()
     await expect(page.getByRole('heading', { name: 'Encerrar Campeonato' })).toBeVisible()
     await page.getByRole('button', { name: 'Confirmar encerramento' }).click()
@@ -177,7 +178,7 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
     if (!champion) return
 
     // E o perfil público do campeão mostra o 1º lugar e o título.
-    await page.goto(`/a/${champion.id}`)
+    await page.goto(`${PROFILE_PATH}/a/${champion.id}`)
     const entry = page.getByRole('region', { name: 'Histórico de torneios' }).getByRole('listitem').filter({ hasText: tournament.name })
     await expect(entry.getByText('1º lugar')).toBeAttached()
     await expect(page.getByRole('term').filter({ hasText: 'Títulos' }).locator('..').getByRole('definition')).toHaveText('1')
@@ -185,7 +186,7 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
   })
 
   test('com o torneio encerrado, corrigir um resultado mostra TOURNAMENT_LOCKED', async ({ page }) => {
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
     const bracket = page.getByRole('region', { name: 'Chave de Simples Masculino' })
     await expect(bracket).toBeVisible()
@@ -217,7 +218,7 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
     expect(oldChampionId).toBeDefined()
     expect(oldRunnerUpId).toBeDefined()
 
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     page.once('dialog', (confirmation) => {
       expect(confirmation.message()).toContain('Reabrir o campeonato?')
       void confirmation.accept()
@@ -274,7 +275,7 @@ test.describe('encerramento com chaves incompletas', () => {
     await registerApproved(c.id, a)
     await api.post(`/draws/generate/${c.id}`, { mode: 'random' })
 
-    await page.goto(`/admin/tournaments/${t.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${t.id}`)
     await page.getByRole('button', { name: 'Encerrar campeonato' }).click()
     await page.getByRole('button', { name: 'Confirmar encerramento' }).click()
     // A mensagem e a lista de pendências (`details.incomplete`) precisam chegar à pessoa.

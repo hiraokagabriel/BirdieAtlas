@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { api, apiCall } from '../support/api.js'
-import { API_URL, TENANT_SLUG } from '../support/env.js'
+import { API_URL, PROFILE_PATH } from '../support/env.js'
 import {
   affiliate,
   createAthlete,
@@ -81,7 +81,7 @@ test.beforeAll(async () => {
 
 test.describe('home', () => {
   test('carrega os três blocos com dados reais da API', async ({ page }) => {
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Torneios, resultados e rankings de badminton')
 
@@ -92,7 +92,7 @@ test.describe('home', () => {
     const recent = page.getByRole('region', { name: 'Resultados recentes' })
     const recentCard = recent.getByRole('link', { name: new RegExp(prepared.tournament.name) })
     await expect(recentCard).toBeVisible()
-    await expect(recentCard).toHaveAttribute('href', `/t/${prepared.tournament.slug}`)
+    await expect(recentCard).toHaveAttribute('href', `${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     await expect(recentCard.getByText('Encerrado')).toBeVisible()
 
     const top10 = page.getByRole('region', { name: 'Ranking', exact: true })
@@ -113,15 +113,15 @@ test.describe('home', () => {
     const started = await api.post<{ version: number }>(`/draws/matches/${semi.id}/live/start`, { courtNumber: 7 })
     await api.post(`/draws/matches/${semi.id}/live/point`, { side: 1, version: started.version })
 
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     const live = page.getByRole('region', { name: 'Ao vivo agora' })
     const header = live.getByRole('link', { name: new RegExp(playing.tournament.name) })
-    await expect(header).toHaveAttribute('href', `/t/${playing.tournament.slug}`)
+    await expect(header).toHaveAttribute('href', `${PROFILE_PATH}/t/${playing.tournament.slug}`)
     await expect(live.getByText(/^Quadra 7, Simples masculino: .+ contra .+, 0 a 0 em sets\. Set atual: 1 a 0\.$/)).toBeAttached()
   })
 
   test('card de resultado recente leva ao torneio', async ({ page }) => {
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     await page
       .getByRole('region', { name: 'Resultados recentes' })
       .getByRole('link', { name: new RegExp(prepared.tournament.name) })
@@ -131,7 +131,7 @@ test.describe('home', () => {
   })
 
   test('top 10: abas pelo teclado e classificação do ranking', async ({ page }) => {
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     const top10 = page.getByRole('region', { name: 'Ranking', exact: true })
     const tabs = top10.getByRole('tab')
     await expect(tabs.first()).toBeVisible()
@@ -168,16 +168,16 @@ test.describe('home', () => {
     await expect(rows.first()).toContainText('105')
     await expect(rows.first().getByText('1º lugar')).toBeAttached()
     await expect(rows).toHaveCount(4)
-    await expect(panel.getByRole('link', { name: 'Ver ranking completo' })).toHaveAttribute('href', `/r/${TENANT_SLUG}`)
+    await expect(panel.getByRole('link', { name: 'Ver ranking completo' })).toHaveAttribute('href', `${PROFILE_PATH}/ranking`)
   })
 })
 
 test.describe('busca de atletas', () => {
   async function search(page: Page, query: string): Promise<void> {
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     await page.getByRole('searchbox', { name: 'Buscar atletas e clubes' }).fill(query)
     await page.getByRole('button', { name: 'Buscar' }).click()
-    await expect(page).toHaveURL(/\/\?q=/)
+    await expect(page).toHaveURL(/[?]q=/)
   }
 
   test('acha o atleta ignorando acento e caixa, sem expor dados pessoais', async ({ page }) => {
@@ -200,7 +200,7 @@ test.describe('busca de atletas', () => {
     await search(page, club.name)
     const results = page.getByRole('region', { name: /Resultados para/ })
     await expect(results.getByRole('heading', { name: 'Clubes' })).toBeVisible()
-    await expect(results.getByRole('link', { name: new RegExp(club.name) })).toHaveAttribute('href', `/c/${club.slug}`)
+    await expect(results.getByRole('link', { name: new RegExp(club.name) })).toHaveAttribute('href', `${PROFILE_PATH}/c/${club.slug}`)
   })
 
   test('sem resultado mostra o aviso de vazio', async ({ page }) => {
@@ -237,7 +237,7 @@ test.describe('perfil do atleta', () => {
     // Sanidade do fixture: o campeão tem um título neste torneio.
     expect(expectedTitles).toBe(1)
 
-    await page.goto(`/a/${champion.id}`)
+    await page.goto(`${PROFILE_PATH}/a/${champion.id}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(champion.name)
 
     const stat = (label: string) => page.getByRole('term').filter({ hasText: label }).locator('..').getByRole('definition').first()
@@ -248,23 +248,23 @@ test.describe('perfil do atleta', () => {
     const historyList = page.getByRole('region', { name: 'Histórico de torneios' })
     const entry = historyList.getByRole('listitem').filter({ hasText: prepared.tournament.name })
     await expect(entry.getByText('1º lugar')).toBeAttached()
-    await expect(entry.getByRole('link', { name: prepared.tournament.name })).toHaveAttribute('href', `/t/${prepared.tournament.slug}`)
+    await expect(entry.getByRole('link', { name: prepared.tournament.name })).toHaveAttribute('href', `${PROFILE_PATH}/t/${prepared.tournament.slug}`)
 
     // Clube atual e ranking.
-    await expect(page.getByRole('link', { name: club.name })).toHaveAttribute('href', `/c/${club.slug}`)
+    await expect(page.getByRole('link', { name: club.name })).toHaveAttribute('href', `${PROFILE_PATH}/c/${club.slug}`)
     const rankings = page.getByRole('region', { name: 'Rankings' })
     await expect(rankings).toContainText(ranking.name)
     await expect(rankings).toContainText('105')
     // Chip da modalidade leva ao ranking público em que ele está; os números do resumo levam ao histórico.
-    await expect(page.getByRole('link', { name: /^Ranking de / })).toHaveAttribute('href', `/r/${TENANT_SLUG}?ranking=${ranking.id}`)
+    await expect(page.getByRole('link', { name: /^Ranking de / })).toHaveAttribute('href', `${PROFILE_PATH}/ranking?ranking=${ranking.id}`)
     await expect(page.getByRole('link', { name: 'Ver o histórico de torneios' })).toHaveAttribute('href', '#history-title')
     await page.getByRole('link', { name: /^Ranking de / }).click()
-    await expect(page).toHaveURL(new RegExp(`/r/${TENANT_SLUG}[?]ranking=${ranking.id}$`))
+    await expect(page).toHaveURL(new RegExp(`/ranking[?]ranking=${ranking.id}$`))
     await expect(page.getByRole('main')).toContainText(ranking.name)
   })
 
   test('o vice tem pódio e o título fica só com o campeão', async ({ page }) => {
-    await page.goto(`/a/${runnerUp.id}`)
+    await page.goto(`${PROFILE_PATH}/a/${runnerUp.id}`)
     const stat = (label: string) => page.getByRole('term').filter({ hasText: label }).locator('..').getByRole('definition').first()
     await expect(stat('Títulos')).toHaveText('0')
     await expect(stat('Pódios')).toHaveText('1')
@@ -274,7 +274,7 @@ test.describe('perfil do atleta', () => {
   test('a página e a API pública não expõem o ano de nascimento', async ({ page }) => {
     const owner = athletes[0]
     if (!owner) throw new Error('fixture sem atletas')
-    await page.goto(`/a/${owner.id}`)
+    await page.goto(`${PROFILE_PATH}/a/${owner.id}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(owner.name)
     await expect(page.locator('body')).not.toContainText(String(SECRET_BIRTH_YEAR))
     const json = JSON.stringify(await api.get(`/athletes/${owner.id}/profile`))
@@ -282,15 +282,15 @@ test.describe('perfil do atleta', () => {
   })
 
   test('atleta inexistente mostra a página 404', async ({ page }) => {
-    const response = await page.goto('/a/00000000-0000-4000-8000-000000000000')
+    const response = await page.goto(`${PROFILE_PATH}/a/00000000-0000-4000-8000-000000000000`)
     expect(response?.status()).toBe(404)
     await expect(page.getByRole('heading', { level: 1, name: 'Atleta não encontrado' })).toBeVisible()
     await page.getByRole('link', { name: 'Voltar para o início' }).click()
-    await expect(page).toHaveURL(/\/$/)
+    await expect(page).toHaveURL(new RegExp(`${PROFILE_PATH}$`))
   })
 
   test('id malformado também cai na página 404', async ({ page }) => {
-    const response = await page.goto('/a/isto-nao-e-um-id')
+    const response = await page.goto(`${PROFILE_PATH}/a/isto-nao-e-um-id`)
     expect(response?.status()).toBe(404)
     await expect(page.getByRole('heading', { level: 1, name: 'Atleta não encontrado' })).toBeVisible()
   })
@@ -298,7 +298,7 @@ test.describe('perfil do atleta', () => {
 
 test.describe('torneio público encerrado', () => {
   test('mostra a chave visual e o destaque do campeão', async ({ page }) => {
-    await page.goto(`/t/${prepared.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     await expect(page.getByRole('heading', { level: 1, name: prepared.tournament.name })).toBeVisible()
     await expect(page.getByText('Encerrado', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('3 / 3 (100%)')).toBeVisible()
@@ -318,12 +318,12 @@ test.describe('torneio público encerrado', () => {
     // Destaque do campeão, com vice e link para o perfil.
     const callout = page.getByText(/^Vice:/).locator('..')
     await expect(callout.getByText('Campeão', { exact: true })).toBeVisible()
-    await expect(callout.getByRole('link', { name: champion.name })).toHaveAttribute('href', `/a/${champion.id}`)
+    await expect(callout.getByRole('link', { name: champion.name })).toHaveAttribute('href', `${PROFILE_PATH}/a/${champion.id}`)
     await expect(callout).toContainText(`Vice: ${runnerUp.name}`)
   })
 
   test('a lista de inscritos e o controle de impressão estão disponíveis', async ({ page }) => {
-    await page.goto(`/t/${prepared.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     await expect(page.getByRole('button', { name: 'Imprimir / Salvar PDF' })).toBeVisible()
 
     await page.getByRole('tab', { name: /Inscritos/ }).click()
@@ -332,12 +332,12 @@ test.describe('torneio público encerrado', () => {
   })
 
   test('torneio inexistente mostra a mensagem de não encontrado', async ({ page }) => {
-    await page.goto('/t/torneio-que-nao-existe')
+    await page.goto(`${PROFILE_PATH}/t/torneio-que-nao-existe`)
     await expect(page.getByRole('heading', { name: 'Torneio não encontrado' })).toBeVisible()
   })
 
   test('torneio em andamento mostra "Ao vivo agora" sem partidas', async ({ page }) => {
-    await page.goto(`/t/${liveTournament.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${liveTournament.tournament.slug}`)
     const live = page.getByRole('region', { name: 'Ao vivo agora' })
     await expect(live).toBeVisible()
     await expect(live.getByText('Nenhuma partida ao vivo no momento.')).toBeVisible()
@@ -346,13 +346,13 @@ test.describe('torneio público encerrado', () => {
 
 test.describe('ranking público', () => {
   test('lista a classificação e oferece o CSV pela API', async ({ page, request }) => {
-    await page.goto(`/r/${TENANT_SLUG}`)
+    await page.goto(`${PROFILE_PATH}/ranking`)
     await expect(page.getByRole('heading', { level: 1, name: 'Ranking' })).toBeVisible()
     await expect(page.getByRole('radio', { name: 'Simples masculino' }).first()).toBeVisible()
 
     const row = page.getByRole('link', { name: champion.name })
     await expect(row).toBeVisible()
-    await expect(row).toHaveAttribute('href', `/a/${champion.id}`)
+    await expect(row).toHaveAttribute('href', `${PROFILE_PATH}/a/${champion.id}`)
     await expect(page.getByText('105', { exact: true })).toBeVisible()
 
     // CSV público: UTF-8 com BOM, separador `;`, cabeçalhos do contrato e nome do arquivo em slug.
@@ -371,7 +371,7 @@ test.describe('ranking público', () => {
   })
 
   test('o admin baixa o CSV do ranking pelo botão "Exportar CSV"', async ({ page, request }) => {
-    await page.goto(`/admin/rankings/${ranking.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/rankings/${ranking.id}`)
     await expect(page.getByRole('heading', { name: ranking.name })).toBeVisible()
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Exportar CSV' }).click()
@@ -392,7 +392,7 @@ test.describe('ranking público', () => {
   })
 
   test('a página pública do ranking baixa o CSV pelo botão "Exportar CSV"', async ({ page }) => {
-    await page.goto(`/r/${TENANT_SLUG}`)
+    await page.goto(`${PROFILE_PATH}/ranking`)
     await expect(page.getByRole('link', { name: champion.name })).toBeVisible()
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Exportar CSV' }).click()
@@ -408,7 +408,7 @@ test.describe('compartilhar', () => {
       Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
       Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })
     })
-    await page.goto(`/t/${prepared.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     await page.getByRole('button', { name: 'Compartilhar' }).click()
 
     const status = page.getByRole('main').getByRole('status')
@@ -431,7 +431,7 @@ test.describe('compartilhar', () => {
         configurable: true,
       })
     })
-    await page.goto(`/a/${champion.id}`)
+    await page.goto(`${PROFILE_PATH}/a/${champion.id}`)
     await page.getByRole('button', { name: 'Compartilhar' }).click()
     await expect(page.getByRole('main').getByRole('status')).toHaveText('Compartilhado.')
     const shared = await page.evaluate(() => Reflect.get(window, '__shared') as { url: string; title: string }[])
@@ -449,13 +449,13 @@ test.describe('compartilhar', () => {
         configurable: true,
       })
     })
-    await page.goto(`/r/${TENANT_SLUG}`)
+    await page.goto(`${PROFILE_PATH}/ranking`)
     await page.getByRole('button', { name: 'Compartilhar' }).click()
     await expect(page.getByRole('main').getByRole('status')).toContainText('Não foi possível copiar o link.')
   })
 
   test('os links "Baixar imagem" apontam para o PNG de compartilhamento', async ({ page, request }) => {
-    await page.goto(`/t/${prepared.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     const link = page.getByRole('link', { name: 'Baixar imagem', exact: true })
     const href = await link.getAttribute('href')
     expect(href).toContain(`/t/${prepared.tournament.slug}/share-image`)

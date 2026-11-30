@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { createAthlete, createClub, uniqueTag } from '../support/factories.js'
 
@@ -12,7 +13,7 @@ interface Page<T> {
 test.describe('atletas', () => {
   test('cria um atleta pelo diálogo e ele aparece na lista e na API', async ({ page }) => {
     const name = `Rafael Cadastro ${uniqueTag()}`
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await page.getByRole('button', { name: 'Novo atleta' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Novo atleta' })
@@ -30,7 +31,7 @@ test.describe('atletas', () => {
   })
 
   test('nome vazio mostra o erro do campo e não cria', async ({ page }) => {
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await page.getByRole('button', { name: 'Novo atleta' }).click()
     const dialog = page.getByRole('dialog', { name: 'Novo atleta' })
     await dialog.getByRole('button', { name: 'Criar atleta' }).click()
@@ -40,7 +41,7 @@ test.describe('atletas', () => {
 
   test('a busca filtra a lista por nome', async ({ page }) => {
     const athlete = await createAthlete({ name: `Busca Unica ${uniqueTag()}` })
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await page.getByRole('searchbox', { name: 'Buscar atletas por nome' }).fill(athlete.name)
     await expect(page.getByRole('button', { name: athlete.name })).toBeVisible()
     await page.getByRole('searchbox', { name: 'Buscar atletas por nome' }).fill(`inexistente-${uniqueTag()}`)
@@ -58,7 +59,7 @@ test.describe('importação de atletas por CSV', () => {
       `Sem Genero ${tag},X,,BR`,
     ].join('\n')
 
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await page.getByRole('button', { name: 'Importar CSV' }).click()
     const dialog = page.getByRole('dialog', { name: 'Importar atletas via CSV' })
     await dialog.locator('input[type="file"]').setInputFiles({ name: 'atletas.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
@@ -93,7 +94,7 @@ test.describe('importação de atletas por CSV', () => {
   })
 
   test('o template CSV é baixado pelo diálogo', async ({ page }) => {
-    await page.goto('/admin/athletes')
+    await page.goto(`${PROFILE_PATH}/admin/athletes`)
     await page.getByRole('button', { name: 'Importar CSV' }).click()
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Baixar template CSV' }).click()
@@ -105,7 +106,7 @@ test.describe('clubes', () => {
   test('cria um clube com slug derivado do nome e abre a página dele', async ({ page }) => {
     const tag = uniqueTag()
     const name = `Clube Cadastro ${tag}`
-    await page.goto('/admin/clubs')
+    await page.goto(`${PROFILE_PATH}/admin/clubs`)
     await page.getByRole('button', { name: 'Novo clube' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Novo clube' })
@@ -120,7 +121,7 @@ test.describe('clubes', () => {
   })
 
   test('nome e slug obrigatórios; slug inválido é recusado', async ({ page }) => {
-    await page.goto('/admin/clubs')
+    await page.goto(`${PROFILE_PATH}/admin/clubs`)
     await page.getByRole('button', { name: 'Novo clube' }).click()
     const dialog = page.getByRole('dialog', { name: 'Novo clube' })
     await dialog.getByRole('button', { name: 'Criar clube' }).click()
@@ -138,7 +139,7 @@ test.describe('clubes', () => {
   test('edita o nome do clube pela página dele', async ({ page }) => {
     const club = await createClub()
     const renamed = `${club.name} Renomeado`
-    await page.goto(`/admin/clubs/${club.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/clubs/${club.id}`)
     await page.getByRole('button', { name: 'Editar clube' }).click()
     const dialog = page.getByRole('dialog', { name: 'Editar clube' })
     await dialog.getByLabel('Nome do clube').fill(renamed)
@@ -154,7 +155,7 @@ test.describe('duplas', () => {
     const a1 = await createAthlete({ name: `Dupla Alfa ${tag}`, gender: 'M' })
     const a2 = await createAthlete({ name: `Dupla Beta ${tag}`, gender: 'M' })
 
-    await page.goto('/admin/pairs')
+    await page.goto(`${PROFILE_PATH}/admin/pairs`)
     await page.getByRole('button', { name: 'Nova dupla' }).first().click()
     const dialog = page.getByRole('dialog', { name: 'Nova dupla' })
 
@@ -177,7 +178,7 @@ test.describe('duplas', () => {
 
   test('uma dupla não aceita o mesmo atleta nos dois lados', async ({ page }) => {
     const a1 = await createAthlete({ name: `Solo ${uniqueTag()}`, gender: 'M' })
-    await page.goto('/admin/pairs')
+    await page.goto(`${PROFILE_PATH}/admin/pairs`)
     await page.getByRole('button', { name: 'Nova dupla' }).first().click()
     const dialog = page.getByRole('dialog', { name: 'Nova dupla' })
     await dialog.getByRole('button', { name: /Atleta 1/ }).click()

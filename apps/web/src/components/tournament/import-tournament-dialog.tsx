@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Upload } from 'lucide-react'
@@ -35,6 +37,7 @@ export interface ImportTarget {
  * inscrições); com `target`, coloca categorias e inscritos dentro de um torneio já criado.
  */
 export function ImportTournamentDialog({ target }: { target?: ImportTarget } = {}) {
+  const perfil = useProfileSlug()
   const router = useRouter()
   const endpoint = target ? `/tournaments/${target.id}/import` : '/import/tournament'
   const [open, setOpen] = useState(false)
@@ -130,7 +133,7 @@ export function ImportTournamentDialog({ target }: { target?: ImportTarget } = {
       const done = await apiFetch<ImportReport>(endpoint, { method: 'POST', json: body(false) })
       close()
       if (target) target.onImported()
-      else router.push(`/admin/tournaments/${done.tournamentId}`)
+      else router.push(profilePath(perfil, `/admin/tournaments/${done.tournamentId}`))
     } catch (err) {
       if (err instanceof ApiError && isReport(err.details)) setReport(err.details)
       setError(err instanceof Error ? err.message : 'Não foi possível importar.')

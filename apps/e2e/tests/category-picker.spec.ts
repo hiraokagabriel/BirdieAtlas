@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { createCategory, createTournament, uniqueTag } from '../support/factories.js'
 
 // Seletor de categoria com muitas categorias: botão com a categoria atual que abre a grade Modalidade × Classe.
@@ -12,7 +13,7 @@ test('com muitas categorias, a grade Modalidade × Classe escolhe a categoria e 
     await createCategory(tournament.id, { name: `Duplas Mistas ${k}`, discipline: 'XD' })
   }
 
-  await page.goto(`/admin/tournaments/${tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
   const toggle = page.getByRole('button', { name: /^Categoria: .*9 categorias/ })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()

@@ -1,5 +1,7 @@
 'use client'
 
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
@@ -84,6 +86,7 @@ function CourtCell({ court, live, called }: { court: CourtInfo; live: LiveMatch 
 
 /** Quadras do torneio em andamento: livre, chamada ou ao vivo, e a fila de partidas prontas sem quadra. */
 export function CourtsPanel() {
+  const perfil = useProfileSlug()
   const [picked, setPicked] = useState<string | null>(null)
   const [calling, setCalling] = useState<QueueMatch | null>(null)
   const tournaments = useQuery({
@@ -159,7 +162,7 @@ export function CourtsPanel() {
         <div className="p-4">
           <EmptyNotice>
             Informe quantas quadras o torneio tem para poder chamar as partidas.{' '}
-            <Link href={`/admin/tournaments/${tournamentId}`} className="font-medium underline">Configurar quadras</Link>{' '}
+            <Link href={profilePath(perfil, `/admin/tournaments/${tournamentId}`)} className="font-medium underline">Configurar quadras</Link>{' '}
             (aba Configurações, em Dados gerais).
           </EmptyNotice>
         </div>

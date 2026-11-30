@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { expectNoViolations } from '../support/axe.js'
+import { PROFILE_PATH } from '../support/env.js'
 import { prepareWcagData, type WcagData } from '../support/wcag-data.js'
 import { settle, useTheme } from '../support/wcag-page.js'
 
@@ -15,8 +16,8 @@ test.beforeAll(async () => {
 
 test.describe('impressão (@media print)', () => {
   const cases = [
-    { name: 'chave do torneio encerrado', path: () => `/t/${data.completed.tournament.slug}`, region: /^Chave de/ },
-    { name: 'ranking', path: () => '/r/fpb-sp', region: undefined },
+    { name: 'chave do torneio encerrado', path: () => `${PROFILE_PATH}/t/${data.completed.tournament.slug}`, region: /^Chave de/ },
+    { name: 'ranking', path: () => `${PROFILE_PATH}/ranking`, region: undefined },
   ] as const
 
   for (const target of cases) {
@@ -24,7 +25,7 @@ test.describe('impressão (@media print)', () => {
       await useTheme(page, 'light')
       await page.goto(target.path())
       if (target.region) await expect(page.getByRole('region', { name: target.region })).toBeVisible()
-      else await expect(page.locator('a[href^="/a/"]').first()).toBeVisible()
+      else await expect(page.locator(`a[href^="${PROFILE_PATH}/a/"]`).first()).toBeVisible()
 
       // Na tela os botões existem; só então "sumir no papel" quer dizer algo.
       await expect(page.getByRole('button', { name: /Imprimir/ })).toBeVisible()
@@ -52,10 +53,10 @@ test.describe('imagens de compartilhamento', () => {
   }
 
   const images = [
-    { name: 'torneio', path: () => `/t/${data.completed.tournament.slug}/share-image`, size: { width: 1200, height: 630 } },
-    { name: 'torneio (story)', path: () => `/t/${data.completed.tournament.slug}/share-image?format=portrait`, size: { width: 1080, height: 1350 } },
-    { name: 'atleta', path: () => `/a/${data.champion.id}/share-image`, size: { width: 1200, height: 630 } },
-    { name: 'ranking', path: () => `/r/fpb-sp/share-image?ranking=${data.ranking.id}`, size: { width: 1200, height: 630 } },
+    { name: 'torneio', path: () => `${PROFILE_PATH}/t/${data.completed.tournament.slug}/share-image`, size: { width: 1200, height: 630 } },
+    { name: 'torneio (story)', path: () => `${PROFILE_PATH}/t/${data.completed.tournament.slug}/share-image?format=portrait`, size: { width: 1080, height: 1350 } },
+    { name: 'atleta', path: () => `${PROFILE_PATH}/a/${data.champion.id}/share-image`, size: { width: 1200, height: 630 } },
+    { name: 'ranking', path: () => `${PROFILE_PATH}/ranking/share-image?ranking=${data.ranking.id}`, size: { width: 1200, height: 630 } },
   ] as const
 
   for (const image of images) {
@@ -68,7 +69,7 @@ test.describe('imagens de compartilhamento', () => {
   }
 
   test('torneio (todos os pódios): PNG com 1080 de largura e altura conforme as categorias', async ({ request }) => {
-    const res = await request.get(`/t/${data.completed.tournament.slug}/share-image?format=podiums&download=1`)
+    const res = await request.get(`${PROFILE_PATH}/t/${data.completed.tournament.slug}/share-image?format=podiums&download=1`)
     expect(res.status()).toBe(200)
     expect(res.headers()['content-type']).toContain('image/png')
     expect(res.headers()['content-disposition']).toContain('-podios.png')
@@ -81,7 +82,7 @@ test.describe('imagens de compartilhamento', () => {
   })
 
   test('torneio inexistente não gera imagem', async ({ request }) => {
-    const res = await request.get('/t/nao-existe-mesmo/share-image')
+    const res = await request.get(`${PROFILE_PATH}/t/nao-existe-mesmo/share-image`)
     expect(res.status()).toBe(404)
   })
 })

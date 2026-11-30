@@ -26,7 +26,7 @@ Passo a passo da Fase 3 de [`PLANO_ONLINE.md`](PLANO_ONLINE.md). Nenhum provedor
    | `NODE_VERSION` | `20` |
    | `DATABASE_URL` | a URL direta do Neon |
    | `DEFAULT_TENANT_SLUG` | `fpb-sp` |
-   | `ADMIN_PIN` | 16+ caracteres aleatórios (é a senha do admin) |
+   | `ADMIN_PIN` | 16+ caracteres aleatórios (PIN mestre: cria perfis, troca PINs e abre perfis sem PIN próprio) |
    | `ADMIN_SESSION_SECRET` | 32+ caracteres aleatórios, gerados com `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
    | `CORS_ORIGINS` | o endereço do web (passo 3), ex.: `https://birdieatlas.vercel.app,https://birdieatlas-*-<time>.vercel.app`. Nunca `https://*.vercel.app` |
    | `TRUST_PROXY` | `1` (confirme no passo 5) |

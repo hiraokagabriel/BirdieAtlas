@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { expectNoViolations } from '../support/axe.js'
 import { settle, THEMES, useTheme } from '../support/wcag-page.js'
@@ -81,7 +82,7 @@ test.describe('estatísticas de partidas (API)', () => {
 
 test.describe('estatísticas de partidas (portal)', () => {
   test('o perfil mostra os números, as últimas partidas e leva ao confronto direto', async ({ page }) => {
-    await page.goto(`/a/${champion.id}`)
+    await page.goto(`${PROFILE_PATH}/a/${champion.id}`)
     const section = page.getByRole('region', { name: 'Partidas' })
     await expect(section.getByRole('term').filter({ hasText: 'Vitórias' })).toBeVisible()
     await expect(section.getByText('100%')).toBeVisible()
@@ -102,24 +103,24 @@ test.describe('estatísticas de partidas (portal)', () => {
     const other = await prepareTournament({ athleteCount: 2 })
     const lone = other.athletes[0]
     if (!lone) throw new Error('sem atleta')
-    await page.goto(`/a/${champion.id}/vs/${lone.id}`)
+    await page.goto(`${PROFILE_PATH}/a/${champion.id}/vs/${lone.id}`)
     await expect(page.getByText('ainda não se enfrentaram')).toBeVisible()
   })
 
   test('atleta inexistente no confronto leva à página de não encontrado', async ({ page }) => {
-    await page.goto(`/a/${champion.id}/vs/00000000-0000-4000-8000-000000000000`)
+    await page.goto(`${PROFILE_PATH}/a/${champion.id}/vs/00000000-0000-4000-8000-000000000000`)
     await expect(page.getByRole('heading', { level: 1, name: 'Atleta não encontrado' })).toBeVisible()
   })
 
   for (const theme of THEMES) {
     test(`perfil e confronto sem violações de acessibilidade (${theme})`, async ({ page }) => {
       await useTheme(page, theme)
-      await page.goto(`/a/${champion.id}`)
+      await page.goto(`${PROFILE_PATH}/a/${champion.id}`)
       await expect(page.getByRole('region', { name: 'Partidas' })).toBeVisible()
       await settle(page)
       await expectNoViolations(page, `perfil com estatísticas [${theme}]`)
 
-      await page.goto(`/a/${champion.id}/vs/${runnerUp.id}`)
+      await page.goto(`${PROFILE_PATH}/a/${champion.id}/vs/${runnerUp.id}`)
       await expect(page.getByRole('heading', { name: 'Partidas', exact: true })).toBeVisible()
       await settle(page)
       await expectNoViolations(page, `confronto direto [${theme}]`)

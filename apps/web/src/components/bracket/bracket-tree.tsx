@@ -1,3 +1,5 @@
+'use client'
+
 import Link from 'next/link'
 import { PlacementBadge } from '@/components/public/placement-badge'
 import { EmptyNotice } from '@/components/public/notices'
@@ -15,6 +17,8 @@ import {
   type SlotView,
 } from '@/lib/bracket'
 import type { LiveMatch } from '@/lib/live'
+import { profilePath } from '@/lib/profile'
+import { useProfileSlug } from '@/lib/use-profile-slug'
 import { MatchCard } from './match-card'
 
 export type BracketTreeProps = {
@@ -50,6 +54,7 @@ function Connector({ position }: { position: number }) {
 }
 
 function ChampionName({ slot, link }: { slot: SlotView; link: boolean }) {
+  const perfil = useProfileSlug()
   if (slot.kind !== 'athlete') return null
   return (
     <>
@@ -57,7 +62,7 @@ function ChampionName({ slot, link }: { slot: SlotView; link: boolean }) {
         <span key={`${athlete.id}-${index}`}>
           {index > 0 && ' / '}
           {link && athlete.id ? (
-            <Link href={`/a/${athlete.id}`} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Link href={profilePath(perfil, `/a/${athlete.id}`)} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {athlete.name}
             </Link>
           ) : (

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { expectNoViolations } from '../support/axe.js'
 import { settle, THEMES, useTheme } from '../support/wcag-page.js'
@@ -179,7 +180,7 @@ test.describe('eliminação dupla (interface)', () => {
     const category = await createCategory(tournament.id, { drawType: 'double_elimination', name: `Dupla ${tag}` })
     await registerApproved(category.id, await createAthletes(4, { gender: 'M', prefix: 'DEUI' }))
 
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
     const reset = page.getByRole('checkbox', { name: /Grande final com reset/ })
     await expect(reset).toBeChecked()
@@ -197,7 +198,7 @@ test.describe('eliminação dupla (interface)', () => {
 
   test('o formato "Eliminação dupla" aparece no cadastro de categorias', async ({ page }) => {
     const tournament = await createTournament({ status: 'draft' })
-    await page.goto(`/admin/tournaments/${tournament.id}`)
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
     await page.getByRole('tab', { name: 'Configurações' }).click()
     await page.getByLabel('Formato').selectOption('double_elimination')
     await page.getByLabel('Nome da categoria').fill('Fase dupla')
@@ -211,13 +212,13 @@ test.describe('eliminação dupla (interface)', () => {
       await playUntilGrandFinal(p.draw.id)
       await useTheme(page, theme)
 
-      await page.goto(`/t/${p.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}`)
       await expect(page.getByRole('heading', { name: 'Chave dos perdedores' })).toBeVisible()
       await expect(page.getByText('Há reset')).toBeVisible()
       await settle(page)
       await expectNoViolations(page, `eliminação dupla público [${theme}]`)
 
-      await page.goto(`/admin/tournaments/${p.tournament.id}`)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${p.tournament.id}`)
       await page.getByRole('tab', { name: 'Chaveamento' }).click()
       await expect(page.getByRole('heading', { level: 3, name: 'Grande final' })).toBeVisible()
       await settle(page)

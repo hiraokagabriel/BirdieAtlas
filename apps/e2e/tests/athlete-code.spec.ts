@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api } from '../support/api.js'
 import { createAthlete, type Athlete } from '../support/factories.js'
 
@@ -23,7 +24,7 @@ test('atletas criados pela API têm código de 6 dígitos e distinto', () => {
 })
 
 test('admin: a linha mostra o código e a busca por código filtra para o atleta', async ({ page }) => {
-  await page.goto('/admin/athletes')
+  await page.goto(`${PROFILE_PATH}/admin/athletes`)
   await page.getByRole('searchbox', { name: 'Buscar atletas por nome ou código' }).fill(String(athlete.publicCode))
 
   const row = page.getByRole('row', { name: new RegExp(athlete.name) })
@@ -33,10 +34,10 @@ test('admin: a linha mostra o código e a busca por código filtra para o atleta
 })
 
 test('home pública: buscar pelo código encontra o atleta e mostra o código', async ({ page }) => {
-  await page.goto('/')
+  await page.goto(PROFILE_PATH)
   await page.getByRole('searchbox', { name: 'Buscar atletas e clubes' }).fill(String(athlete.publicCode))
   await page.getByRole('button', { name: 'Buscar' }).click()
-  await expect(page).toHaveURL(/\/\?q=/)
+  await expect(page).toHaveURL(/[?]q=/)
 
   const hit = page.getByRole('region', { name: /Resultados para/ }).getByRole('link', { name: new RegExp(athlete.name) })
   await expect(hit).toBeVisible()
@@ -44,7 +45,7 @@ test('home pública: buscar pelo código encontra o atleta e mostra o código', 
 })
 
 test('perfil público mostra o código', async ({ page }) => {
-  await page.goto(`/a/${athlete.id}`)
+  await page.goto(`${PROFILE_PATH}/a/${athlete.id}`)
   await expect(page.getByText(`Código ${athlete.publicCode}`)).toBeVisible()
 })
 

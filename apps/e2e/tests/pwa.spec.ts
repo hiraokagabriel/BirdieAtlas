@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 
 // App instalável (PWA): manifesto, ícones, service worker e página sem conexão.
 // O E2E roda em localhost com build de produção, que é um contexto seguro: o service worker registra.
@@ -26,7 +27,7 @@ test.describe('manifesto e ícones', () => {
     expect(manifest.icons.map((i) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']))
     expect(manifest.icons.some((i) => i.purpose === 'maskable')).toBe(true)
 
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     await expect(page.locator('link[rel="manifest"]')).toHaveCount(1)
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', manifest.theme_color)
   })
@@ -54,7 +55,7 @@ test.describe('service worker', () => {
   })
 
   test('registra, controla a página e guarda a página sem conexão e os arquivos estáticos', async ({ page }) => {
-    await page.goto('/')
+    await page.goto(PROFILE_PATH)
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready
     })
@@ -70,12 +71,12 @@ test.describe('service worker', () => {
     expect(cached).toContain('/offline')
 
     // Nada de páginas nem da API em cache: só /offline e arquivos estáticos.
-    await page.goto('/r/fpb-sp')
+    await page.goto(`${PROFILE_PATH}/ranking`)
     const afterVisit = await page.evaluate(async () => {
       const cache = await caches.open('birdie-static-v1')
       return (await cache.keys()).map((r) => new URL(r.url).pathname)
     })
-    expect(afterVisit).not.toContain('/r/fpb-sp')
+    expect(afterVisit).not.toContain(`${PROFILE_PATH}/ranking`)
     expect(afterVisit.every((p) => p === '/offline' || p.startsWith('/_next/static/') || p.startsWith('/pwa-icon/'))).toBe(true)
   })
 

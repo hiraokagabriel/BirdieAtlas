@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
 import { createTournament, prepareTournament, uniqueTag } from '../support/factories.js'
 
@@ -9,7 +10,7 @@ const R15 = { pointsPerSet: 15, setPointCap: 21, setsToWin: 2 }
 
 test('cria categoria de grupos com 15 pontos, edita e exclui', async ({ page }) => {
   const tournament = await createTournament({ status: 'draft' })
-  await page.goto(`/admin/tournaments/${tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
   await page.getByRole('tab', { name: 'Configurações' }).click()
 
   const form = page.getByRole('group', { name: 'Adicionar categoria' })
@@ -46,7 +47,7 @@ test('diálogo de resultado segue os 15 pontos da categoria', async ({ page }) =
   const prepared = await prepareTournament({ athleteCount: 4, name: `Quinze E2E ${uniqueTag()}` })
   await api.patch(`/tournaments/categories/${prepared.category.id}`, { scoring: R15 })
 
-  await page.goto(`/admin/tournaments/${prepared.tournament.id}`)
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
   await page.getByRole('tab', { name: 'Chaveamento' }).click()
   await page.getByRole('button', { name: /^(?!.*vencedor).*Abrir resultado/ }).first().click()
 
