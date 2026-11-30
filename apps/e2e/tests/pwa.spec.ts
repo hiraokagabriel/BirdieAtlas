@@ -29,7 +29,17 @@ test.describe('manifesto e ícones', () => {
 
     await page.goto(PROFILE_PATH)
     await expect(page.locator('link[rel="manifest"]')).toHaveCount(1)
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', `${PROFILE_PATH}/manifest.webmanifest`)
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', manifest.theme_color)
+  })
+
+  test('dentro de um perfil, o manifesto abre o app no portal dele', async ({ request }) => {
+    const res = await request.get(`${PROFILE_PATH}/manifest.webmanifest`)
+    expect(res.ok()).toBe(true)
+    const manifest = (await res.json()) as Manifest
+    expect(manifest).toMatchObject({ start_url: PROFILE_PATH, display: 'standalone' })
+    expect(manifest.name).toMatch(/^BirdieAtlas · /)
+    expect((await request.get('/p/perfil-inexistente-e2e/manifest.webmanifest')).status()).toBe(404)
   })
 
   test('cada ícone do manifesto é um PNG do tamanho declarado', async ({ request }) => {

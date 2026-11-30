@@ -12,6 +12,7 @@ import { ATTENTION_QUERY } from '@/lib/attention'
 import { adminNav, isNavItemActive } from '@/lib/navigation'
 import { profilePath } from '@/lib/profile'
 import { useProfileSlug } from '@/lib/use-profile-slug'
+import { apiFetch } from '@/lib/api'
 import { MAIN_CONTENT_ID, SkipLink } from '@/components/shared/skip-link'
 
 /** Item do menu lateral: ativo em névoa de quadra (docs/DESIGN.md, Navigation > Admin). */
@@ -46,6 +47,12 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const nav = adminNav(perfil)
   const root = profilePath(perfil, '/admin')
   const liveMatches = useQuery(ATTENTION_QUERY).data?.liveMatches ?? 0
+  // Mesma consulta da tela de PIN (cache compartilhado): diz em qual perfil se está editando.
+  const tenantName = useQuery({
+    queryKey: ['tenant-by-slug', perfil],
+    queryFn: () => apiFetch<{ name: string }>(`/tenants/by-slug/${encodeURIComponent(perfil)}`),
+    staleTime: 5 * 60_000,
+  }).data?.name ?? perfil
   const current = nav.find(({ href }) => isNavItemActive(pathname, href, root))
 
   return (
@@ -89,7 +96,10 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex flex-1 flex-col overflow-hidden">
         <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border px-4 md:px-6">
-          <h1 className="truncate font-heading text-xl font-bold">{current?.label ?? 'Administração'}</h1>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-medium text-muted-foreground">{tenantName}</p>
+            <h1 className="truncate font-heading text-xl font-bold leading-tight">{current?.label ?? 'Administração'}</h1>
+          </div>
           <div className="flex items-center gap-2">
             <AdminModeToggle />
             <ThemeToggle />
