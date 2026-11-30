@@ -148,6 +148,13 @@
       "when": 1796020272414,
       "tag": "0020_athlete_import",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796023286754,
+      "tag": "0021_tenant_links",
+      "breakpoints": true
     }
   ]
 }

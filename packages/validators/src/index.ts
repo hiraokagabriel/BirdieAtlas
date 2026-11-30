@@ -9,3 +9,4 @@ export * from "./scoring.js";
 export * from "./courts.js";
 export * from "./tenant.js";
 export * from "./athlete-code.js";
+export * from "./tenant-link.js";

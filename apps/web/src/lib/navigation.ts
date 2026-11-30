@@ -1,5 +1,5 @@
 import type { ComponentType, SVGProps } from 'react'
-import { Search } from 'lucide-react'
+import { Link2, Search } from 'lucide-react'
 import { profilePath } from './profile'
 import { Building2, Home, LayoutDashboard, Radio, Swords, TrendingUp, Trophy, Users } from '../components/icons/ba'
 
@@ -21,6 +21,7 @@ export function adminNav(perfil: string): readonly NavItem[] {
     { label: 'Torneios', href: '/admin/tournaments', icon: Trophy },
     { label: 'Ao vivo', href: '/admin/live', icon: Radio },
     { label: 'Rankings', href: '/admin/rankings', icon: TrendingUp },
+    { label: 'Perfil', href: '/admin/perfil', icon: Link2 },
   ]
   return items.map((item) => ({ ...item, href: profilePath(perfil, item.href) }))
 }

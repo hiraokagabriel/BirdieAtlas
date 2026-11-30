@@ -33,6 +33,7 @@ describe('requiresAdmin', () => {
     expect(requiresAdmin('GET', '/dashboard/stats')).toBe(false)
     expect(requiresAdmin('GET', '/registrations/tournament/:tournamentId')).toBe(true)
     expect(requiresAdmin('GET', '/draws/matches/:matchId/result-history')).toBe(true)
+    expect(requiresAdmin('GET', '/tenant-links')).toBe(true)
     expect(requiresAdmin('GET', '/tournaments/categories/:categoryId/registrations')).toBe(false)
   })
 

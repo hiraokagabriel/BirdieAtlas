@@ -30,6 +30,7 @@ const ADMIN_ONLY_READS = new Set([
   '/registrations/tournament/:tournamentId',
   '/draws/matches/:matchId/result-history',
   '/tournaments/:id/registrations/export.csv',
+  '/tenant-links',
 ])
 
 /** Escritas de perfil que exigem o PIN mestre (ou o modo DEV). Qualquer outra escrita em /tenants é recusada. */

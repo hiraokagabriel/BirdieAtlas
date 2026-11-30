@@ -4,9 +4,9 @@ import { loadCourtsState } from '../services/courts.js'
 import { holdsCourt } from '../domain/courts.js'
 import {
   tournaments, tournamentCategories, tournamentRegistrations,
-  draws, matches, matchResults, athletes,
+  draws, matches, matchResults, athletes, tenants,
 } from '../db/schema.js'
-import { eq, ne, and, inArray, isNull, asc, desc, count } from 'drizzle-orm'
+import { eq, ne, and, inArray, isNull, asc, desc, count, getTableColumns } from 'drizzle-orm'
 import { z } from 'zod'
 import { randomUUID } from 'crypto'
 import {
@@ -25,16 +25,24 @@ import {
 import { categoryChangeBlock } from '../domain/category-config.js'
 import { isTournamentLocked } from '../services/match-result.js'
 import { selectRegistrations } from '../db/registrations.js'
+import { acceptedChildTenantIds } from '../services/tenant-links.js'
 import { paginate } from '../domain/pagination.js'
 import { computeDrawPlacements, DRAW_FORMATS } from '../domain/placements.js'
 import { isDrawFinished } from '../domain/groups.js'
 import { revokeTournamentPoints } from '../services/ranking-engine.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
 
-const listTournamentsQuerySchema = paginationQuerySchema.extend({
-  public: z.enum(['true', 'false']).optional(),
-  status: tournamentStatusSchema.optional(),
-})
+const listTournamentsQuerySchema = paginationQuerySchema
+  .extend({
+    public: z.enum(['true', 'false']).optional(),
+    status: tournamentStatusSchema.optional(),
+    // Fase C: também os torneios públicos dos filhos com vínculo aceito (só com public=true).
+    children: z.enum(['true', 'false']).optional(),
+  })
+  .refine((query) => query.children !== 'true' || query.public === 'true', {
+    message: 'children=true exige public=true.',
+    path: ['children'],
+  })
 
 const createTournamentSchema = z.object({
   name: z.string().min(1),
@@ -76,8 +84,11 @@ export async function tournamentsRoutes(app: FastifyInstance) {
   app.get('/tournaments', async (request) => {
     const query = listTournamentsQuerySchema.parse(request.query)
     const tenantId = requestTenantId(request)
+    const tenantFilter = query.children === 'true'
+      ? inArray(tournaments.tenantId, [tenantId, ...(await acceptedChildTenantIds(tenantId))])
+      : eq(tournaments.tenantId, tenantId)
     const where = and(
-      eq(tournaments.tenantId, tenantId),
+      tenantFilter,
       isNull(tournaments.deletedAt),
       query.public === 'true' ? ne(tournaments.status, 'draft') : undefined,
       query.status ? eq(tournaments.status, query.status) : undefined,
@@ -85,7 +96,10 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     return paginate(
       query,
       (limit, offset) =>
-        db.select().from(tournaments).where(where)
+        db.select({ ...getTableColumns(tournaments), tenantSlug: tenants.slug, tenantName: tenants.name })
+          .from(tournaments)
+          .innerJoin(tenants, eq(tournaments.tenantId, tenants.id))
+          .where(where)
           .orderBy(desc(tournaments.startDate), asc(tournaments.id))
           .limit(limit).offset(offset),
       async () => (await db.select({ total: count() }).from(tournaments).where(where))[0]?.total ?? 0,

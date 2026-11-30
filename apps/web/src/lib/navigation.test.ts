@@ -71,7 +71,7 @@ describe('navigation', () => {
     }
     expect(adminNav('x').map((i) => i.href)).toContain('/p/x/admin/athletes')
     expect(publicNav('x')[0].href).toBe('/p/x')
-    expect(adminNav('x')).toHaveLength(7)
+    expect(adminNav('x')).toHaveLength(8)
   })
 
   it('every internal link literal resolves to a page', () => {
