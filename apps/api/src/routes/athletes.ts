@@ -12,6 +12,8 @@ import { publicAthleteColumns } from '../db/public-columns.js'
 import { ACCENTED_CHARS, PLAIN_CHARS, athleteSearchQuerySchema, escapeLike, toSearchPatterns } from '../domain/athlete-search.js'
 import { allocateAthleteCodes } from '../services/athlete-codes.js'
 import { optionalBirthYearSchema } from '../domain/birth-year.js'
+import { importCandidatesBodySchema, importFromProfileBodySchema } from '../domain/athlete-import.js'
+import { AthleteImportError, findImportCandidates, importAthleteFromProfile } from '../services/athlete-import.js'
 
 const createAthleteSchema = z.object({
   name: z.string().min(1),
@@ -28,6 +30,8 @@ const csvRowSchema = z.object({
   // Vazio vira "sem ano".
   birthYear: optionalBirthYearSchema(),
   nationality: z.string().default('BR'),
+  // Linha de outro perfil: cria cópia do atleta de origem (o nome e o gênero da linha não são usados).
+  sourceAthleteId: z.string().trim().min(1).optional(),
 })
 
 const listAthletesQuerySchema = paginationQuerySchema.extend({
@@ -295,6 +299,26 @@ export async function athletesRoutes(app: FastifyInstance) {
     return reply.status(201).send(athlete)
   })
 
+  // Fase B: atleta de outro perfil. Sem `sourceAthleteId` no corpo (`{ sourceAthleteId, birthYear? }`), é a cópia.
+  app.post('/athletes/import-candidates', async (request) => {
+    const body = importCandidatesBodySchema.parse(request.body)
+    return { data: await findImportCandidates(requestTenantId(request), body.people) }
+  })
+
+  app.post('/athletes/import-from-profile', async (request, reply) => {
+    const body = importFromProfileBodySchema.parse(request.body)
+    const tenantId = requestTenantId(request)
+    try {
+      const athlete = await db.transaction((tx) => importAthleteFromProfile(tx, tenantId, { sourceAthleteId: body.sourceAthleteId, birthYear: body.birthYear }))
+      return reply.status(201).send(athlete)
+    } catch (err) {
+      if (err instanceof AthleteImportError) {
+        return reply.status(err.status).send({ error: err.message, code: err.code, ...(err.details ? { details: err.details } : {}) })
+      }
+      throw err
+    }
+  })
+
   app.post('/athletes/import-csv', async (request, reply) => {
     const body = request.body as unknown[]
     if (!Array.isArray(body)) {
@@ -316,17 +340,32 @@ export async function athletesRoutes(app: FastifyInstance) {
     }
 
     const tenantId = requestTenantId(request)
+    let imported = 0
     await db.transaction(async (tx) => {
-      const codes = await allocateAthleteCodes(tx, valid.length)
-      for (const [i, { row, data }] of valid.entries()) {
+      // Só as linhas novas gastam código; a cópia de outro perfil repete o código da origem.
+      const codes = await allocateAthleteCodes(tx, valid.filter(({ data }) => !data.sourceAthleteId).length)
+      let nextCode = 0
+      for (const { row, data } of valid) {
         // Savepoint por linha: a falha de uma não desfaz as outras.
         try {
+          if (data.sourceAthleteId) {
+            const sourceAthleteId = data.sourceAthleteId
+            const athlete = await tx.transaction((sp) => importAthleteFromProfile(sp, tenantId, { sourceAthleteId, birthYear: data.birthYear ?? null }))
+            created.push(athlete.name)
+            imported++
+            continue
+          }
           const [athlete] = await tx.transaction((sp) =>
-            sp.insert(athletes).values({ id: randomUUID(), tenantId, publicCode: codes[i]!, ...data }).returning(),
+            sp.insert(athletes).values({ id: randomUUID(), tenantId, publicCode: codes[nextCode++]!, ...data }).returning(),
           )
           created.push(athlete!.name)
         } catch (err: unknown) {
-          const msg = 'Não foi possível criar o atleta desta linha.'
+          const msg =
+            err instanceof AthleteImportError && err.code === 'SOURCE_ATHLETE_NOT_FOUND'
+              ? 'Atleta de origem não encontrado.'
+              : err instanceof AthleteImportError && err.code === 'ATHLETE_ALREADY_IN_PROFILE'
+                ? 'Este atleta já está neste perfil.'
+                : 'Não foi possível criar o atleta desta linha.'
           errors.push({ row, reason: msg })
         }
       }
@@ -335,6 +374,7 @@ export async function athletesRoutes(app: FastifyInstance) {
     return reply.status(200).send({
       total: body.length,
       created: created.length,
+      imported,
       failed: errors.length,
       createdNames: created,
       errors,

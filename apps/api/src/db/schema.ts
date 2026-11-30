@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   index,
   check,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import type { CategoryDrawConfig } from '@birdie-atlas/validators'
@@ -111,7 +112,8 @@ export const clubs = pgTable('clubs', {
 export const athletes = pgTable('athletes', {
   id: id(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),
-  // Código público de 6 dígitos (100000..999999), único global; não é dado pessoal.
+  // Código público de 6 dígitos (100000..999999); não é dado pessoal. Único global entre originais;
+  // cópias importadas repetem o código do original, únicas por perfil.
   publicCode: integer('public_code').notNull(),
   name: text('name').notNull(),
   gender: genderEnum('gender').notNull(),
@@ -125,13 +127,20 @@ export const athletes = pgTable('athletes', {
   guest: boolean('guest').notNull().default(false),
   // Federação do avulso (atleta não tem tenant): o pareamento pelo nome só casa avulsos da mesma federação.
   guestTenantId: text('guest_tenant_id').references(() => tenants.id),
+  // Cópia importada de outro perfil: aponta para o original e o perfil de origem (os dois nulos ou os dois preenchidos).
+  importedFromAthleteId: text('imported_from_athlete_id').references((): AnyPgColumn => athletes.id),
+  importedFromTenantId: text('imported_from_tenant_id').references(() => tenants.id),
   ...softDelete,
   ...timestamps,
 }, (table) => [
   index('athletes_tenant_idx').on(table.tenantId),
   check('athletes_public_code_range', sql`${table.publicCode} BETWEEN 100000 AND 999999`),
-  // Global e sem WHERE: código de atleta excluído não é reaproveitado.
-  uniqueIndex('athletes_public_code_unique').on(table.publicCode),
+  check('athletes_imported_from_pair', sql`(${table.importedFromAthleteId} IS NULL) = (${table.importedFromTenantId} IS NULL)`),
+  // Originais: global e sem notDeleted, código de atleta excluído não é reaproveitado.
+  uniqueIndex('athletes_public_code_origin_unique').on(table.publicCode).where(sql`imported_from_athlete_id IS NULL`),
+  // Cópias: o código repete o do original, mas só uma vez por perfil.
+  uniqueIndex('athletes_tenant_public_code_unique').on(table.tenantId, table.publicCode).where(notDeleted),
+  index('athletes_public_code_idx').on(table.publicCode),
 ])
 
 // ---------------------------------------------------------------------------

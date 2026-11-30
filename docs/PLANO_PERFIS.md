@@ -129,3 +129,7 @@ Gates, E2E completo, WCAG (A1 e A3), `birdie-verifier`, `birdie-reviewer` (nenhu
 - Cache de tenant em memória vale só com uma instância.
 - PIN não roda no E2E (`ADMIN_PIN: ''`); fluxos de PIN ficam nos testes HTTP.
 - Não verificado: `ranking-engine.ts` (`autoInclude`) e convivência dos segmentos `[perfil]` no Next 16 (a fatia 26 confirma no build).
+
+## Fase B — importar atleta de outro perfil (30/11/2026)
+
+Contrato na especificação (seção Tenant, "Importar atleta de outro perfil"). Decisões: sugestão por `POST` (nada de nome/ano no log); ano da cópia vem do admin, nunca da origem; índice por perfil parcial (`deleted_at IS NULL`); no CSV, linha com 1 candidato já vem marcada para importar. Migration `0020`: `imported_from_athlete_id`/`imported_from_tenant_id` com check de par, `athletes_public_code_origin_unique (public_code) WHERE imported_from_athlete_id IS NULL`, `athletes_tenant_public_code_unique (tenant_id, public_code) WHERE deleted_at IS NULL`, índice simples em `public_code`, e sai `athletes_public_code_unique`. Para a Fase C, a agregação usa `public_code`, não `imported_from`.
