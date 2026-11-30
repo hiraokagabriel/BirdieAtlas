@@ -141,6 +141,13 @@
       "when": 1795967136589,
       "tag": "0019_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796020272414,
+      "tag": "0020_athlete_import",
+      "breakpoints": true
     }
   ]
 }

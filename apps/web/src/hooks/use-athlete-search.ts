@@ -20,7 +20,7 @@ export function athleteOptionLabel(a: Pick<AthleteOption, 'name' | 'clubName'>):
 /** Máximo que a API devolve por página; pickers pedem para refinar a busca além disso. */
 export const ATHLETE_SEARCH_LIMIT = 100
 
-function useDebounced<T>(value: T, delayMs: number): T {
+export function useDebounced<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), delayMs)

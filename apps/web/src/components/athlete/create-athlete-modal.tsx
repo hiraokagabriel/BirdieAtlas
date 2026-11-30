@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { apiFetch } from '@/lib/api'
+import { apiFetch, ApiError } from '@/lib/api'
+import { useImportFromProfile } from '@/hooks/use-import-candidates'
+import { ImportSuggestions } from '@/components/athlete/import-suggestions'
 import { focusFirstInvalid } from '@/lib/focus-invalid'
 import { birthYearError } from '@/lib/birth-year'
 import { Check } from 'lucide-react'
@@ -24,7 +26,7 @@ const GENDERS = [
 
 type Gender = (typeof GENDERS)[number]['value']
 
-const EMPTY_FORM = { name: '', gender: 'M' as Gender, birthYear: '', nationality: 'BR' }
+const EMPTY_FORM = { name: '', gender: 'M' as Gender, birthYear: '', nationality: 'BR', code: '' }
 
 export function CreateAthleteModal({ open, onClose }: Props) {
   const queryClient = useQueryClient()
@@ -46,6 +48,17 @@ export function CreateAthleteModal({ open, onClose }: Props) {
       handleClose()
     },
   })
+
+  const importMutation = useImportFromProfile()
+
+  function handleImport(sourceAthleteId: string) {
+    const year = form.birthYear.trim()
+    const valid = year && !birthYearError(year)
+    importMutation.mutate(
+      { sourceAthleteId, ...(valid && { birthYear: Number(year) }) },
+      { onSuccess: handleClose },
+    )
+  }
 
   function validate() {
     const e: Record<string, string> = {}
@@ -69,6 +82,7 @@ export function CreateAthleteModal({ open, onClose }: Props) {
     setForm(EMPTY_FORM)
     setErrors({})
     mutation.reset()
+    importMutation.reset()
     onClose()
   }
 
@@ -128,6 +142,36 @@ export function CreateAthleteModal({ open, onClose }: Props) {
               />
             )}
           </Field>
+
+          <Field label="Buscar por código em outro perfil (opcional)" muted>
+            {(props) => (
+              <Input
+                {...props}
+                inputMode="numeric"
+                maxLength={6}
+                value={form.code}
+                onChange={(e) => setForm({ ...form, code: e.target.value.replace(/\D/g, '') })}
+                placeholder="ex: 100234"
+                autoComplete="off"
+              />
+            )}
+          </Field>
+
+          <ImportSuggestions
+            name={form.name}
+            birthYear={form.birthYear}
+            code={form.code}
+            disabled={importMutation.isPending}
+            onImport={(c) => handleImport(c.id)}
+          />
+
+          {importMutation.isError && (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {importMutation.error instanceof ApiError && importMutation.error.code === 'ATHLETE_ALREADY_IN_PROFILE'
+                ? 'Este atleta já está neste perfil.'
+                : 'Erro ao importar atleta. Tente novamente.'}
+            </p>
+          )}
 
           {mutation.isError && (
             <p role="alert" className="text-xs font-medium text-destructive">

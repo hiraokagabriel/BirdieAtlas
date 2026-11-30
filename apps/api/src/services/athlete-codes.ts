@@ -12,6 +12,8 @@ export type CodeExecutor = Pick<typeof db, 'select' | 'execute'>
 /**
  * `count` códigos públicos livres, reservados sob o lock da transação. Chamar dentro da transação que grava
  * os atletas: o lock segura a alocação até o commit. Códigos de atletas excluídos também contam como ocupados.
+ * Cópias importadas de outro perfil (Fase B) repetem um código já existente, então contam na consulta, mas o banco
+ * garante unicidade só entre originais (`athletes_public_code_origin_unique`); a única por perfil é `athletes_tenant_public_code_unique`.
  */
 export async function allocateAthleteCodes(tx: CodeExecutor, count: number): Promise<number[]> {
   if (count === 0) return []

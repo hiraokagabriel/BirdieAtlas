@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PROFILE_PATH } from '../support/env.js'
+import { PROFILE_PATH, TENANT_SLUG } from '../support/env.js'
 import { expectNoViolations } from '../support/axe.js'
-import { playWholeDraw, prepareTournament } from '../support/factories.js'
+import { createAthlete, createTenant, playWholeDraw, prepareTournament, uniqueTag } from '../support/factories.js'
 import { prepareWcagData, type WcagData } from '../support/wcag-data.js'
 import { expectTheme, settle, THEMES, useTheme, VIEWPORTS } from '../support/wcag-page.js'
 
@@ -178,6 +178,19 @@ const overlays: OverlayCase[] = [
       await page.goto(`${PROFILE_PATH}/admin/athletes`)
       await page.getByRole('button', { name: 'Novo atleta' }).click()
       await expectOpenDialog(page, 'Novo atleta')
+    },
+  },
+  {
+    name: 'atleta: novo (sugestão de outro perfil)',
+    open: async (page) => {
+      const target = await createTenant()
+      const source = await createAthlete({ name: `Sugestão ${uniqueTag()} Acessível`, birthYear: 1990, tenant: TENANT_SLUG })
+      await page.goto(`/p/${target.slug}/admin/athletes`)
+      await page.getByRole('button', { name: 'Novo atleta' }).click()
+      await expectOpenDialog(page, 'Novo atleta')
+      await dialog(page).getByLabel('Nome completo').fill(source.name)
+      await dialog(page).getByLabel('Ano de nascimento (opcional)').fill('1990')
+      await expect(dialog(page).getByRole('heading', { name: 'Já cadastrado em outro perfil' })).toBeVisible()
     },
   },
   {
