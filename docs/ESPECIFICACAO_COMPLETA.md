@@ -65,7 +65,8 @@ docs/                     especificação, redesign e contratos de API
 
 - `/` lista os perfis (nome e tipo) com link para `/p/<slug>`, e "Criar perfil" (diálogo com nome, slug, tipo, PIN do perfil e PIN mestre; sem `ADMIN_PIN` na API, o PIN mestre não é pedido).
 - Redirects temporários (307, `next.config.ts`): `/t/*`, `/a/*`, `/c/*`, `/telao/*` e `/admin/*` vão para `/p/<NEXT_PUBLIC_DEFAULT_PROFILE ou fpb-sp>/...`; `/r/:slug` vai para `/p/:slug/ranking`.
-- `/offline`, `/manifest.webmanifest` e `/pwa-icon/*` ficam fora do prefixo; o app instalável abre em `/`.
+- `/offline`, `/manifest.webmanifest` e `/pwa-icon/*` ficam fora do prefixo. Instalado da raiz, o app abre em `/`; dentro de um perfil, as páginas apontam para `/p/<slug>/manifest.webmanifest` (nome "BirdieAtlas · <perfil>", `start_url` `/p/<slug>`), e o app abre no portal dele.
+- O cabeçalho do admin mostra o nome do perfil acima do título da seção.
 
 Admin, sob `/admin`, identificando registros por `id`:
 
