@@ -19,6 +19,7 @@ import { rankingsRoutes } from './routes/rankings.js'
 import { dashboardRoutes } from './routes/dashboard.js'
 import { affiliationsRoutes } from './routes/affiliations.js'
 import { tenantsRoutes } from './routes/tenants.js'
+import { tenantLinksRoutes } from './routes/tenant-links.js'
 import { pointRulesRoutes } from './routes/point-rules.js'
 import { pairsRoutes } from './routes/pairs.js'
 import { registrationsRoutes } from './routes/registrations.js'
@@ -60,6 +61,7 @@ await app.register(rankingsRoutes)
 await app.register(dashboardRoutes)
 await app.register(affiliationsRoutes)
 await app.register(tenantsRoutes)
+await app.register(tenantLinksRoutes)
 await app.register(pointRulesRoutes)
 await app.register(pairsRoutes)
 await app.register(registrationsRoutes)

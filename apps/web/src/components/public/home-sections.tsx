@@ -154,7 +154,7 @@ function LiveMatchRow({ match: m }: { match: LiveMatch }) {
 export async function LiveNowHome({ perfil }: { perfil: string }) {
   const tournaments = await loadTournaments(perfil)
   const running = tournaments.ok ? tournaments.data.filter((t) => t.status === 'in_progress') : []
-  const loaded = await Promise.all(running.map(async (t) => ({ tournament: t, live: await loadLiveMatches(perfil, t.id) })))
+  const loaded = await Promise.all(running.map(async (t) => ({ tournament: t, live: await loadLiveMatches(t.tenantSlug ?? perfil, t.id) })))
   const boards = selectLiveBoards(loaded, LIVE_TOURNAMENT_LIMIT)
   return (
     <Section id="live-title" anchor="ao-vivo" title="Ao vivo agora">
@@ -166,7 +166,7 @@ export async function LiveNowHome({ perfil }: { perfil: string }) {
         <div className="space-y-3">
           {boards.map(({ tournament: t, live }) => (
             <div key={t.id} className={ROWS}>
-              <Link href={profilePath(perfil, `/t/${t.slug}`)} className={cn('flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3', ROW_LINK)}>
+              <Link href={profilePath(t.tenantSlug ?? perfil, `/t/${t.slug}`)} className={cn('flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3', ROW_LINK)}>
                 <Badge variant="live">Ao vivo</Badge>
                 <span className="font-semibold">{t.name}</span>
                 {live.ok && (

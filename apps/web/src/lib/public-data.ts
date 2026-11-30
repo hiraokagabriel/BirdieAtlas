@@ -20,7 +20,7 @@ async function safe<T>(run: () => Promise<T>): Promise<Loaded<T>> {
 /** Um único fetch por requisição, compartilhado pelos blocos "próximos" e "recentes". */
 export const loadTournaments = cache((tenant: string) =>
   // public=true: a API já esconde rascunhos. 100 é o máximo por página.
-  safe(async () => (await apiFetch<Paginated<TournamentSummary>>('/tournaments?public=true&pageSize=100', { tenant })).data),
+  safe(async () => (await apiFetch<Paginated<TournamentSummary>>('/tournaments?public=true&children=true&pageSize=100', { tenant })).data),
 )
 
 /** Partidas em quadra de um torneio, no momento da requisição (a home não usa o stream). */

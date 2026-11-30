@@ -32,7 +32,8 @@ const ID_BY_FIRST_SEGMENT: Record<string, ResourceKind> = {
 }
 
 /** Parâmetros que não identificam recurso com dono (o slug é resolvido no handler, dentro do tenant). */
-const IGNORED_PARAMS = new Set(['slug', 'clubSlug'])
+// linkId: vínculo tem dois donos; o handler filtra por pai ou filho.
+const IGNORED_PARAMS = new Set(['slug', 'clubSlug', 'linkId'])
 
 /** Rotas sem tenant: o próprio diretório de tenants, saúde, sessões e o modo de desenvolvimento. */
 export function isGlobalRoute(routeUrl: string): boolean {
@@ -68,7 +69,7 @@ export function decideRequestTenant(input: {
     : { ok: false, code: 'TENANT_MISMATCH' }
 }
 
-/** Ponto de extensão da Fase C (leitura de perfis filhos). Hoje: só o próprio tenant, em qualquer método. */
+/** Fase C: continua só o próprio tenant; o pai lê filhos por consultas explícitas (lista de torneios, ranking). */
 export function isTenantVisible(requestTenantId: string, ownerTenantId: string, _method: string): boolean {
   return requestTenantId === ownerTenantId
 }

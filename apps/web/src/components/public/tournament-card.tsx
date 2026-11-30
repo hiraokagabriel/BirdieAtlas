@@ -16,7 +16,7 @@ export function TournamentRow({ tournament: t, perfil }: { tournament: Tournamen
   const [, month, day] = t.startDate.slice(0, 10).split('-')
   return (
     <Link
-      href={profilePath(perfil, `/t/${t.slug}`)}
+      href={profilePath(t.tenantSlug ?? perfil, `/t/${t.slug}`)}
       className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-offset-[-2px]"
     >
       <span aria-hidden="true" className="w-12 shrink-0 text-center leading-none">
@@ -31,6 +31,7 @@ export function TournamentRow({ tournament: t, perfil }: { tournament: Tournamen
           <LevelBadge level={t.level} className="bg-muted text-muted-foreground" />
           <span>{formatDateRange(t.startDate, t.endDate)}</span>
           {place && <span>{place}</span>}
+          {t.tenantSlug && t.tenantSlug !== perfil && <span>{t.tenantName ?? t.tenantSlug}</span>}
         </span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

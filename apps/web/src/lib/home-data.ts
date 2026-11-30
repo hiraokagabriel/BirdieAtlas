@@ -8,6 +8,9 @@ export interface TournamentSummary {
   endDate: string
   city: string | null
   state: string | null
+  /** Perfil de origem; só vem quando o portal do pai inclui torneios dos filhos (children=true). */
+  tenantSlug?: string
+  tenantName?: string
 }
 
 const UPCOMING_STATUSES = ['in_progress', 'registration_open', 'registration_closed'] as const

@@ -94,6 +94,28 @@ export async function createTenant(options: { slug?: string; type?: Tenant['type
   return { id: created.id, name: `Perfil E2E ${tag}`, slug, type }
 }
 
+export interface TenantLink {
+  id: string
+  status: 'pending' | 'accepted' | 'revoked'
+  parentTenantId: string
+  childTenantId: string
+}
+
+/** O pai (`parentSlug`) propõe o vínculo ao filho. */
+export function proposeTenantLink(parentSlug: string, childTenantId: string): Promise<TenantLink> {
+  return api.post<TenantLink>('/tenant-links', { childTenantId }, { tenant: parentSlug })
+}
+
+/** O filho aceita um pedido pendente. */
+export function acceptTenantLink(childSlug: string, linkId: string): Promise<TenantLink> {
+  return api.post<TenantLink>(`/tenant-links/${linkId}/accept`, undefined, { tenant: childSlug })
+}
+
+/** Qualquer um dos dois lados revoga (ou cancela o pedido). */
+export function revokeTenantLink(slug: string, linkId: string): Promise<null> {
+  return api.delete(`/tenant-links/${linkId}`, { tenant: slug })
+}
+
 export function uniqueTag(): string {
   return randomUUID().replace(/-/g, '').slice(0, 6)
 }

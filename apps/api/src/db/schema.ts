@@ -85,6 +85,24 @@ export const tenants = pgTable('tenants', {
   ...timestamps,
 })
 
+// Vínculo pai ↔ filho entre perfis. Sem soft delete: `revoked` é o fim do ciclo.
+export const tenantLinkStatusEnum = pgEnum('tenant_link_status', ['pending', 'accepted', 'revoked'])
+
+export const tenantLinks = pgTable('tenant_links', {
+  id: id(),
+  parentTenantId: text('parent_tenant_id').notNull().references(() => tenants.id),
+  childTenantId: text('child_tenant_id').notNull().references(() => tenants.id),
+  status: tenantLinkStatusEnum('status').notNull().default('pending'),
+  acceptedAt: timestamp('accepted_at'),
+  revokedAt: timestamp('revoked_at'),
+  ...timestamps,
+}, (table) => [
+  check('tenant_links_not_self', sql`${table.parentTenantId} <> ${table.childTenantId}`),
+  uniqueIndex('tenant_links_pair_active_unique').on(table.parentTenantId, table.childTenantId)
+    .where(sql`status IN ('pending','accepted')`),
+  index('tenant_links_child_idx').on(table.childTenantId),
+])
+
 // ---------------------------------------------------------------------------
 // Clubs
 // ---------------------------------------------------------------------------

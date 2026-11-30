@@ -219,6 +219,7 @@ export function adminPages(data: () => WcagData): PageCase[] {
       await expect(p.getByRole('region', { name: /^Partida ao vivo:/ })).toBeVisible()
     },
   },
+  { name: 'perfil (vínculos)', path: () => `${PROFILE_PATH}/admin/perfil`, ready: (p) => heading(p, 'Perfil', 2) },
   {
     name: 'rankings',
     path: () => `${PROFILE_PATH}/admin/rankings`,
