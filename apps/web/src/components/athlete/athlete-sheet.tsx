@@ -86,7 +86,7 @@ export function AthleteSheet({
             <Separator />
 
             {/* Info */}
-            <div className="py-4 space-y-3">
+            <div className="px-4 py-4 space-y-3">
               <h3 className="text-[0.8125rem] font-semibold text-muted-foreground ">Informações</h3>
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-sm">
@@ -115,7 +115,7 @@ export function AthleteSheet({
             <Separator />
 
             {/* Affiliation history */}
-            <div className="py-4 space-y-3">
+            <div className="px-4 py-4 space-y-3">
               <h3 className="text-[0.8125rem] font-semibold text-muted-foreground ">Histórico de Filiações</h3>
               {isLoading ? (
                 <div className="space-y-2">

@@ -37,6 +37,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
+  --color-scrim: var(--scrim);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -115,6 +116,8 @@
   /* Amarelo-peteca do estado vivo: "Ao vivo", "Chamada". Separado de --accent, que o shadcn usa no hover de menus. */
   --live: oklch(0.92 0.11 97);
   --live-foreground: oklch(0.28 0.05 95);
+  /* Scrim de diálogos e sheets: night a 45% nos dois temas (DESIGN.md). */
+  --scrim: oklch(0.17 0.02 160 / 45%);
   /* Conectores da chave e réguas finas: cor de linha, nunca de fundo. */
   --court-line: oklch(0.48 0.115 155 / 0.22);
   --elevation-raised: 0 1px 2px oklch(0.22 0.03 160 / 0.06), 0 4px 12px -4px oklch(0.22 0.03 160 / 0.1);
@@ -123,8 +126,8 @@
   --secondary-foreground: oklch(0.3 0.06 155);
   --muted: oklch(0.955 0.01 95);
   --muted-foreground: oklch(0.47 0.02 150);
-  --accent: oklch(0.92 0.11 97);
-  --accent-foreground: oklch(0.28 0.05 95);
+  --accent: oklch(0.92 0.03 145);
+  --accent-foreground: oklch(0.3 0.06 155);
   --destructive: oklch(0.48 0.21 27);
   --destructive-foreground: oklch(0.985 0.006 95);
   --border: oklch(0.9 0.012 95);
@@ -189,8 +192,8 @@
   --sidebar-foreground: oklch(0.22 0.03 160);
   --sidebar-primary: oklch(0.48 0.115 155);
   --sidebar-primary-foreground: oklch(0.985 0.006 95);
-  --sidebar-accent: oklch(0.92 0.11 97);
-  --sidebar-accent-foreground: oklch(0.28 0.05 95);
+  --sidebar-accent: oklch(0.95 0.025 145);
+  --sidebar-accent-foreground: oklch(0.3 0.06 155);
   --sidebar-border: oklch(0.9 0.012 95);
   --sidebar-ring: oklch(0.6 0.12 155);
 }
@@ -214,8 +217,8 @@
   --secondary-foreground: oklch(0.92 0.03 145);
   --muted: oklch(0.27 0.025 160);
   --muted-foreground: oklch(0.72 0.02 150);
-  --accent: oklch(0.35 0.07 95);
-  --accent-foreground: oklch(0.95 0.05 97);
+  --accent: oklch(0.27 0.03 155);
+  --accent-foreground: oklch(0.92 0.03 145);
   --destructive: oklch(0.74 0.17 22);
   --destructive-foreground: oklch(0.18 0.03 160);
   --border: oklch(0.95 0.01 95 / 12%);
@@ -276,8 +279,8 @@
   --sidebar-foreground: oklch(0.95 0.01 95);
   --sidebar-primary: oklch(0.7 0.14 155);
   --sidebar-primary-foreground: oklch(0.18 0.03 160);
-  --sidebar-accent: oklch(0.35 0.07 95);
-  --sidebar-accent-foreground: oklch(0.95 0.05 97);
+  --sidebar-accent: oklch(0.27 0.03 155);
+  --sidebar-accent-foreground: oklch(0.92 0.03 145);
   --sidebar-border: oklch(0.95 0.01 95 / 12%);
   --sidebar-ring: oklch(0.65 0.13 155);
 }
