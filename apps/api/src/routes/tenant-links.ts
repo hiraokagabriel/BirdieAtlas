@@ -129,7 +129,7 @@ export async function tenantLinksRoutes(app: FastifyInstance) {
     if (outcome.status === 200) {
       // O pai de um vínculo não muda: lido depois da transação para não alterar o retorno do accept.
       const [link] = await db.select({ parentTenantId: tenantLinks.parentTenantId }).from(tenantLinks).where(eq(tenantLinks.id, linkId))
-      if (link) await refreshTenantRankings(request, link.parentTenantId)
+      if (link) refreshTenantRankings(request, link.parentTenantId)
     }
 
     return reply.status(outcome.status).send(outcome.body)
@@ -154,16 +154,15 @@ export async function tenantLinksRoutes(app: FastifyInstance) {
       return current
     })
     if (!revoked) return reply.status(404).send({ error: 'Vínculo não encontrado.', code: 'TENANT_LINK_NOT_FOUND' })
-    if (revoked.status === 'accepted') await refreshTenantRankings(request, revoked.parentTenantId)
+    if (revoked.status === 'accepted') refreshTenantRankings(request, revoked.parentTenantId)
     return reply.status(204).send()
   })
 }
 
 /** Recalcula os rankings do perfil pai depois de aceitar ou revogar um vínculo; falha só vai ao log. */
-async function refreshTenantRankings(request: FastifyRequest, tenantId: string): Promise<void> {
-  try {
-    await recalculateTenantRankings(tenantId)
-  } catch (err) {
-    request.log.error({ err }, 'falha ao recalcular rankings dos perfis pai')
-  }
+// Fora da requisição: aceitar ou revogar não espera o recálculo (falha só vai ao log).
+function refreshTenantRankings(request: FastifyRequest, tenantId: string): void {
+  recalculateTenantRankings(tenantId).catch((err: unknown) => {
+    request.log.error({ err }, 'falha ao recalcular os rankings do perfil pai')
+  })
 }

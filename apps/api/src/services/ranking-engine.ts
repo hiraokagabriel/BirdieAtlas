@@ -63,7 +63,11 @@ async function recalculateRankingNow(rankingId: string) {
 
   if (ranking.autoInclude) {
     const allT = await db.select().from(tournaments)
-      .where(and(eq(tournaments.tenantId, ranking.tenantId), eq(tournaments.pointsAwarded, true), eq(tournaments.kind, 'official'), isNull(tournaments.deletedAt)))
+      .where(and(
+        eq(tournaments.tenantId, ranking.tenantId), eq(tournaments.pointsAwarded, true), eq(tournaments.kind, 'official'), isNull(tournaments.deletedAt),
+        // Ranking é anual: só torneios que começam no ano dele.
+        between(tournaments.startDate, `${ranking.year}-01-01`, `${ranking.year}-12-31`),
+      ))
     tournamentLinks = allT.map((t) => ({ tournamentId: t.id, tournamentMultiplier: 1.0, levelOverride: null, isScoring: true }))
   } else {
     const links = await db.select().from(rankingTournaments)

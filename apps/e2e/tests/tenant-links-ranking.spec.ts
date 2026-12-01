@@ -56,6 +56,11 @@ async function entriesOf(rankingId: string, parentSlug: string): Promise<{ list:
   return { list: res.body.data, raw: JSON.stringify(res.body) }
 }
 
+/** O recálculo do pai roda fora da requisição: espera o ranking chegar ao tamanho esperado. */
+async function waitForEntries(rankingId: string, parentSlug: string, count: number): Promise<void> {
+  await expect.poll(async () => (await entriesOf(rankingId, parentSlug)).list.length, { timeout: 10_000 }).toBe(count)
+}
+
 function rowsOf(list: Entry[], name: string): Entry[] {
   return list.filter((e) => e.athlete?.name === name)
 }
@@ -82,6 +87,7 @@ async function setup(): Promise<Setup> {
     athletes: [x, y],
   })
   const report = await completeTournament(prepared, child.slug)
+  await waitForEntries(ranking.id, parent.slug, 2)
   const placementOf = (id: string) => report.report[0]?.podium.find((p) => p.athleteId === id)?.placement ?? 0
   return {
     parent, child, linkId: link.id, rankingId: ranking.id,
@@ -140,11 +146,12 @@ test.describe('API', () => {
     expect(ownPoints).toBeGreaterThan(0)
     await api.post(`/tournaments/${own.tournament.id}/award-points`, undefined, { tenant: s.parent.slug })
 
+    await expect.poll(async () => {
+      const row = rowsOf((await entriesOf(s.rankingId, s.parent.slug)).list, s.x.name)[0]
+      return [row?.totalPoints, row?.tournamentsCount]
+    }, { timeout: 10_000 }).toEqual([s.pointsX + ownPoints, 2])
     const { list } = await entriesOf(s.rankingId, s.parent.slug)
-    const rows = rowsOf(list, s.x.name)
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.totalPoints).toBe(s.pointsX + ownPoints)
-    expect(rows[0]?.tournamentsCount).toBe(2)
+    expect(rowsOf(list, s.x.name)).toHaveLength(1)
   })
 
   test('torneio do filho em outro ano ou de nível sem regra no pai não conta', async () => {
@@ -160,6 +167,8 @@ test.describe('API', () => {
     })
     await completeTournament(noRule, s.child.slug)
 
+    // Ausência não tem sinal para esperar: o poll só garante o estado final; recálculo tardio de um torneio excluído não é detectável.
+    await expect.poll(async () => (await entriesOf(s.rankingId, s.parent.slug)).list.length, { timeout: 10_000 }).toBe(2)
     const { list } = await entriesOf(s.rankingId, s.parent.slug)
     for (const a of [...lastYear.athletes, ...noRule.athletes]) expect(rowsOf(list, a.name)).toHaveLength(0)
     expect(list).toHaveLength(2) // só X e Y, do torneio local de 2098
@@ -169,20 +178,20 @@ test.describe('API', () => {
     const s = await setup()
     expect((await entriesOf(s.rankingId, s.parent.slug)).list.length).toBe(2)
     await api.post(`/tournaments/${s.childTournamentId}/reopen`, undefined, { tenant: s.child.slug })
+    await waitForEntries(s.rankingId, s.parent.slug, 0)
     const { list } = await entriesOf(s.rankingId, s.parent.slug)
     expect(rowsOf(list, s.x.name)).toHaveLength(0)
     expect(rowsOf(list, s.y.name)).toHaveLength(0)
 
     await finalizeTournament(s.childTournamentId, s.child.slug)
-    expect((await entriesOf(s.rankingId, s.parent.slug)).list.length).toBe(2)
+    await waitForEntries(s.rankingId, s.parent.slug, 2)
   })
 
   test('revogar o vínculo tira os pontos do ranking do pai', async () => {
     const s = await setup()
     expect((await entriesOf(s.rankingId, s.parent.slug)).list.length).toBe(2)
     await revokeTenantLink(s.parent.slug, s.linkId)
-    const { list } = await entriesOf(s.rankingId, s.parent.slug)
-    expect(list).toHaveLength(0)
+    await waitForEntries(s.rankingId, s.parent.slug, 0)
   })
 })
 
