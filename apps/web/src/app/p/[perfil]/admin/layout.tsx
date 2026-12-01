@@ -17,7 +17,7 @@ import { MAIN_CONTENT_ID, SkipLink } from '@/components/shared/skip-link'
 
 /** Item do menu lateral: ativo em névoa de quadra (docs/DESIGN.md, Navigation > Admin). */
 const SIDE_ITEM = 'flex h-9 items-center gap-3 rounded-md px-3 text-sm font-semibold transition-colors'
-const SIDE_IDLE = 'text-muted-foreground hover:bg-muted hover:text-foreground'
+const SIDE_IDLE = 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
 const SIDE_ACTIVE = 'bg-secondary text-secondary-foreground [&>svg]:text-primary'
 
 /** Contador amarelo do "Ao vivo": partidas ao vivo agora (o único lugar do menu com cor de estado vivo). */
