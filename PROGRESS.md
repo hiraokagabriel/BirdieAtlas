@@ -20,7 +20,7 @@ Tudo mesclado até #129; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo,
   - fase 7: push.
 - **Perfis:** fases A a C2 completas. Falta conferir no navegador as últimas correções visuais do #129 (hover do menu lateral, destaque dos seletores, margem do painel da atleta) e medir o contraste dos tons novos do `--accent`.
 - **Pendências conhecidas:**
-  - a chave de 64 vagas no PDF ocupa mais de uma página (dá para imprimir por quartos);
+  - no PDF de todas as chaves (`/t/[slug]/chaves`), a de 64 vagas ainda ocupa mais de uma página (impressa sozinha, sai espelhada numa página);
   - as mensagens Zod do PATCH de categoria estão em inglês;
   - falta o clube nas linhas do ranking (API);
   - falta a passada manual com leitor de tela (`docs/ACESSIBILIDADE_LEITOR_DE_TELA.md`).
