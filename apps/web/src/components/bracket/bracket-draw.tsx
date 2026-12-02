@@ -33,10 +33,12 @@ type Props = {
   live?: ReadonlyMap<string, LiveMatch>
   /** Pontuação da categoria (diálogo de resultado). */
   scoring?: ScoringRule
+  /** Impressão de uma categoria só: chave de 64 vagas espelhada. */
+  mirrorPrint?: boolean
 }
 
 /** Chave de uma categoria. No admin abre o diálogo de resultado; no público é só leitura. */
-export function BracketDraw({ matches, registrations, results, activeCategory, drawId, drawType, advancePerGroup, onKnockoutGenerated, onRoundGenerated, readonly = false, live, scoring }: Props) {
+export function BracketDraw({ matches, registrations, results, activeCategory, drawId, drawType, advancePerGroup, onKnockoutGenerated, onRoundGenerated, readonly = false, live, scoring, mirrorPrint = false }: Props) {
   const [selectedMatch, setSelectedMatch] = useState<BracketMatch | null>(null)
 
   const entries = indexEntries(registrations)
@@ -99,6 +101,7 @@ export function BracketDraw({ matches, registrations, results, activeCategory, d
           onSelectMatch={readonly ? undefined : setSelectedMatch}
           linkAthletes={readonly}
           live={live}
+          mirrorPrint={mirrorPrint}
         />
       )}
 

@@ -20,6 +20,7 @@ import type { LiveMatch } from '@/lib/live'
 import { profilePath } from '@/lib/profile'
 import { useProfileSlug } from '@/lib/use-profile-slug'
 import { MatchCard } from './match-card'
+import { BracketMirrorPrint, MIRROR_PRINT_FIRST_ROUND_MATCHES } from './bracket-mirror-print'
 
 export type BracketTreeProps = {
   matches: readonly BracketMatch[]
@@ -33,6 +34,8 @@ export type BracketTreeProps = {
   linkAthletes?: boolean
   /** Placar ao vivo por id da partida: cartões das partidas em andamento mostram o placar corrente. */
   live?: ReadonlyMap<string, LiveMatch>
+  /** Impressão de uma categoria só: a chave de 64 vagas sai espelhada (final no centro). */
+  mirrorPrint?: boolean
 }
 
 // Altura mínima de cada célula da primeira fase. As rodadas seguintes dividem a mesma altura total,
@@ -125,6 +128,7 @@ export function BracketTree({
   onSelectMatch,
   linkAthletes = false,
   live,
+  mirrorPrint = false,
 }: BracketTreeProps) {
   if (matches.length === 0) return <EmptyNotice>Chave ainda não sorteada.</EmptyNotice>
 
@@ -136,6 +140,7 @@ export function BracketTree({
   const podium = computePodium(matches, results)
   const champion = podium ? describeSlot(podium.champion, entryMap, false) : null
   const runnerUp = podium?.runnerUp ? describeSlot(podium.runnerUp, entryMap, false) : null
+  const mirrored = mirrorPrint && rounds[0].matches.length === MIRROR_PRINT_FIRST_ROUND_MATCHES
 
   return (
     <div className="space-y-3">
@@ -148,6 +153,7 @@ export function BracketTree({
         className={cn(
           'relative max-h-[80vh] max-w-full snap-x snap-mandatory overflow-auto overscroll-x-contain rounded-xl border border-border bg-card md:snap-proximity',
           'scroll-pl-4 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring',
+          mirrored && 'print:hidden',
         )}
       >
         <div data-print-fit="" className="flex w-max min-w-full px-4 pb-4">
@@ -184,6 +190,7 @@ export function BracketTree({
           ))}
         </div>
       </div>
+      {mirrored && <BracketMirrorPrint rounds={rounds} entries={entryMap} results={results} />}
     </div>
   )
 }

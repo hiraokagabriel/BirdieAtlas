@@ -426,6 +426,7 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
               drawType={activeCategory?.drawType}
               {...(draw.config?.advancePerGroup ? { advancePerGroup: draw.config.advancePerGroup } : {})}
               readonly
+              mirrorPrint
               live={liveByMatchId}
             />
           )}
