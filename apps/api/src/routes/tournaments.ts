@@ -23,6 +23,7 @@ import {
   courtCountSchema, categoryCourtsSchema,
 } from '@birdie-atlas/validators'
 import { categoryChangeBlock } from '../domain/category-config.js'
+import { isCompleteCategoryOrder } from '../domain/bracket-order.js'
 import { isTournamentLocked } from '../services/match-result.js'
 import { selectRegistrations } from '../db/registrations.js'
 import { acceptedChildTenantIds } from '../services/tenant-links.js'
@@ -68,6 +69,9 @@ const categoryFieldsSchema = z.object({
   drawConfig: categoryDrawConfigSchema.nullable().optional(),
   courts: categoryCourtsSchema.optional(),
 })
+const reorderCategoriesSchema = z.object({ categoryIds: z.array(z.string().trim().min(1)).min(1).max(500) })
+const categoryOrder = [asc(tournamentCategories.sortOrder), asc(tournamentCategories.createdAt), asc(tournamentCategories.id)]
+
 const createCategorySchema = categoryFieldsSchema
 // A disciplina não muda: as inscrições dependem dela.
 const updateCategorySchema = categoryFieldsSchema.omit({ discipline: true }).partial().strict()
@@ -126,6 +130,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
 
     const cats = await db.select().from(tournamentCategories)
       .where(and(eq(tournamentCategories.tournamentId, id), isNull(tournamentCategories.deletedAt)))
+      .orderBy(...categoryOrder)
 
     let totalAthletes = 0
     let totalMatches = 0
@@ -192,9 +197,30 @@ export async function tournamentsRoutes(app: FastifyInstance) {
 
   app.get('/tournaments/:id/categories', async (request) => {
     const { id } = request.params as { id: string }
-    // Ordem de criação: sem ORDER BY o Postgres devolve em ordem variável, e o admin abre na primeira categoria.
+    // Ordem do admin e, no empate, a de criação: sem ORDER BY o Postgres devolve em ordem variável, e o admin abre na primeira categoria.
     return db.select().from(tournamentCategories).where(and(eq(tournamentCategories.tournamentId, id), isNull(tournamentCategories.deletedAt)))
-      .orderBy(asc(tournamentCategories.createdAt), asc(tournamentCategories.id))
+      .orderBy(...categoryOrder)
+  })
+
+  // Reordena as categorias do torneio (o admin arrasta as classes da grade): a lista cita cada categoria ativa uma vez.
+  app.put('/tournaments/:id/categories/order', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const { categoryIds } = reorderCategoriesSchema.parse(request.body)
+    const result = await db.transaction(async (tx) => {
+      const [t] = await tx.select({ id: tournaments.id }).from(tournaments)
+        .where(and(eq(tournaments.id, id), eq(tournaments.tenantId, requestTenantId(request)), isNull(tournaments.deletedAt)))
+      if (!t) return { status: 404 as const, body: { error: 'Torneio não encontrado.', code: 'TOURNAMENT_NOT_FOUND' } }
+      const active = await tx.select({ id: tournamentCategories.id }).from(tournamentCategories)
+        .where(and(eq(tournamentCategories.tournamentId, id), isNull(tournamentCategories.deletedAt))).for('update')
+      if (!isCompleteCategoryOrder(active.map((c) => c.id), categoryIds)) {
+        return { status: 400 as const, body: { error: 'A nova ordem precisa citar cada categoria do torneio uma vez.', code: 'INVALID_CATEGORY_ORDER' } }
+      }
+      for (const [sortOrder, categoryId] of categoryIds.entries()) {
+        await tx.update(tournamentCategories).set({ sortOrder, updatedAt: new Date() }).where(eq(tournamentCategories.id, categoryId))
+      }
+      return { status: 204 as const, body: null }
+    })
+    return result.status === 204 ? reply.status(204).send() : reply.status(result.status).send(result.body)
   })
 
   app.post('/tournaments', async (request, reply) => {
@@ -218,7 +244,11 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     const body = createCategorySchema.parse(request.body)
     const [t] = await db.select({ status: tournaments.status }).from(tournaments).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt)))
     if (!t) return reply.status(404).send({ error: 'Torneio não encontrado.', code: 'TOURNAMENT_NOT_FOUND' })
-    const [cat] = await db.insert(tournamentCategories).values({ id: randomUUID(), tournamentId: id, ...categoryColumns(body) }).returning()
+    // Categoria nova entra no fim da ordem do torneio.
+    const [last] = await db.select({ sortOrder: tournamentCategories.sortOrder }).from(tournamentCategories)
+      .where(and(eq(tournamentCategories.tournamentId, id), isNull(tournamentCategories.deletedAt)))
+      .orderBy(desc(tournamentCategories.sortOrder)).limit(1)
+    const [cat] = await db.insert(tournamentCategories).values({ id: randomUUID(), tournamentId: id, sortOrder: (last?.sortOrder ?? -1) + 1, ...categoryColumns(body) }).returning()
     return reply.status(201).send(cat)
   })
 

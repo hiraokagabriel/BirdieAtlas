@@ -234,6 +234,8 @@ export const tournamentCategories = pgTable('tournament_categories', {
   drawConfig: jsonb('draw_config').$type<CategoryDrawConfig>(),
   // Quadras exclusivas da categoria (só ela joga nelas). Nulo: usa as quadras não reservadas do torneio.
   courts: integer('courts').array(),
+  // Posição na ordem do torneio (admin reordena as classes da grade). Empate: ordem de criação.
+  sortOrder: integer('sort_order').notNull().default(0),
   ...softDelete,
   ...timestamps,
 })

@@ -23,6 +23,7 @@ Tudo mesclado até #129; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo,
   - no PDF de todas as chaves (`/t/[slug]/chaves`), a de 64 vagas ainda ocupa mais de uma página (impressa sozinha, sai espelhada numa página);
   - as mensagens Zod do PATCH de categoria estão em inglês;
   - falta o clube nas linhas do ranking (API);
+  - a migration `0022_category_sort_order` (ordem das classes da grade) tem o mesmo número da `0022` da branch `feat/vaga-campeao-categoria`: quem mesclar por último gera de novo a sua;
   - falta a passada manual com leitor de tela (`docs/ACESSIBILIDADE_LEITOR_DE_TELA.md`).
 - **Armadilhas do ambiente local:**
   - se o CSS parecer velho (controles com 2 px), apague `apps/web/.next/dev` e reinicie;

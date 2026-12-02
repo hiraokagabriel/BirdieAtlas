@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { disciplineLabel } from '@/lib/labels'
 import { disciplineShort } from '@/lib/discipline'
@@ -28,6 +28,16 @@ interface Props {
   extra?: (cat: PickerCategory) => ReactNode
   optionClassName?: string
   className?: string
+  /** Admin: permite reordenar as classes (linhas) da grade; recebe todas as categorias na nova ordem. */
+  onReorder?: (orderedIds: string[]) => void
+  /** Reordenação em andamento: os controles ficam desabilitados. */
+  reordering?: boolean
+}
+
+/** Ids das categorias na ordem das classes (`classes`); dentro da classe e fora da grade, a ordem atual. */
+export function orderByClasses(categories: readonly PickerCategory[], classes: readonly string[]): string[] {
+  const rank = (c: PickerCategory) => { const i = classes.indexOf(categoryClass(c.name)); return i < 0 ? classes.length : i }
+  return categories.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(({ c }) => c.id)
 }
 
 /**
@@ -35,7 +45,7 @@ interface Props {
  * vira um botão com a categoria atual que abre uma grade (colunas = modalidades, linhas = classes; cada célula é a
  * categoria, um radio real; fecha pelo botão ou por Esc). Categoria que não cabe na grade (nome repetido na mesma célula) vai em "Outras".
  */
-export function CategoryPicker({ categories, value, onChange, extra, optionClassName, className }: Props) {
+export function CategoryPicker({ categories, value, onChange, extra, optionClassName, className, onReorder, reordering }: Props) {
   if (categories.length < GRID_FROM) {
     return (
       <ChoiceGroup
@@ -55,11 +65,12 @@ export function CategoryPicker({ categories, value, onChange, extra, optionClass
       />
     )
   }
-  return <CategoryGrid categories={categories} value={value} onChange={onChange} extra={extra} className={className} />
+  return <CategoryGrid categories={categories} value={value} onChange={onChange} extra={extra} className={className} onReorder={onReorder} reordering={reordering} />
 }
 
-function CategoryGrid({ categories, value, onChange, extra, className }: Omit<Props, 'optionClassName'>) {
+function CategoryGrid({ categories, value, onChange, extra, className, onReorder, reordering }: Omit<Props, 'optionClassName'>) {
   const [open, setOpen] = useState(false)
+  const [dragged, setDragged] = useState<string | null>(null)
   const base = useId()
   const panelId = `${base}-panel`
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -87,6 +98,15 @@ function CategoryGrid({ categories, value, onChange, extra, className }: Omit<Pr
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [open])
+
+  // Move a classe `k` para a posição `to` e devolve todas as categorias na nova ordem.
+  const moveClass = (k: string, to: number) => {
+    const from = classes.indexOf(k)
+    if (!onReorder || from < 0 || to < 0 || to >= classes.length || to === from) return
+    const next = classes.filter((c) => c !== k)
+    next.splice(to, 0, k)
+    onReorder(orderByClasses(categories, next))
+  }
 
   // A grade fica aberta ao escolher; fecha pelo botão ou por Esc.
   const choose = (id: string) => onChange(id)
@@ -175,6 +195,7 @@ function CategoryGrid({ categories, value, onChange, extra, className }: Omit<Pr
               <thead>
                 <tr>
                   <th scope="col" className="text-left text-xs font-semibold text-muted-foreground">Classe</th>
+                  {onReorder && <th scope="col"><span className="sr-only">Ordem</span></th>}
                   {disciplines.map((d) => (
                     <th key={d} scope="col" className="min-w-11 text-xs font-semibold sm:min-w-14">
                       <span className="inline-flex flex-col items-center gap-0.5" title={disciplineLabel(d)}>
@@ -186,9 +207,41 @@ function CategoryGrid({ categories, value, onChange, extra, className }: Omit<Pr
                 </tr>
               </thead>
               <tbody>
-                {classes.map((k) => (
-                  <tr key={k}>
-                    <th scope="row" className="whitespace-nowrap pr-2 text-left text-sm font-semibold">{k}</th>
+                {classes.map((k, i) => (
+                  <tr
+                    key={k}
+                    // Arraste com o mouse; pelo teclado, os botões subir e descer fazem o mesmo.
+                    draggable={!!onReorder && !reordering}
+                    onDragStart={onReorder ? (e) => { setDragged(k); e.dataTransfer.effectAllowed = 'move' } : undefined}
+                    onDragOver={onReorder ? (e) => { if (dragged) e.preventDefault() } : undefined}
+                    onDrop={onReorder ? (e) => { e.preventDefault(); if (dragged) moveClass(dragged, i); setDragged(null) } : undefined}
+                    onDragEnd={onReorder ? () => setDragged(null) : undefined}
+                    className={cn(dragged === k && 'opacity-50')}
+                  >
+                    <th scope="row" className="whitespace-nowrap pr-2 text-left text-sm font-semibold">
+                      <span className="inline-flex items-center gap-1">
+                        {onReorder && <GripVertical className="size-4 shrink-0 cursor-grab text-muted-foreground" aria-hidden="true" />}
+                        {k}
+                      </span>
+                    </th>
+                    {onReorder && (
+                      <td className="whitespace-nowrap">
+                        <span className="inline-flex gap-1">
+                          {([['up', i - 1, ArrowUp, 'Subir'], ['down', i + 1, ArrowDown, 'Descer']] as const).map(([dir, to, Icon, verb]) => (
+                            <button
+                              key={dir}
+                              type="button"
+                              aria-label={`${verb} ${k}`}
+                              disabled={reordering || to < 0 || to >= classes.length}
+                              onClick={() => moveClass(k, to)}
+                              className="inline-flex size-(--control-h) items-center justify-center rounded-md border border-field-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40"
+                            >
+                              <Icon className="size-4" aria-hidden="true" />
+                            </button>
+                          ))}
+                        </span>
+                      </td>
+                    )}
                     {disciplines.map((d) => {
                       const cat = cell.get(`${k}|${d}`)
                       return (

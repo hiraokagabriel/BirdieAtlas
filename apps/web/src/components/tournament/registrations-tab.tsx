@@ -62,9 +62,12 @@ interface Props {
   friendly?: boolean
   /** Endereço público do torneio, para "Ver partidas" do inscrito. */
   slug: string
+  /** Reordena as classes da grade de categorias (todas as categorias na nova ordem). */
+  onReorderCategories?: (orderedIds: string[]) => void
+  reorderingCategories?: boolean
 }
 
-export function RegistrationsTab({ tournamentId, tournamentStatus, categories, friendly = false, slug }: Props) {
+export function RegistrationsTab({ tournamentId, tournamentStatus, categories, friendly = false, slug, onReorderCategories, reorderingCategories }: Props) {
   const perfil = useProfileSlug()
   // Inscrição aprovada: cada nome (os dois da dupla) abre as partidas daquele atleta na página pública, em nova aba.
   const matchesLink = (status: string, athleteId: string | null | undefined, name: string) =>
@@ -231,6 +234,8 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
         value={activeCategoryId}
         onChange={(id) => { setActiveCategoryId(id); setShowForm(false); setShowGuests(false); setError(null); setAthlete1(null); setAthlete2Id('') }}
         extra={(cat) => activeCategoryId === cat.id && <span>({total})</span>}
+        onReorder={onReorderCategories}
+        reordering={reorderingCategories}
       />
 
       {/* Tabela de inscritos */}

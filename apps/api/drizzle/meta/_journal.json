@@ -155,6 +155,13 @@
       "when": 1796023286754,
       "tag": "0021_tenant_links",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796246872398,
+      "tag": "0022_category_sort_order",
+      "breakpoints": true
     }
   ]
 }
