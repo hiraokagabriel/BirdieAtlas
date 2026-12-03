@@ -23,7 +23,7 @@ test.beforeAll(async () => {
 
 test('a lista de perfis em "/" mostra o perfil padrão e o perfil B', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Escolha um perfil' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Escolha um perfil' })).toBeVisible()
   await expect(page.getByRole('link', { name: new RegExp(tenantB.name) })).toHaveAttribute('href', `/p/${tenantB.slug}`)
   await expect(page.locator(`a[href="${PROFILE_PATH}"]`)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Criar perfil' })).toBeVisible()

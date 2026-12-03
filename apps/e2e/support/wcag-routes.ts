@@ -22,11 +22,12 @@ const openTab = (page: Page, name: string) => page.getByRole('tab', { name, exac
 export function publicPages(data: () => WcagData): PageCase[] {
   return [
   {
-    name: 'lista de perfis',
+    name: 'landing page (estado inicial)',
     path: () => '/',
     ready: async (p) => {
-      await heading(p, 'Escolha um perfil', 1)
-      await expect(p.getByRole('link', { name: /Federação|fpb/i }).first()).toBeVisible()
+      await heading(p, 'Badminton do sorteio ao pódio', 1)
+      await expect(p.getByRole('link', { name: 'Sou atleta · quero ver resultados' })).toBeVisible()
+      await expect(p.getByRole('link', { name: 'Acesso para membros BirdieAtlas' })).toBeVisible()
     },
   },
   {

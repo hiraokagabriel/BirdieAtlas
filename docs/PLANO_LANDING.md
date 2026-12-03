@@ -181,7 +181,7 @@ O `docs/DESIGN.md` (seção "Movimento") diz: "Sem animação de entrada de pág
 
 | # | Onde | O quê | Duração e curva | Movimento reduzido |
 |---|---|---|---|---|
-| A1 | Cartão, ao carregar | Entra subindo 16 px e de opacidade 0 a 1 | 400 ms, ease-out | Só opacidade, 150 ms |
+| A1 | Cartão, ao carregar | Entra subindo 16 px. Sem opacidade: o `h1` (LCP) sai do servidor já visível e a página não depende de JS para mostrar o título (ajuste em L1; o plano original previa opacidade 0 a 1) | 400 ms, ease-out | Sem movimento (aparece no lugar) |
 | A2 | Cartão, sempre | Flutuação: sobe e desce 4 px | 6 s por ciclo, `easeInOut`, repetição infinita | Desligada |
 | A3 | Cartão, ao trocar de estado | O conteúdo antigo sai (opacidade e 8 px) e o novo entra; a altura do cartão anima (`layout`) | 250 ms | Troca imediata, sem animar altura |
 | A4 | Blocos 6.1 a 6.4, ao entrar na tela | Sobem 24 px com opacidade (`whileInView`, `viewport={{ once: true, amount: 0.3 }}`) | 400 ms, ease-out | Aparecem já visíveis |

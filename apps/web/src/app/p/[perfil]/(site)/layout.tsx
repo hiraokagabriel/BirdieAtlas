@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { ChevronLeft } from 'lucide-react'
 import { BrandMark } from '@/components/shared/brand-mark'
 import { PublicNavLinks, PublicTabBar } from '@/components/shared/public-nav'
 import { ThemeToggle } from '@/components/shared/theme-toggle'
@@ -15,7 +16,14 @@ export default async function ProfileSiteLayout({ children, params }: { children
       <SkipLink />
       <header className="sticky top-0 z-30 border-b border-border bg-background print:hidden">
         <div className="mx-auto flex min-h-15 max-w-6xl flex-wrap items-center gap-x-2 px-4 py-1 md:flex-nowrap md:gap-6 md:py-0">
-          <Link href="/" className="inline-flex h-11 items-center gap-2 font-heading text-[1.375rem] font-bold leading-none">
+          <Link
+            href="/"
+            aria-label="Voltar à página inicial do BirdieAtlas"
+            className="-mr-1 inline-flex size-11 md:-mr-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+          </Link>
+          <Link href={profilePath(perfil)} className="inline-flex h-11 items-center gap-2 font-heading text-[1.375rem] font-bold leading-none">
             <BrandMark />
             <span>
               Birdie<span className="text-primary">Atlas</span>

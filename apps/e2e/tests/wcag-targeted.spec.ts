@@ -70,8 +70,8 @@ test.describe('estrutura de cada página', () => {
       await expect(page.getByRole('banner'), target.name).toHaveCount(1)
       const navs = page.getByRole('navigation')
       const count = await navs.count()
-      // Fora de um perfil (lista de perfis e 404 da raiz) não há navegação do site.
-      if (!['lista de perfis', 'rota inexistente (404)'].includes(target.name)) expect(count, `${target.name}: sem navegação`).toBeGreaterThan(0)
+      // Fora de um perfil (landing e 404 da raiz) não há navegação do site.
+      if (!['landing page (estado inicial)', 'rota inexistente (404)'].includes(target.name)) expect(count, `${target.name}: sem navegação`).toBeGreaterThan(0)
       const names: string[] = []
       for (let i = 0; i < count; i++) {
         const name = (await navs.nth(i).getAttribute('aria-label')) ?? ''

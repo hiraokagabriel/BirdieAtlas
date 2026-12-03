@@ -14,6 +14,7 @@ Tudo mesclado até #135; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo,
 - **Produção:** está no ar (Neon, Render, Vercel; [`docs/PRODUCAO.md`](docs/PRODUCAO.md)), e o workflow Deploy aplicou as migrations até `0023`. Faltam:
   - conferir os perfis em produção (lista em `/`, redirects para `/p/<perfil>`, PIN de admin do perfil padrão);
   - limpar os dados sintéticos de demonstração e recarregar o banco antes do uso real.
+- **Landing page** ([`docs/PLANO_LANDING.md`](docs/PLANO_LANDING.md)), L1 pronta na branch `feat/landing-l1`: `/` agora é a landing (grupo `app/(landing)`), com cartão (A1 só em y, A2 flutuação), link "conheça", lista de perfis e "Criar perfil" provisoriamente abaixo do cartão, seta "‹" no portal e logo indo à home do perfil. Faltam L2 a L6 (L2 e L3 movem a lista para dentro do cartão; imagem Open Graph da raiz fica para a L6; o texto de "O que faz" é provisório até a L4).
 - **Plano online** ([`docs/PLANO_ONLINE.md`](docs/PLANO_ONLINE.md)):
   - fase 4: backup no Neon;
   - fase 5: segurança e LGPD (`/privacidade` precisa do texto da federação; religar `ENABLE_CODE_SECURITY_REVIEW`);
