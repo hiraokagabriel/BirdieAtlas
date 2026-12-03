@@ -51,7 +51,7 @@ describe('parseConsolidatedSheet', () => {
       ['DX Sub 13', null, null, 'Ana Lima', 'F', 'ACE', null, 'Davi Reis', 'M', 'ACE', null],
     ]
     const r = parseConsolidatedSheet('INTERCOLONIAL ABERTO E SUB', grid)!
-    expect(r.tournament).toEqual({ name: 'Intercolonial Aberto e Sub', kind: 'Amistoso' })
+    expect(r.tournament).toEqual({ name: 'Intercolonial Aberto e Sub', kind: 'Oficial' })
     expect(r.categories.map((c) => [c.name, c.discipline])).toEqual([['Duplas Femininas A', 'Duplas Femininas'], ['Duplas Mistas Sub 13', 'Duplas Mistas']])
     expect(r.entries[0]).toMatchObject({ row: 2, category: 'Duplas Femininas A', athlete: 'Geovanna Tanaka', partner: 'Ana Noda', gender: 'F', partnerGender: 'F', club: 'MOGI', partnerClub: 'MOGI' })
     expect(r.entries[1]!.seed).toBe('1')
@@ -123,6 +123,11 @@ describe('parseConsolidatedSheet', () => {
     expect(r.alternatives?.map((a) => a.name)).toEqual(['ABA 1', 'ABA 2'])
     expect(r.entries[0]!.athlete).toBe('Ana')
     expect(r.alternatives?.[1]?.parsed.entries[0]!.athlete).toBe('Bia')
+  })
+
+  it('sem clube na planilha o torneio sai amistoso', () => {
+    const r = parseConsolidatedSheet('ABA', [HEADER, ['SMA', null, null, 'Rui', 'M', null, null, null, null, null, null]])!
+    expect(r.tournament.kind).toBe('Amistoso')
   })
 
   it('planilha do modelo não é tratada como consolidada', () => {

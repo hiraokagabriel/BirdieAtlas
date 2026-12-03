@@ -11,6 +11,7 @@
 Tudo mesclado até #135; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo, só o que falta. O histórico está nas tabelas e no `git log`.
 
 - **Entregue desde o #129:** vagas de outra categoria (#135, migration `0022`, `API_CONTRACT_VERSION` 3) e reordenação das classes da grade de categorias (#134, migration `0023`, `PUT /tournaments/:id/categories/order`). Regras na especificação ("Configuração da categoria" e rota `/t/[slug]`). Falta conferir em produção uma vaga preenchida no telão e na impressão da chave.
+- **Importação consolidada com clube:** planilha `Mod/cat.` com clube sai como torneio oficial, criando clubes e filiando atletas novos; sem clube continua amistoso.
 - **Produção:** está no ar (Neon, Render, Vercel; [`docs/PRODUCAO.md`](docs/PRODUCAO.md)), e o workflow Deploy aplicou as migrations até `0023`. Faltam:
   - conferir os perfis em produção (lista em `/`, redirects para `/p/<perfil>`, PIN de admin do perfil padrão);
   - limpar os dados sintéticos de demonstração e recarregar o banco antes do uso real.
