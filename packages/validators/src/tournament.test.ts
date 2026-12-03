@@ -6,6 +6,7 @@ import {
   TOURNAMENT_STATUS_LABELS,
   canTransitionTournament,
   dedicatedTransitionEndpoint,
+  isTournamentRevert,
   tournamentTransitionBodySchema,
 } from "./tournament.js";
 
@@ -17,9 +18,20 @@ describe("tournament lifecycle", () => {
     expect(canTransitionTournament("in_progress", "completed")).toBe(true);
   });
 
-  it("does not skip or go back, except reopening a completed tournament", () => {
+  it("goes back exactly one step before completed", () => {
+    expect(canTransitionTournament("registration_open", "draft")).toBe(true);
+    expect(canTransitionTournament("registration_closed", "registration_open")).toBe(true);
+    expect(canTransitionTournament("in_progress", "registration_closed")).toBe(true);
+    expect(isTournamentRevert("registration_closed", "registration_open")).toBe(true);
+    expect(isTournamentRevert("registration_open", "registration_closed")).toBe(false);
+    expect(isTournamentRevert("completed", "in_progress")).toBe(false);
+    expect(isTournamentRevert("cancelled", "draft")).toBe(false);
+  });
+
+  it("does not skip, and only reopen leaves completed", () => {
     expect(canTransitionTournament("draft", "in_progress")).toBe(false);
     expect(canTransitionTournament("in_progress", "registration_open")).toBe(false);
+    expect(canTransitionTournament("registration_closed", "draft")).toBe(false);
     expect(canTransitionTournament("completed", "in_progress")).toBe(true);
     expect(canTransitionTournament("completed", "draft")).toBe(false);
   });
