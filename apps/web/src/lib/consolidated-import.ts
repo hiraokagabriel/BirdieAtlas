@@ -197,7 +197,9 @@ export function parseConsolidatedSheet(name: string, grid: Grid): ParsedImport |
   }
   if (categories.size > 60) notes.push(`A aba tem ${categories.size} categorias e o limite é 60 por importação.`)
 
-  return { tournament: { name: titleCase(name), kind: 'Amistoso' }, categories: [...categories.values()], entries, notes }
+  // Com clube na planilha sai oficial: amistoso ignora o clube e os atletas nasceriam avulsos, sem filiação.
+  const kind = entries.some((e) => e.club || e.partnerClub) ? 'Oficial' : 'Amistoso'
+  return { tournament: { name: titleCase(name), kind }, categories: [...categories.values()], entries, notes }
 }
 
 /** Todas as abas consolidadas do arquivo; cada uma é um torneio. */
