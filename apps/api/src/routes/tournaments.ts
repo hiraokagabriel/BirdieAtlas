@@ -19,6 +19,7 @@ import {
   paginationQuerySchema,
   tournamentTransitionBodySchema,
   tournamentStatusSchema,
+  roundScoringSchema,
   scoringRuleSchema,
   categoryDrawConfigSchema,
   qualifierSlotsSchema,
@@ -72,6 +73,7 @@ const categoryFieldsSchema = z.object({
   seedCount: z.number().int().min(0).max(32).optional(),
   drawType: z.enum(DRAW_FORMATS).optional(),
   scoring: scoringRuleSchema.optional(),
+  roundScoring: roundScoringSchema.nullable().optional(),
   drawConfig: categoryDrawConfigSchema.nullable().optional(),
   courts: categoryCourtsSchema.optional(),
 })
@@ -339,11 +341,12 @@ export async function tournamentsRoutes(app: FastifyInstance) {
       const { cat, state } = loaded
       const scoringChanged = fields.scoring !== undefined && (
         fields.scoring.pointsPerSet !== cat.pointsPerSet || fields.scoring.setPointCap !== cat.setPointCap || fields.scoring.setsToWin !== cat.setsToWin)
+      const roundScoringChanged = fields.roundScoring !== undefined && JSON.stringify(fields.roundScoring ?? null) !== JSON.stringify(cat.roundScoring ?? null)
       const drawTypeChanged = fields.drawType !== undefined && fields.drawType !== cat.drawType
       const block = categoryChangeBlock(state, {
         drawType: drawTypeChanged,
         ...(fields.drawType !== undefined ? { newDrawType: fields.drawType } : {}),
-        scoring: scoringChanged,
+        scoring: scoringChanged || roundScoringChanged,
         ...(fields.maxEntries !== undefined ? { maxEntries: fields.maxEntries } : {}),
       })
       if (block) return { status: 409 as const, body: block }

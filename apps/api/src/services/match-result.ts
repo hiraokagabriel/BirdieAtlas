@@ -7,7 +7,7 @@ import {
 import { openQualifierSlotIds } from '../db/qualifier-slots.js'
 import { getSlotForPosition } from '../domain/bracket.js'
 import { syncQualifierSlots } from './qualifier-slots.js'
-import { DEFAULT_SCORING, validateSets, type ScoringRule } from '@birdie-atlas/validators'
+import { DEFAULT_SCORING, scoringOfMatch as scoringOfMatchRule, validateSets, type ScoringRule } from '@birdie-atlas/validators'
 
 // Resultado oficial de uma partida: grava os sets, faz o vencedor avançar e desfaz em cascata o que
 // dependia de um vencedor anterior. É a única implementação: a rota de resultado e o encerramento
@@ -57,13 +57,17 @@ export async function findOwnerTournament(ex: Pick<typeof db, 'select'>, drawId:
   return owner
 }
 
-/** Pontuação da categoria dona da chave (padrão 21 pontos, teto 30, melhor de 3). Use dentro de transação. */
-export async function scoringOfDraw(ex: Pick<typeof db, 'select'>, drawId: string): Promise<ScoringRule> {
-  const [row] = await ex.select({ pointsPerSet: tournamentCategories.pointsPerSet, setPointCap: tournamentCategories.setPointCap, setsToWin: tournamentCategories.setsToWin })
-    .from(draws).innerJoin(tournamentCategories, eq(tournamentCategories.id, draws.categoryId)).where(eq(draws.id, drawId))
+/**
+ * Pontuação da partida: a da fase (grupos ou rodada da chave), se a categoria definiu uma, senão a da categoria
+ * (padrão 21 pontos, teto 30, melhor de 3). Use dentro de transação.
+ */
+export async function scoringOfMatch(ex: Pick<typeof db, 'select'>, match: { drawId: string; stage: string | null; round: number }): Promise<ScoringRule> {
+  const [row] = await ex.select({ pointsPerSet: tournamentCategories.pointsPerSet, setPointCap: tournamentCategories.setPointCap, setsToWin: tournamentCategories.setsToWin, roundScoring: tournamentCategories.roundScoring })
+    .from(draws).innerJoin(tournamentCategories, eq(tournamentCategories.id, draws.categoryId)).where(eq(draws.id, match.drawId))
     // Trava compartilhada: um PATCH da pontuação espera o resultado (ou o ponto ao vivo) que validou pela regra atual.
     .for('share', { of: tournamentCategories })
-  return row ?? DEFAULT_SCORING
+  if (!row) return DEFAULT_SCORING
+  return scoringOfMatchRule({ pointsPerSet: row.pointsPerSet, setPointCap: row.setPointCap, setsToWin: row.setsToWin }, row.roundScoring, match)
 }
 
 export const TOURNAMENT_LOCKED_MESSAGE = 'O torneio está encerrado. Reabra-o para alterar resultados.'
@@ -121,7 +125,7 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
 
   // Resultado normal segue a pontuação da categoria (W.O. e desistência têm parciais livres).
   if (body.status === 'completed') {
-    const invalid = validateSets([...body.sets].sort((a, b) => a.setNumber - b.setNumber), await scoringOfDraw(ex, match.drawId))
+    const invalid = validateSets([...body.sets].sort((a, b) => a.setNumber - b.setNumber), await scoringOfMatch(ex, match))
     if (invalid) return { ok: false, status: 422, error: invalid, code: 'INVALID_SCORE' }
   }
 

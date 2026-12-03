@@ -6,7 +6,7 @@ import {
 import { selectRegistrations } from '../db/registrations.js'
 import { openQualifierSlotIds, qualifierLabels } from '../db/qualifier-slots.js'
 import { matchRoundLabel } from '../domain/schedule.js'
-import type { ScoringRule } from '@birdie-atlas/validators'
+import { scoringOfMatch as scoringOfMatchRule, type RoundScoring, type ScoringRule } from '@birdie-atlas/validators'
 import { computeLiveScore, type Side } from '../domain/live-score.js'
 import { LiveBus } from './live-bus.js'
 
@@ -85,6 +85,7 @@ interface MatchWithContext {
   pointsPerSet: number
   setPointCap: number
   setsToWin: number
+  roundScoring: RoundScoring | null
 }
 
 interface Participants {
@@ -128,6 +129,7 @@ function contextQuery(ex: Reader) {
     pointsPerSet: tournamentCategories.pointsPerSet,
     setPointCap: tournamentCategories.setPointCap,
     setsToWin: tournamentCategories.setsToWin,
+    roundScoring: tournamentCategories.roundScoring,
   })
     .from(matches)
     .innerJoin(draws, eq(draws.id, matches.drawId))
@@ -161,9 +163,9 @@ export async function toLiveViews(ex: Reader, contexts: MatchWithContext[]): Pro
   const stateByMatch = new Map(states.map((s) => [s.matchId, s]))
   const { nameOf } = await participants(ex, contexts.map((c) => c.match))
 
-  return contexts.map(({ match, tournamentId, categoryId, categoryName, discipline, pointsPerSet, setPointCap, setsToWin }) => {
+  return contexts.map(({ match, tournamentId, categoryId, categoryName, discipline, pointsPerSet, setPointCap, setsToWin, roundScoring }) => {
     const state = stateByMatch.get(match.id)
-    const scoring: ScoringRule = { pointsPerSet, setPointCap, setsToWin }
+    const scoring: ScoringRule = scoringOfMatchRule({ pointsPerSet, setPointCap, setsToWin }, roundScoring, match)
     const score = computeLiveScore(state?.points ?? [], scoring)
     return {
       matchId: match.id,
