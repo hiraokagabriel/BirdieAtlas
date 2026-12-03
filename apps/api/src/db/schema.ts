@@ -234,6 +234,8 @@ export const tournamentCategories = pgTable('tournament_categories', {
   drawConfig: jsonb('draw_config').$type<CategoryDrawConfig>(),
   // Quadras exclusivas da categoria (só ela joga nelas). Nulo: usa as quadras não reservadas do torneio.
   courts: integer('courts').array(),
+  // Posição na ordem do torneio (admin reordena as classes da grade). Empate: ordem de criação.
+  sortOrder: integer('sort_order').notNull().default(0),
   // Vagas reservadas para colocados de outra categoria (só single_elimination no destino). Ambos nulos ou ambos preenchidos.
   qualifierSourceCategoryId: text('qualifier_source_category_id').references((): AnyPgColumn => tournamentCategories.id),
   qualifierSlotCount: integer('qualifier_slot_count'),

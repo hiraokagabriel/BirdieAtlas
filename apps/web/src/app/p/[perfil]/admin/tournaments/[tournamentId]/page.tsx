@@ -53,6 +53,8 @@ export default function TournamentPage({ params }: { params: Promise<{ tournamen
   const [tab, setTab] = useState<'registrations' | 'bracket' | 'schedule' | 'setup'>('registrations')
   const [finalizeOpen, setFinalizeOpen] = useState(false)
   const [reopening, setReopening] = useState(false)
+  const [reordering, setReordering] = useState(false)
+  const [reorderError, setReorderError] = useState<string | null>(null)
 
   const fetchTournament = useCallback(() => {
     apiFetch<Tournament>(`/tournaments/${tournamentId}`)
@@ -65,6 +67,23 @@ export default function TournamentPage({ params }: { params: Promise<{ tournamen
   }, [tournamentId, router, perfil])
 
   useEffect(() => { fetchTournament() }, [fetchTournament])
+
+  // Reordena as classes da grade de categorias: mostra a nova ordem na hora e volta à do servidor se falhar.
+  async function reorderCategories(orderedIds: string[]) {
+    if (!tournament) return
+    const byId = new Map(categories.map((c) => [c.id, c]))
+    setCategories(orderedIds.flatMap((id) => byId.get(id) ?? []))
+    setReorderError(null)
+    setReordering(true)
+    try {
+      await apiFetch(`/tournaments/${tournament.id}/categories/order`, { method: 'PUT', json: { categoryIds: orderedIds } })
+    } catch {
+      setReorderError('Não foi possível salvar a nova ordem das classes. Tente de novo.')
+      fetchTournament()
+    } finally {
+      setReordering(false)
+    }
+  }
 
   async function handleReopen() {
     if (!tournament) return
@@ -212,7 +231,8 @@ export default function TournamentPage({ params }: { params: Promise<{ tournamen
         </TabsList>
 
         <TabsContent value="registrations">
-          <RegistrationsTab tournamentId={tournament.id} tournamentStatus={tournament.status} categories={categories} friendly={tournament.kind === 'friendly'} slug={tournament.slug} />
+          {reorderError && <p role="alert" className="mb-3 text-sm font-medium text-destructive">{reorderError}</p>}
+          <RegistrationsTab tournamentId={tournament.id} tournamentStatus={tournament.status} categories={categories} friendly={tournament.kind === 'friendly'} slug={tournament.slug} onReorderCategories={reorderCategories} reorderingCategories={reordering} />
         </TabsContent>
         <TabsContent value="bracket">
           <BracketView tournamentId={tournament.id} categories={categories} pointsAwarded={tournament.pointsAwarded} friendly={tournament.kind === 'friendly'} />
