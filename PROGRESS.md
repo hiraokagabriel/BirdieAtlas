@@ -11,6 +11,7 @@
 Tudo mesclado até #135; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo, só o que falta. O histórico está nas tabelas e no `git log`.
 
 - **Entregue desde o #129:** vagas de outra categoria (#135, migration `0022`, `API_CONTRACT_VERSION` 3) e reordenação das classes da grade de categorias (#134, migration `0023`, `PUT /tournaments/:id/categories/order`). Regras na especificação ("Configuração da categoria" e rota `/t/[slug]`). Falta conferir em produção uma vaga preenchida no telão e na impressão da chave.
+- **Inscrever avulso pela busca:** no "Inscrever", 3+ letras também acham os avulsos já inscritos (amistoso), para inscrevê-los em outra categoria.
 - **Voltar status do torneio:** a tela admin do torneio tem "Voltar para <status anterior>" (um passo, até rascunho; sem migration). Sair de em andamento com chave é recusado (`409 DRAWS_EXIST`; apague a chave antes); cancelado continua final. Regras em "Ciclo de vida" da especificação.
 - **Apagar chave**: `DELETE /draws/:drawId` e botão "Apagar chave" com diálogo na aba Chaveamento, para gerar a chave de novo do zero. Regras na especificação ("Chaves"); coberto por `apps/e2e/tests/draw-delete.spec.ts`.
 - **Importação consolidada com clube:** planilha `Mod/cat.` com clube sai como torneio oficial, criando clubes e filiando atletas novos; sem clube continua amistoso.

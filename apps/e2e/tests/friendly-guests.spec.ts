@@ -106,3 +106,23 @@ test('planilha de amistoso: nomes viram avulsos sem clube e casam com avulso exi
   expect(novos[0]!.athleteId).toBe(novos[1]!.athleteId)
   expect((await api.get<{ data: unknown[] }>(`/athletes?search=${encodeURIComponent(tag)}&pageSize=100`)).data).toEqual([])
 })
+
+test('busca de 3+ letras no Inscrever acha o avulso já inscrito e inscreve em outra categoria', async ({ page }) => {
+  const tag = uniqueTag()
+  const tournament = await createTournament({ name: `Amistoso Busca ${tag}`, kind: 'friendly', status: 'registration_open' })
+  const first = await createCategory(tournament.id, { name: `Simples A ${tag}`, discipline: 'MS' })
+  const second = await createCategory(tournament.id, { name: `Simples B ${tag}`, discipline: 'MS' })
+  await api.post(`/tournaments/categories/${first.id}/guests`, { text: `Bruno Xavier ${tag}` })
+
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
+  await page.getByText(`Simples B ${tag}`, { exact: true }).click()
+  await page.getByRole('button', { name: 'Inscrever' }).click()
+  await page.getByRole('searchbox', { name: 'Buscar atleta' }).fill(`Bruno Xavier ${tag}`)
+  const select = page.getByRole('combobox', { name: /^Atleta/ })
+  await expect(select.getByRole('option', { name: new RegExp(`Bruno Xavier ${tag}`) })).toHaveCount(1)
+  await select.selectOption({ label: `Bruno Xavier ${tag} · Sem clube` })
+  await page.getByRole('button', { name: 'Confirmar inscrição' }).click()
+
+  await expect.poll(async () => (await api.get<{ data: Reg[] }>(`/registrations/tournament/${tournament.id}?categoryId=${second.id}&pageSize=100`)).data.map((r) => r.athleteName))
+    .toEqual([`Bruno Xavier ${tag}`])
+})
