@@ -6,12 +6,12 @@
 >
 > **Diretriz (14/11/2026):** a versão online foi aprovada com custo zero e sem domínio próprio: plano em [`docs/PLANO_ONLINE.md`](docs/PLANO_ONLINE.md) (Vercel Hobby, Render Free, Neon Free). O atleta guarda só nome, ano de nascimento e dados esportivos. A identidade de usuário (Better Auth, no lugar do Clerk) é a **última** fase.
 
-## Estado atual (02/12/2026)
+## Estado atual (03/12/2026)
 
-Tudo mesclado até #129; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo, só o que falta. O histórico está nas tabelas e no `git log`.
+Tudo mesclado até #135; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo, só o que falta. O histórico está nas tabelas e no `git log`.
 
-- **Vagas de outra categoria (branch `feat/vaga-campeao-categoria`, PR a abrir):** a categoria de destino (eliminação simples) reserva vagas para colocados de outra categoria do torneio (`PATCH` da categoria com `qualifierSlots`, migration `0022`, `GET /tournaments/:id/qualifier-slots`, `API_CONTRACT_VERSION` 3). Preenchimento automático ao terminar a origem; bye quando o colocado já está inscrito ou a colocação é indefinida. Regras na especificação ("Configuração da categoria"). Falta aplicar a `0022` em produção pelo Deploy.
-- **Produção:** está no ar (Neon, Render, Vercel; [`docs/PRODUCAO.md`](docs/PRODUCAO.md)), e o workflow Deploy aplicou as migrations até `0021`. Faltam:
+- **Entregue desde o #129:** vagas de outra categoria (#135, migration `0022`, `API_CONTRACT_VERSION` 3) e reordenação das classes da grade de categorias (#134, migration `0023`, `PUT /tournaments/:id/categories/order`). Regras na especificação ("Configuração da categoria" e rota `/t/[slug]`). Falta conferir em produção uma vaga preenchida no telão e na impressão da chave.
+- **Produção:** está no ar (Neon, Render, Vercel; [`docs/PRODUCAO.md`](docs/PRODUCAO.md)), e o workflow Deploy aplicou as migrations até `0023`. Faltam:
   - conferir os perfis em produção (lista em `/`, redirects para `/p/<perfil>`, PIN de admin do perfil padrão);
   - limpar os dados sintéticos de demonstração e recarregar o banco antes do uso real.
 - **Plano online** ([`docs/PLANO_ONLINE.md`](docs/PLANO_ONLINE.md)):
