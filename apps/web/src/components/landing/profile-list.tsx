@@ -1,34 +1,16 @@
 import Link from 'next/link'
-import { unstable_rethrow } from 'next/navigation'
-import type { Paginated } from '@birdie-atlas/types'
 import { CreateProfileDialog } from '@/components/public/create-profile-dialog'
 import { EmptyNotice, ErrorNotice } from '@/components/public/notices'
 import { ROWS, ROW_LINK } from '@/components/public/rows'
 import { LANDING_PROFILES_ID } from '@/components/landing/ids'
-import { apiFetch } from '@/lib/api'
 import { profilePath } from '@/lib/profile'
-import type { Tenant } from '@/lib/public-data'
+import { TYPE_LABEL, loadTenantList } from '@/lib/public-data'
 import { cn } from '@/lib/utils'
-
-const TYPE_LABEL: Record<Tenant['type'], string> = {
-  confederation: 'Confederação',
-  federation: 'Federação',
-  club: 'Clube',
-  private: 'Privado',
-}
-
-async function loadTenants(): Promise<Tenant[] | null> {
-  try {
-    return (await apiFetch<Paginated<Tenant>>('/tenants?pageSize=100')).data
-  } catch (err) {
-    unstable_rethrow(err)
-    return null
-  }
-}
 
 /** Lista de perfis abaixo do cartão. L2 e L3 a movem para dentro do cartão (docs/PLANO_LANDING.md). */
 export async function ProfileList() {
-  const tenants = await loadTenants()
+  const loaded = await loadTenantList()
+  const tenants = loaded.ok ? loaded.data : null
   return (
     <section aria-labelledby={`${LANDING_PROFILES_ID}-titulo`} className="mx-auto max-w-2xl scroll-mt-4 space-y-6 py-12">
       <div className="flex flex-wrap items-center justify-between gap-3">

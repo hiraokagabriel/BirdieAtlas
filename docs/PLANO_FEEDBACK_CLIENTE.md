@@ -18,7 +18,7 @@ Cada item vira uma fatia com PR próprio, na ordem abaixo. Atualize a coluna Sit
 **Visto:** em 02/12 a home mostra "AO VIVO, 4 partidas em quadra" da Copa Paulista (data final 29/11), com placares congelados. Para o público, o sistema parece travado.
 
 **Fazer:**
-- "Ao vivo agora" (home e torneio) ignora partida `in_progress` sem ponto novo há mais de 2 h. A regra fica em `apps/api/src/domain`, com teste.
+- "Ao vivo agora" (home e torneio) ignora partida `in_progress` sem ponto novo há mais de 2 h. A regra já existe como fonte única em `packages/validators/src/live.ts` (`LIVE_STALE_MS` e `freshLiveMatches`, com teste), criada na L2 da landing: a API a reaproveita, sem duplicar.
 - Torneio `in_progress` depois da data final entra em "Precisa de você" no dashboard como "Encerrar torneio".
 - Produção: renovar os dados de demonstração (pendência do `PROGRESS.md`).
 
