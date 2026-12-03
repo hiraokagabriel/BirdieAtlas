@@ -11,9 +11,14 @@ describe('checkGuestMerge', () => {
     expect(checkGuestMerge(guest, athlete)).toBeNull()
   })
 
-  it('recusa origem cadastrada, destino avulso, mesma pessoa e gênero diferente', () => {
+  it('aceita avulso → avulso da mesma federação e recusa de outra', () => {
+    const a = { ...guest, guestTenantId: 't1' }
+    expect(checkGuestMerge(a, { ...a, id: 'h' })).toBeNull()
+    expect(checkGuestMerge(a, { ...a, id: 'h', guestTenantId: 't2' })).toMatchObject({ status: 409, code: 'TARGET_OTHER_FEDERATION' })
+  })
+
+  it('recusa origem cadastrada, mesma pessoa e gênero diferente', () => {
     expect(checkGuestMerge(athlete, { ...athlete, id: 'b' })?.code).toBe('ATHLETE_NOT_GUEST')
-    expect(checkGuestMerge(guest, { ...guest, id: 'h' })?.code).toBe('TARGET_IS_GUEST')
     expect(checkGuestMerge(guest, guest)?.code).toBe('SAME_ATHLETE')
     expect(checkGuestMerge(guest, { ...athlete, gender: 'F' })).toMatchObject({ status: 422, code: 'GENDER_MISMATCH' })
   })

@@ -71,3 +71,10 @@ describe('matchGuest', () => {
     expect(matchGuest(list, { name: 'Ana Souza', birthYear: null, gender: 'F' })?.id).toBe('velho')
   })
 })
+
+describe('matchGuest com candidatos extras', () => {
+  it('devolve o próprio candidato (com os campos a mais)', () => {
+    const c = { id: 'a', name: 'Ana Souza', gender: 'F' as const, birthYear: null, guest: false }
+    expect(matchGuest([c], { name: 'ana souza', gender: 'F', birthYear: 2001 })).toBe(c)
+  })
+})

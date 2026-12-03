@@ -18,6 +18,7 @@ import {
   athleteAffiliations, athletes, clubs, matches, pairs, tournamentCategories, tournamentRegistrations, tournaments,
 } from '../db/schema.js'
 import { buildCsv, csvAttachmentHeader } from '../domain/csv.js'
+import { genderMismatches } from '../domain/gender-mismatch.js'
 import { checkRegistrationEligibility } from '../domain/eligibility.js'
 import { paginate } from '../domain/pagination.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
@@ -28,6 +29,14 @@ export async function athleteNames(ids: string[]): Promise<Map<string, string>> 
   if (!ids.length) return new Map()
   const rows = await db.select({ id: athletes.id, name: athletes.name }).from(athletes).where(inArray(athletes.id, ids))
   return new Map(rows.map((a) => [a.id, a.name]))
+}
+
+type AthleteInfo = { gender: 'M' | 'F'; guest: boolean }
+
+async function athleteGenders(ids: string[]): Promise<Map<string, AthleteInfo>> {
+  if (!ids.length) return new Map()
+  const rows = await db.select({ id: athletes.id, gender: athletes.gender, guest: athletes.guest }).from(athletes).where(inArray(athletes.id, ids))
+  return new Map(rows.map((a) => [a.id, { gender: a.gender, guest: a.guest }]))
 }
 
 /** Clube atual (afiliação sem data de término) de cada atleta. */
@@ -114,7 +123,10 @@ async function namesFor(regs: ResolvedRegistration[]): Promise<Map<string, strin
   return athleteNames([...new Set(regs.flatMap((r) => [r.athleteId, r.athlete2Id].filter(Boolean) as string[]))])
 }
 
-function toResponse(reg: ResolvedRegistration, names: Map<string, string>, clubNames: Map<string, string>): RegistrationResponse {
+function toResponse(reg: ResolvedRegistration, names: Map<string, string>, clubNames: Map<string, string>, genders: Map<string, AthleteInfo>): RegistrationResponse {
+  const g1 = genders.get(reg.athleteId)?.gender
+  const g2 = reg.athlete2Id ? genders.get(reg.athlete2Id)?.gender ?? null : null
+  const [mismatch1, mismatch2] = g1 ? genderMismatches(reg.discipline, g1, g2) : [false, false]
   return {
     id: reg.id,
     tournamentId: reg.tournamentId,
@@ -126,6 +138,12 @@ function toResponse(reg: ResolvedRegistration, names: Map<string, string>, clubN
     athlete2Name: reg.athlete2Id ? (names.get(reg.athlete2Id) ?? null) : null,
     athleteClub: clubNames.get(reg.athleteId) ?? null,
     athlete2Club: reg.athlete2Id ? (clubNames.get(reg.athlete2Id) ?? null) : null,
+    athleteGenderMismatch: mismatch1,
+    athlete2GenderMismatch: mismatch2,
+    athleteGender: g1 ?? null,
+    athlete2Gender: g2,
+    athleteGuest: genders.get(reg.athleteId)?.guest ?? false,
+    athlete2Guest: reg.athlete2Id ? genders.get(reg.athlete2Id)?.guest ?? false : false,
     seed: reg.seed,
     status: reg.status,
     notes: reg.notes,
@@ -137,8 +155,8 @@ function toResponse(reg: ResolvedRegistration, names: Map<string, string>, clubN
 
 async function toResponses(regs: ResolvedRegistration[], tenantId: string): Promise<RegistrationResponse[]> {
   const ids = [...new Set(regs.flatMap((r) => [r.athleteId, r.athlete2Id].filter(Boolean) as string[]))]
-  const [names, clubNames] = await Promise.all([athleteNames(ids), currentClubNames(ids, tenantId)])
-  return regs.map((r) => toResponse(r, names, clubNames))
+  const [names, clubNames, genders] = await Promise.all([athleteNames(ids), currentClubNames(ids, tenantId), athleteGenders(ids)])
+  return regs.map((r) => toResponse(r, names, clubNames, genders))
 }
 
 type TxResult = { ok: true; id: string } | { ok: false; error: { code: string; message: string } }
