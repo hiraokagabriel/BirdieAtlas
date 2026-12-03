@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import { draws, matches, tournamentCategories, tournamentRegistrations } from '../db/schema.js'
 import { selectRegistrations } from '../db/registrations.js'
+import { openQualifierSlotIds } from '../db/qualifier-slots.js'
 import type { CourtMatch } from '../domain/courts.js'
 
 type Reader = Pick<typeof db, 'select'>
@@ -32,13 +33,17 @@ export async function loadCourtsState(ex: Reader, tournamentId: string, withAthl
   const rows = await ex.select().from(matches).where(inArray(matches.drawId, [...categoryByDraw.keys()]))
   // shortcut: o fim da partida é o `updatedAt` da encerrada (uma correção de resultado o adianta); se o rodízio
   // ficar estranho, gravar `finished_at` na partida.
+  // Vaga de outra categoria ainda aberta conta como lado vazio: a partida não pode ser chamada nem ocupar quadra.
+  const sideIds = [...new Set(rows.flatMap((r) => [r.registration1Id, r.registration2Id]).filter((id): id is string => id !== null))]
+  const openSlots = await openQualifierSlotIds(ex, sideIds)
+  const side = (id: string | null) => (id !== null && !openSlots.has(id) ? id : null)
   const courtMatches: CourtMatch[] = rows.map((r) => ({
     id: r.id,
     categoryId: categoryByDraw.get(r.drawId) as string,
     status: r.status,
     courtNumber: r.courtNumber,
-    registration1Id: r.registration1Id,
-    registration2Id: r.registration2Id,
+    registration1Id: side(r.registration1Id),
+    registration2Id: side(r.registration2Id),
     finishedAt: FINISHED.has(r.status) ? r.updatedAt : null,
   }))
 

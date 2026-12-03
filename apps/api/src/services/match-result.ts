@@ -4,7 +4,9 @@ import { db } from '../db/index.js'
 import {
   draws, matches, matchLiveStates, matchResultEvents, matchResults, tournamentCategories, tournaments,
 } from '../db/schema.js'
+import { openQualifierSlotIds } from '../db/qualifier-slots.js'
 import { getSlotForPosition } from '../domain/bracket.js'
+import { syncQualifierSlots } from './qualifier-slots.js'
 import { DEFAULT_SCORING, validateSets, type ScoringRule } from '@birdie-atlas/validators'
 
 // Resultado oficial de uma partida: grava os sets, faz o vencedor avançar e desfaz em cascata o que
@@ -82,6 +84,12 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
   const [match] = await ex.select().from(matches).where(eq(matches.id, matchId)).for('update')
   if (!match) return { ok: false, status: 404, error: 'Match not found' }
 
+  // Vaga de outra categoria ainda sem colocado: a partida só joga quando o adversário existir.
+  const sides = [match.registration1Id, match.registration2Id].filter((id): id is string => id !== null)
+  if ((await openQualifierSlotIds(ex, sides)).size > 0) {
+    return { ok: false, status: 422, error: 'Esta partida tem uma vaga de outra categoria ainda a definir.', code: 'QUALIFIER_SLOT_PENDING' }
+  }
+
   // Torneio encerrado: mudar resultado deixaria final_placement e pontos desatualizados.
   const owner = await findOwnerTournament(ex, match.drawId)
   if (owner && isTournamentLocked(owner.status)) {
@@ -156,6 +164,10 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
     await ex.update(matches).set({ [slotColumn(match.loserNextSlot, 1)]: newLoserRegId, updatedAt: new Date() }).where(eq(matches.id, match.loserNextMatchId))
   }
   if (match.stage === 'grand_final') await syncGrandFinalReset(ex, match, newWinner, resetMatchIds, undoneMatchIds)
+
+  // Desfazer, corrigir ou encerrar muda o colocado da chave: as vagas de outras categorias acompanham, na mesma transação.
+  const [owned] = await ex.select({ categoryId: draws.categoryId }).from(draws).where(eq(draws.id, match.drawId))
+  if (owned) await syncQualifierSlots(ex, owned.categoryId)
 
   // Histórico na mesma transação: se a gravação falhar, o registro também não existe.
   await ex.insert(matchResultEvents).values({

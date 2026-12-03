@@ -112,6 +112,15 @@ describe('describeSlot', () => {
   it('não quebra com inscrição desconhecida', () => {
     expect(describeSlot('zzz', entries, false)).toMatchObject({ kind: 'athlete', label: 'Participante' })
   })
+
+  it('vaga aberta usa o rótulo, sem id de atleta', () => {
+    const open = indexEntries([entry('q1', '', { athleteId: null, athleteName: null, qualifierLabel: 'Campeão de Simples Masculino Sub 11' })])
+    expect(describeSlot('q1', open, false)).toMatchObject({
+      kind: 'athlete',
+      label: 'Campeão de Simples Masculino Sub 11',
+      athletes: [{ id: null, name: 'Campeão de Simples Masculino Sub 11' }],
+    })
+  })
 })
 
 describe('statusChip', () => {

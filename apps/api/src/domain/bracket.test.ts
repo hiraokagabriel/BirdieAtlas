@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMatchDefs, buildSlots } from "./bracket.js";
+import { buildMatchDefs, buildSlots, placeQualifierSlots } from "./bracket.js";
 
 const regs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, seed: null }));
 
@@ -36,5 +36,61 @@ describe("bracket generation", () => {
       const winner = bye.registration1Id ?? bye.registration2Id;
       expect([next.registration1Id, next.registration2Id]).toContain(winner);
     }
+  });
+});
+
+describe("placeQualifierSlots", () => {
+  // Cada vaga (qualifierIds) tem de enfrentar um inscrito real: nem outra vaga, nem bye (null).
+  const opponentsOk = (slots: (string | null)[], qualifierIds: string[]) =>
+    slots.every((id, i) => {
+      if (id === null || !qualifierIds.includes(id)) return true;
+      const opp = slots[slots.length - 1 - i];
+      return opp !== null && !qualifierIds.includes(opp);
+    });
+
+  it("mantém a ordem quando nenhuma vaga enfrenta vaga ou bye", () => {
+    expect(placeQualifierSlots(["q1", "a", "b", "c"], ["q1"], [])).toEqual(["q1", "a", "b", "c"]);
+  });
+
+  it("sem vagas devolve os slots como vieram", () => {
+    expect(placeQualifierSlots(["a", "b", "c", null], [], [])).toEqual(["a", "b", "c", null]);
+  });
+
+  it("desfaz vaga contra vaga trocando por inscrito sem cabeça", () => {
+    const slots = ["q1", "a", "b", "q2"];
+    const out = placeQualifierSlots(slots, ["q1", "q2"], [])!;
+    expect([...out].sort()).toEqual([...slots].sort());
+    expect(opponentsOk(out, ["q1", "q2"])).toBe(true);
+  });
+
+  it("não mexe em cabeça de chave", () => {
+    const slots = ["q1", "s1", "a", "q2"];
+    const out = placeQualifierSlots(slots, ["q1", "q2"], ["s1"])!;
+    expect(out[1]).toBe("s1");
+    expect([...out].sort()).toEqual([...slots].sort());
+    expect(opponentsOk(out, ["q1", "q2"])).toBe(true);
+  });
+
+  it("vaga fora do índice 0 que já enfrenta inscrito real não sai do lugar", () => {
+    expect(placeQualifierSlots(["a", "q1", "b", "c"], ["q1"], [])).toEqual(["a", "q1", "b", "c"]);
+  });
+
+  it("vaga que enfrenta bye troca com inscrito comum que enfrenta inscrito real, e o resto fica", () => {
+    // rng 0: a primeira troca possível (posição 0 com a vaga em 1). Os demais inscritos não mudam de lado.
+    expect(placeQualifierSlots(["a", "q1", null, "b"], ["q1"], [], () => 0)).toEqual(["q1", "a", null, "b"]);
+  });
+
+  it("o rng escolhe entre as trocas possíveis", () => {
+    const slots = ["a", "q1", null, "b"];
+    expect(placeQualifierSlots(slots, ["q1"], [], () => 0)).toEqual(["q1", "a", null, "b"]);
+    expect(placeQualifierSlots(slots, ["q1"], [], () => 0.99)).toEqual(["a", "b", null, "q1"]);
+  });
+
+  it("devolve null quando a vaga cairia contra bye", () => {
+    expect(placeQualifierSlots(["q1", "q2", "a", null], ["q1", "q2"], [])).toBeNull();
+  });
+
+  it("devolve null quando há mais vagas que inscritos reais", () => {
+    expect(placeQualifierSlots(["q1", "q2", "q3", "a"], ["q1", "q2", "q3"], [])).toBeNull();
   });
 });

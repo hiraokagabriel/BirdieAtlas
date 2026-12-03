@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto'
 import { z } from 'zod'
 import { db } from '../db/index.js'
 import { draws, matches, matchLiveStates, tournamentCategories, tournaments } from '../db/schema.js'
+import { openQualifierSlotIds } from '../db/qualifier-slots.js'
 import { canAddPoint, computeLiveScore, toResultSets, type Side } from '../domain/live-score.js'
 import { formatSseComment, formatSseMessage, SSE_HEADERS } from '../domain/sse.js'
 import {
@@ -219,6 +220,9 @@ export async function liveRoutes(app: FastifyInstance) {
       }
       if (!match.registration1Id || !match.registration2Id) {
         return fail(422, 'A partida ainda não tem os dois participantes definidos.', 'MATCH_NOT_READY')
+      }
+      if ((await openQualifierSlotIds(tx, [match.registration1Id, match.registration2Id])).size > 0) {
+        return fail(422, 'Esta partida tem uma vaga de outra categoria ainda a definir.', 'QUALIFIER_SLOT_PENDING')
       }
 
       const court = body.courtNumber !== undefined ? body.courtNumber : match.courtNumber

@@ -74,6 +74,41 @@ export function buildSlots(
   return slots
 }
 
+/**
+ * Reposiciona as vagas de outra categoria para que cada uma enfrente um inscrito real (nem outra vaga, nem bye).
+ * Só sai do lugar a vaga mal colocada, trocando com um inscrito comum sem cabeça que enfrente um inscrito real:
+ * o resto do sorteio fica como está. Cabeças de chave ficam onde estão. `null` quando não há como.
+ * `qualifierIds` tem de estar em `slots`. `rng` escolhe entre as trocas possíveis (injetável nos testes).
+ */
+export function placeQualifierSlots(
+  slots: (string | null)[],
+  qualifierIds: string[],
+  seededIds: string[],
+  rng: () => number = Math.random,
+): (string | null)[] | null {
+  const n = slots.length
+  const qualifiers = new Set(qualifierIds)
+  const seeds = new Set(seededIds)
+  const out = [...slots]
+  // A primeira fase põe a posição i contra a n-1-i.
+  const opponent = (i: number) => n - 1 - i
+  const isRealOpponent = (id: string | null) => id !== null && !qualifiers.has(id)
+  const isSwappable = (i: number) => out[i] !== null && !qualifiers.has(out[i]!) && !seeds.has(out[i]!)
+
+  for (let i = 0; i < n; i++) {
+    const id = out[i]
+    if (id === null || !qualifiers.has(id) || isRealOpponent(out[opponent(i)])) continue
+    const candidates: number[] = []
+    for (let k = 0; k < n; k++) {
+      if (k !== i && k !== opponent(i) && isSwappable(k) && isRealOpponent(out[opponent(k)])) candidates.push(k)
+    }
+    if (!candidates.length) return null
+    const k = candidates[Math.floor(rng() * candidates.length)]!
+    ;[out[i], out[k]] = [out[k], out[i]]
+  }
+  return out
+}
+
 export function buildMatchDefs(drawId: string, slots: (string | null)[]): MatchDef[] {
   const bracketSize = slots.length
   const numRounds   = Math.log2(bracketSize)

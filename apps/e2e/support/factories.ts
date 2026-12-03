@@ -230,6 +230,15 @@ export function createCategory(
   }, tenantOption(options.tenant))
 }
 
+/** Configura (ou, com `null`, remove) as vagas da categoria destino para os colocados da categoria de origem. */
+export function setQualifierSlots(
+  categoryId: string,
+  qualifierSlots: { sourceCategoryId: string; count: number } | null,
+  tenant?: string,
+): Promise<Category> {
+  return api.patch<Category>(`/tournaments/categories/${categoryId}`, { qualifierSlots }, tenantOption(tenant))
+}
+
 /** Inscreve e aprova cada atleta (só aprovadas entram na chave). Devolve as inscrições na ordem recebida. */
 export async function registerApproved(categoryId: string, athletes: readonly Athlete[], tenant?: string): Promise<Registration[]> {
   const registrations: Registration[] = []

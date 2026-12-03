@@ -6,7 +6,8 @@ import {
   tournaments, tournamentCategories, tournamentRegistrations,
   draws, matches, matchResults, athletes, tenants,
 } from '../db/schema.js'
-import { eq, ne, and, inArray, isNull, asc, desc, count, getTableColumns } from 'drizzle-orm'
+import { eq, ne, and, inArray, isNull, isNotNull, asc, desc, count, getTableColumns } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { randomUUID } from 'crypto'
 import {
@@ -19,10 +20,14 @@ import {
   tournamentStatusSchema,
   scoringRuleSchema,
   categoryDrawConfigSchema,
+  qualifierSlotsSchema,
   type ScoringRule,
   courtCountSchema, categoryCourtsSchema,
 } from '@birdie-atlas/validators'
-import { categoryChangeBlock } from '../domain/category-config.js'
+import { categoryChangeBlock, qualifierDemandOf } from '../domain/category-config.js'
+import { diffQualifierPlacements, validateQualifierConfig, type CategoryRef } from '../domain/qualifier-slots.js'
+import { qualifierLabels } from '../db/qualifier-slots.js'
+import { syncQualifierSlots } from '../services/qualifier-slots.js'
 import { isTournamentLocked } from '../services/match-result.js'
 import { selectRegistrations } from '../db/registrations.js'
 import { acceptedChildTenantIds } from '../services/tenant-links.js'
@@ -70,9 +75,10 @@ const categoryFieldsSchema = z.object({
 })
 const createCategorySchema = categoryFieldsSchema
 // A disciplina não muda: as inscrições dependem dela.
-const updateCategorySchema = categoryFieldsSchema.omit({ discipline: true }).partial().strict()
+const updateCategorySchema = categoryFieldsSchema.omit({ discipline: true }).extend({ qualifierSlots: qualifierSlotsSchema.nullable() }).partial().strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Informe ao menos um campo.' })
 const categoryParamsSchema = z.object({ categoryId: z.string().trim().min(1) })
+const tournamentParamsSchema = z.object({ id: z.string().trim().min(1) })
 
 /** Campos do corpo da categoria no formato das colunas (`scoring` vira as três colunas da regra). */
 function categoryColumns<T extends { scoring?: ScoringRule | undefined }>({ scoring, ...rest }: T) {
@@ -197,6 +203,63 @@ export async function tournamentsRoutes(app: FastifyInstance) {
       .orderBy(asc(tournamentCategories.createdAt), asc(tournamentCategories.id))
   })
 
+  // Vagas de outra categoria do torneio: colocado de origem, estado e quem ocupa. Vaga aberta não tem nome.
+  app.get('/tournaments/:id/qualifier-slots', async (request, reply) => {
+    const { id } = tournamentParamsSchema.parse(request.params)
+    const [t] = await db.select({ id: tournaments.id }).from(tournaments)
+      .where(and(eq(tournaments.id, id), eq(tournaments.tenantId, requestTenantId(request)), isNull(tournaments.deletedAt)))
+    if (!t) return reply.status(404).send({ error: 'Torneio não encontrado.', code: 'TOURNAMENT_NOT_FOUND' })
+
+    const destination = alias(tournamentCategories, 'destination')
+    const source = alias(tournamentCategories, 'source')
+    const rows = await db.select({
+      registrationId: tournamentRegistrations.id,
+      categoryId: tournamentRegistrations.categoryId,
+      sourceCategoryId: source.id,
+      sourceCategoryName: source.name,
+      placement: tournamentRegistrations.qualifierPlacement,
+      status: tournamentRegistrations.status,
+      athleteId: tournamentRegistrations.athleteId,
+      pairId: tournamentRegistrations.pairId,
+      notes: tournamentRegistrations.notes,
+    }).from(tournamentRegistrations)
+      .innerJoin(destination, eq(destination.id, tournamentRegistrations.categoryId))
+      .innerJoin(source, eq(source.id, destination.qualifierSourceCategoryId))
+      .where(and(
+        eq(destination.tournamentId, id),
+        isNull(destination.deletedAt),
+        isNull(tournamentRegistrations.deletedAt),
+        isNotNull(tournamentRegistrations.qualifierPlacement),
+      ))
+      .orderBy(asc(tournamentRegistrations.categoryId), asc(tournamentRegistrations.qualifierPlacement), asc(tournamentRegistrations.id))
+
+    const labels = await qualifierLabels(db, rows.map((r) => r.registrationId))
+    const filled = rows.filter((r) => r.athleteId !== null || r.pairId !== null).map((r) => r.registrationId)
+    const regById = new Map((filled.length ? await selectRegistrations(inArray(tournamentRegistrations.id, filled)) : []).map((r) => [r.id, r]))
+    const athleteIds = [...new Set([...regById.values()].flatMap((r) => [r.athleteId, r.athlete2Id].filter((x): x is string => x !== null)))]
+    const athleteRows = athleteIds.length ? await db.select({ id: athletes.id, name: athletes.name }).from(athletes).where(inArray(athletes.id, athleteIds)) : []
+    const nameById = new Map(athleteRows.map((a) => [a.id, a.name]))
+
+    const slots = []
+    for (const row of rows) {
+      if (row.placement === null) continue
+      const reg = regById.get(row.registrationId)
+      const state = reg ? 'filled' : row.status === 'rejected' ? 'void' : 'open'
+      slots.push({
+        registrationId: row.registrationId,
+        categoryId: row.categoryId,
+        sourceCategoryId: row.sourceCategoryId,
+        sourceCategoryName: row.sourceCategoryName,
+        placement: row.placement,
+        label: labels.get(row.registrationId) ?? '',
+        state,
+        participantName: reg ? [reg.athleteId, reg.athlete2Id].filter((x): x is string => x !== null).map((x) => nameById.get(x) ?? '—').join(' / ') : null,
+        notes: row.notes,
+      })
+    }
+    return slots
+  })
+
   app.post('/tournaments', async (request, reply) => {
     const body = createTournamentSchema.parse(request.body)
     const tenantId = requestTenantId(request)
@@ -223,30 +286,97 @@ export async function tournamentsRoutes(app: FastifyInstance) {
   })
 
   // Edita a categoria. Formato só sem chave; pontuação só sem resultado nem partida ao vivo (domain/category-config.ts).
+  // Vagas de outra categoria: só no destino de eliminatória simples e sem chave. Trocar a origem refaz as vagas.
   app.patch('/tournaments/categories/:categoryId', async (request, reply) => {
     const { categoryId } = categoryParamsSchema.parse(request.params)
     const body = updateCategorySchema.parse(request.body)
+    const { qualifierSlots, ...fields } = body
     const result = await db.transaction(async (tx) => {
+      // Trava as origens (a atual e a nova) antes da categoria editada, na ordem por id de syncQualifierSlots.
+      // Sem isso, um resultado na origem e este PATCH podem travar as mesmas linhas em ordem trocada (deadlock).
+      if (qualifierSlots !== undefined) {
+        const [current] = await tx.select({ sourceId: tournamentCategories.qualifierSourceCategoryId }).from(tournamentCategories)
+          .where(eq(tournamentCategories.id, categoryId))
+        const sourceIds = [...new Set([current?.sourceId, qualifierSlots?.sourceCategoryId].filter((x): x is string => Boolean(x)))]
+        if (sourceIds.length) {
+          await tx.select({ id: tournamentCategories.id }).from(tournamentCategories)
+            .where(inArray(tournamentCategories.id, sourceIds)).orderBy(asc(tournamentCategories.id)).for('update')
+        }
+      }
       const loaded = await loadCategoryState(tx, categoryId)
       if (!loaded.ok) return loaded.failure
       const { cat, state } = loaded
-      const scoringChanged = body.scoring !== undefined && (
-        body.scoring.pointsPerSet !== cat.pointsPerSet || body.scoring.setPointCap !== cat.setPointCap || body.scoring.setsToWin !== cat.setsToWin)
+      const scoringChanged = fields.scoring !== undefined && (
+        fields.scoring.pointsPerSet !== cat.pointsPerSet || fields.scoring.setPointCap !== cat.setPointCap || fields.scoring.setsToWin !== cat.setsToWin)
+      const drawTypeChanged = fields.drawType !== undefined && fields.drawType !== cat.drawType
       const block = categoryChangeBlock(state, {
-        drawType: body.drawType !== undefined && body.drawType !== cat.drawType,
+        drawType: drawTypeChanged,
+        ...(fields.drawType !== undefined ? { newDrawType: fields.drawType } : {}),
         scoring: scoringChanged,
-        ...(body.maxEntries !== undefined ? { maxEntries: body.maxEntries } : {}),
+        ...(fields.maxEntries !== undefined ? { maxEntries: fields.maxEntries } : {}),
       })
       if (block) return { status: 409 as const, body: block }
+
+      const sourceChanged = qualifierSlots !== undefined && (qualifierSlots?.sourceCategoryId ?? null) !== cat.qualifierSourceCategoryId
+      const countChanged = qualifierSlots !== undefined && (qualifierSlots?.count ?? null) !== cat.qualifierSlotCount
+      const configChanged = sourceChanged || countChanged
+      const newDrawType = fields.drawType ?? cat.drawType
+      const hasSlotsAfter = qualifierSlots !== undefined ? qualifierSlots !== null : cat.qualifierSourceCategoryId !== null
+      if (hasSlotsAfter && newDrawType !== 'single_elimination') {
+        return { status: 422 as const, body: { error: 'Vagas de outra categoria só valem para eliminatória simples.', code: 'QUALIFIER_SLOTS_FORMAT' } }
+      }
+      if (configChanged && qualifierSlots === null && state.hasDraw) {
+        return { status: 409 as const, body: { error: 'A categoria já tem chave sorteada e não pode perder as vagas de outra categoria.', code: 'CATEGORY_HAS_DRAW' } }
+      }
+      if (configChanged && qualifierSlots) {
+        const siblings = await tx.select().from(tournamentCategories).where(eq(tournamentCategories.tournamentId, cat.tournamentId))
+        const byId = new Map(siblings.map((c) => [c.id, c]))
+        const ref = (c: typeof cat): CategoryRef => ({
+          id: c.id, tournamentId: c.tournamentId, discipline: c.discipline, drawType: c.drawType, deleted: c.deletedAt !== null,
+        })
+        const source = byId.get(qualifierSlots.sourceCategoryId)
+        const invalid = validateQualifierConfig({
+          destination: { ...ref(cat), drawType: newDrawType },
+          source: source ? ref(source) : null,
+          count: qualifierSlots.count,
+          sourceOf: (id) => byId.get(id)?.qualifierSourceCategoryId ?? null,
+          hasDraw: state.hasDraw,
+        })
+        if (invalid) return { status: invalid.status, body: { error: invalid.error, code: invalid.code } }
+      }
+
+      if (configChanged) {
+        const existing = await tx.select({ id: tournamentRegistrations.id, placement: tournamentRegistrations.qualifierPlacement })
+          .from(tournamentRegistrations)
+          .where(and(eq(tournamentRegistrations.categoryId, categoryId), isNull(tournamentRegistrations.deletedAt), isNotNull(tournamentRegistrations.qualifierPlacement)))
+        // Origem trocada ou removida: todas as vagas saem e as novas entram. Só a contagem: cria as que faltam e tira as que passam.
+        const { create, remove } = diffQualifierPlacements(sourceChanged ? [] : existing.flatMap((r) => (r.placement === null ? [] : [r.placement])), qualifierSlots?.count ?? 0)
+        const gone = sourceChanged ? existing : existing.filter((r) => r.placement !== null && remove.includes(r.placement))
+        if (gone.length) {
+          await tx.update(tournamentRegistrations).set({ deletedAt: new Date(), updatedAt: new Date() })
+            .where(inArray(tournamentRegistrations.id, gone.map((r) => r.id)))
+        }
+        if (create.length) {
+          await tx.insert(tournamentRegistrations).values(create.map((placement) => ({
+            id: randomUUID(), categoryId, qualifierPlacement: placement, status: 'approved' as const, athleteId: null, pairId: null, seed: null,
+          })))
+        }
+      }
+
       const [updated] = await tx.update(tournamentCategories)
-        .set({ ...categoryColumns(body), updatedAt: new Date() })
+        .set({
+          ...categoryColumns(fields),
+          ...(configChanged ? { qualifierSourceCategoryId: qualifierSlots?.sourceCategoryId ?? null, qualifierSlotCount: qualifierSlots?.count ?? null } : {}),
+          updatedAt: new Date(),
+        })
         .where(eq(tournamentCategories.id, categoryId)).returning()
+      if (configChanged && qualifierSlots) await syncQualifierSlots(tx, qualifierSlots.sourceCategoryId)
       return { status: 200 as const, body: updated }
     })
     return reply.status(result.status).send(result.body)
   })
 
-  // Exclui (soft delete) a categoria sem chave e sem inscrições ativas.
+  // Exclui (soft delete) a categoria sem chave e sem inscrições ativas. Suas vagas de outra categoria saem junto.
   app.delete('/tournaments/categories/:categoryId', async (request, reply) => {
     const { categoryId } = categoryParamsSchema.parse(request.params)
     const result = await db.transaction(async (tx) => {
@@ -255,6 +385,8 @@ export async function tournamentsRoutes(app: FastifyInstance) {
       const block = categoryChangeBlock(loaded.state, { delete: true })
       if (block) return { status: 409 as const, body: block }
       await tx.update(tournamentCategories).set({ deletedAt: new Date(), updatedAt: new Date() }).where(eq(tournamentCategories.id, categoryId))
+      await tx.update(tournamentRegistrations).set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(tournamentRegistrations.categoryId, categoryId), isNotNull(tournamentRegistrations.qualifierPlacement), isNull(tournamentRegistrations.deletedAt)))
       return { status: 204 as const, body: null }
     })
     return result.status === 204 ? reply.status(204).send() : reply.status(result.status).send(result.body)
@@ -476,7 +608,15 @@ async function loadCategoryState(tx: Tx, categoryId: string) {
       .where(inArray(matches.drawId, drawIds)).limit(1)
     hasPlayedMatch = Boolean(played || withResult)
   }
+  // Vagas de outra categoria não são inscrições: não contam em exclusão nem em limite.
   const [regs] = await tx.select({ n: count() }).from(tournamentRegistrations)
-    .where(and(eq(tournamentRegistrations.categoryId, categoryId), isNull(tournamentRegistrations.deletedAt), ne(tournamentRegistrations.status, 'rejected')))
-  return { ok: true as const, cat, state: { hasDraw: drawIds.length > 0, hasPlayedMatch, activeRegistrations: Number(regs?.n ?? 0) } }
+    .where(and(eq(tournamentRegistrations.categoryId, categoryId), isNull(tournamentRegistrations.deletedAt), isNull(tournamentRegistrations.qualifierPlacement), ne(tournamentRegistrations.status, 'rejected')))
+  const demands = await tx.select({ slots: tournamentCategories.qualifierSlotCount }).from(tournamentCategories)
+    .where(and(eq(tournamentCategories.qualifierSourceCategoryId, categoryId), isNull(tournamentCategories.deletedAt)))
+  const qualifierDemand = qualifierDemandOf(demands.map((d) => d.slots))
+  return {
+    ok: true as const,
+    cat,
+    state: { hasDraw: drawIds.length > 0, hasPlayedMatch, activeRegistrations: Number(regs?.n ?? 0), isQualifierSource: demands.length > 0, qualifierDemand },
+  }
 }
