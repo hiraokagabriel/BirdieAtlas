@@ -12,3 +12,9 @@ Backlog de pedidos do usuário, numerados. Status: `registrada`, `em andamento`,
   - Gênero incompatível com a categoria (homem em categoria feminina e vice-versa): a inscrição fica destacada no campeonato, avisando que o gênero não confere.
   - Nome igual ao de outro avulso (mesmo gênero e federação): pede confirmação, num pop-up com os dados do atleta que será mesclado.
   - Nome igual ao de atleta cadastrado: oferece juntar a ele, com a mesma confirmação (reaproveita `POST /athletes/:id/merge`).
+
+## 2. Separar atletas do mesmo clube no sorteio
+
+- **Data:** 2026-12-03
+- **Status:** registrada (aguardando respostas do usuário sobre escopo)
+- **Texto do usuário:** "Preciso que adicione no sorteio niveis de semelhança, no caso para não caírem atletas de mesmo clube um contra o outro em grupos pequenos ou chaves"
