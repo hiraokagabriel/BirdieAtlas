@@ -6,7 +6,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TOURNAMENT_LEVELS, TOURNAMENT_LEVEL_LABELS as LEVEL_LABELS, type TournamentLevel } from '@birdie-atlas/validators'
-import { isFeminineDiscipline, maxQualifierSlotsFor, scoringLabel, type CategoryDrawConfig } from '@birdie-atlas/validators'
+import { isFeminineDiscipline, maxQualifierSlotsFor, scoringLabel, type CategoryDrawConfig, type RoundScoring } from '@birdie-atlas/validators'
 import { apiFetch } from '@/lib/api'
 import { Save, Plus, Check, AlertTriangle, Pencil, Trash2 } from 'lucide-react'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
@@ -26,7 +26,7 @@ type Tournament = {
 }
 type Category = {
   id: string; name: string; discipline: string; maxEntries: number | null; seedCount: number; drawType?: string
-  pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null
+  pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null; roundScoring?: RoundScoring | null
   courts?: number[] | null
   qualifierSourceCategoryId?: string | null; qualifierSlotCount?: number | null
 }

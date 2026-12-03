@@ -18,6 +18,7 @@ export const DEFAULT_SCORING: ScoringRule = { pointsPerSet: 21, setPointCap: 30,
 
 export const SCORING_PRESETS = [
   { id: "21x3", label: "21 pontos, melhor de 3 (teto 30)", rule: DEFAULT_SCORING },
+  { id: "21x1", label: "21 pontos, set único (teto 30)", rule: { pointsPerSet: 21, setPointCap: 30, setsToWin: 1 } },
   { id: "15x3", label: "15 pontos, melhor de 3 (teto 21)", rule: { pointsPerSet: 15, setPointCap: 21, setsToWin: 2 } },
   { id: "11x5", label: "11 pontos, melhor de 5 (teto 15)", rule: { pointsPerSet: 11, setPointCap: 15, setsToWin: 3 } },
 ] as const satisfies readonly { id: string; label: string; rule: ScoringRule }[];
@@ -109,3 +110,30 @@ export const categoryDrawConfigSchema = z
   })
   .strict();
 export type CategoryDrawConfig = z.infer<typeof categoryDrawConfigSchema>;
+
+/** Chave da fase de grupos em `roundScoring`. As demais chaves são o número da rodada da chave (1 = final, 2 = semifinal...). */
+export const GROUPS_SCORING_KEY = "groups";
+
+/**
+ * Pontuação própria de uma fase, por chave (`groups` ou o número da rodada). Fase sem chave segue a pontuação da
+ * categoria. Vale para grupos e eliminatória (chave de eliminação simples ou eliminatória dos grupos).
+ */
+export const roundScoringSchema = z.record(z.string().regex(/^(groups|[1-9]\d?)$/, "Chave de fase inválida."), scoringRuleSchema);
+export type RoundScoring = z.infer<typeof roundScoringSchema>;
+
+/** Chave da fase da partida em `roundScoring`, ou `null` quando o formato (suíço, todos contra todos, eliminação dupla) não tem. */
+export function scoringKeyOfMatch(match: { stage: string | null; round: number }): string | null {
+  if (match.stage === "group") return GROUPS_SCORING_KEY;
+  if (match.stage === null || match.stage === "knockout") return String(match.round);
+  return null;
+}
+
+/** Pontuação da partida: a da fase, se a categoria definiu uma, senão a da categoria. */
+export function scoringOfMatch(
+  base: ScoringRule,
+  overrides: RoundScoring | null | undefined,
+  match: { stage: string | null; round: number },
+): ScoringRule {
+  const key = scoringKeyOfMatch(match);
+  return (key !== null && overrides?.[key]) || base;
+}

@@ -22,3 +22,13 @@ Backlog de pedidos do usuário, numerados. Status: `registrada`, `em andamento`,
   - Melhor esforço: separa o máximo possível e nunca bloqueia o sorteio.
   - Só clube (atual do atleta; dupla: qualquer um dos dois). Os "graus de proximidade" ficaram em ligado/desligado.
   - Vale em chave, grupos e suíço (1ª rodada); ligado por padrão, desmarcável no sorteio.
+
+## 3. Agenda por fase, com formato de pontuação por fase
+
+- **Data:** 2026-12-03
+- **Status:** em andamento (parte A, pontuação por fase: branch `feat/round-scoring`; parte B, agenda: a seguir)
+- **Texto do usuário:** "Agora preciso que seja possível gerar agendas para cada tipo de fase de grupo, num geral mais opções para agendas. Principalmente por exemplo uma fase de grupos numa pontuação 1 set de 21 pontos e depois viram 3 sets de 15 pontos. A mecânica tem que conseguir compreender isso"
+- **Decisões (2026-12-03):**
+  - Pontuação por rodada, na categoria: grupos, oitavas, quartas, semifinal e final podem ter pontuação própria. Padrão: todas seguem a pontuação da categoria (sem mudar nada); a troca é opcional.
+  - Duração da partida estimada pela pontuação da rodada e ajustável na tela de gerar agenda.
+  - Opções de agenda: gerar só uma fase ou categoria, pausas (almoço) no dia, eliminatória só depois dos grupos, quadras por categoria.

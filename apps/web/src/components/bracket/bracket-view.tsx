@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import { BracketDraw } from './bracket-draw'
-import type { CategoryDrawConfig } from '@birdie-atlas/validators'
+import type { CategoryDrawConfig, RoundScoring } from '@birdie-atlas/validators'
 import { DoubleEliminationConfigFields, EMPTY_GROUP_CONFIG, GroupConfigFields, SwissConfigFields, groupConfigBody, swissConfigBody, type GroupConfigForm } from './group-config-fields'
 import { ErrorNotice } from '@/components/public/notices'
 import { BracketSkeleton } from './bracket-tree'
@@ -21,7 +21,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
 
 type Category    = {
   id: string; name: string; discipline: string; drawType?: string
-  pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null
+  pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null; roundScoring?: RoundScoring | null
 }
 type Match       = BracketMatch
 type Registration = BracketEntry
@@ -497,6 +497,7 @@ export function BracketView({
             drawId={draw.id}
             drawType={activeCategory?.drawType}
             {...(scoring ? { scoring } : {})}
+            roundScoring={activeCategory?.roundScoring ?? null}
             {...(draw.config?.advancePerGroup ? { advancePerGroup: draw.config.advancePerGroup } : {})}
             onKnockoutGenerated={invalidateAll}
             onRoundGenerated={invalidateAll}

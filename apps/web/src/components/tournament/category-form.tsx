@@ -1,8 +1,8 @@
 'use client'
 
 import {
-  DEFAULT_SCORING, SCORING_PRESETS, scoringLabel, scoringRuleSchema,
-  type CategoryDrawConfig, type ScoringRule,
+  DEFAULT_SCORING, GROUPS_SCORING_KEY, SCORING_PRESETS, scoringLabel, scoringRuleSchema,
+  type CategoryDrawConfig, type RoundScoring, type ScoringRule,
 } from '@birdie-atlas/validators'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
 
@@ -35,11 +35,13 @@ export interface CategoryFormValue {
   advancePerGroup: string
   swissRounds: string
   doubleEliminationReset: boolean
+  /** Pontuação própria por fase (`groups` ou número da rodada): id de modelo, `custom:{json}` (mantida) ou vazio (segue a categoria). */
+  phaseScoring: Record<string, string>
 }
 
 export interface CategoryLike {
   name: string; discipline: string; drawType?: string; maxEntries: number | null; seedCount: number
-  pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null
+  pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null; roundScoring?: RoundScoring | null
 }
 
 function presetOf(rule: ScoringRule): string {
@@ -71,7 +73,19 @@ export function fromCategory(cat: CategoryLike): CategoryFormValue {
     advancePerGroup: cfg.advancePerGroup !== undefined ? String(cfg.advancePerGroup) : '',
     swissRounds: cfg.swissRounds !== undefined ? String(cfg.swissRounds) : '',
     doubleEliminationReset: cfg.doubleEliminationReset ?? true,
+    phaseScoring: Object.fromEntries(Object.entries(cat.roundScoring ?? {}).map(([key, r]) => {
+      const id = presetOf(r)
+      return [key, id === 'custom' ? `custom:${JSON.stringify(r)}` : id]
+    })),
   }
+}
+
+/** Fases com pontuação própria que o formato oferece, na ordem em que são jogadas. */
+export function scoringPhases(drawType: string): { key: string; label: string }[] {
+  const knockout = [{ key: '4', label: 'Oitavas de final' }, { key: '3', label: 'Quartas de final' }, { key: '2', label: 'Semifinal' }, { key: '1', label: 'Final' }]
+  if (drawType === 'group_then_elimination') return [{ key: GROUPS_SCORING_KEY, label: 'Fase de grupos' }, ...knockout]
+  if (drawType === 'single_elimination') return knockout
+  return []
 }
 
 const int = (v: string) => (v.trim() && Number.isInteger(Number(v)) ? Number(v) : undefined)
@@ -110,8 +124,21 @@ export function toCategoryBody(v: CategoryFormValue): { ok: true; body: Record<s
       seedCount,
       scoring: parsed.data,
       drawConfig: Object.keys(drawConfig).length ? drawConfig : null,
+      roundScoring: roundScoringOf(v),
     },
   }
+}
+
+/** Pontuação por fase do formulário (só fases do formato atual e com valor); `null` quando nenhuma. */
+function roundScoringOf(v: CategoryFormValue): RoundScoring | null {
+  const entries: [string, ScoringRule][] = []
+  for (const { key } of scoringPhases(v.drawType)) {
+    const value = v.phaseScoring[key]
+    if (!value) continue
+    const rule = value.startsWith('custom:') ? (JSON.parse(value.slice(7)) as ScoringRule) : SCORING_PRESETS.find((p) => p.id === value)?.rule
+    if (rule) entries.push([key, rule])
+  }
+  return entries.length ? Object.fromEntries(entries) : null
 }
 
 const selectCls = `${FIELD_CONTROL_CLASS} cursor-pointer`
@@ -241,6 +268,25 @@ export function CategoryFormFields({ value, onChange, errors = {}, disciplineLoc
               ? <p role="alert" className="text-xs font-medium text-destructive">{errors.scoring}</p>
               : <ScoringPreview value={value} />}
           </>
+        )}
+        {scoringPhases(value.drawType).length > 0 && (
+          <div className="space-y-2 pt-2">
+            <p className="text-sm font-medium">Pontuação por fase</p>
+            <p className="text-xs text-muted-foreground">Opcional. Cada fase segue o sistema acima, a menos que você escolha outro (ex.: grupos em set único de 21 e a eliminatória em melhor de 3 de 15). A agenda estima a duração por fase.</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {scoringPhases(value.drawType).map(({ key, label }) => (
+                <Field key={key} label={label} muted>
+                  {(props) => (
+                    <select {...props} value={value.phaseScoring[key] ?? ''} onChange={(e) => set({ phaseScoring: { ...value.phaseScoring, [key]: e.target.value } })} className={selectCls}>
+                      <option value="">Igual à categoria</option>
+                      {SCORING_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                      {value.phaseScoring[key]?.startsWith('custom:') && <option value={value.phaseScoring[key]}>Personalizada (mantida)</option>}
+                    </select>
+                  )}
+                </Field>
+              ))}
+            </div>
+          </div>
         )}
       </fieldset>
     </div>
