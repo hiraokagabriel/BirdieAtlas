@@ -10,10 +10,12 @@ import { DoubleEliminationConfigFields, EMPTY_GROUP_CONFIG, GroupConfigFields, S
 import { ErrorNotice } from '@/components/public/notices'
 import { BracketSkeleton } from './bracket-tree'
 import type { BracketMatch, BracketEntry, SetScore } from '@/lib/bracket'
-import { Eye, EyeOff, Loader2, AlertTriangle, CheckCircle2, RotateCcw, X, Lock } from 'lucide-react'
+import { Eye, EyeOff, Loader2, AlertTriangle, CheckCircle2, RotateCcw, X, Lock, Trash2 } from 'lucide-react'
 import { Trophy, Shuffle, Star } from '@/components/icons/ba'
 import { ChoiceGroup } from '@/components/ui/choice-group'
 import { adminAuthHeaders } from '@/lib/admin-token'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
 
@@ -98,6 +100,7 @@ export function BracketView({
   const [showRedraw,     setShowRedraw]      = useState(false)
   const [redrawMode,     setRedrawMode]      = useState<DrawMode>('seeded')
   const [redrawError,    setRedrawError]     = useState<string | null>(null)
+  const [showDelete,     setShowDelete]      = useState(false)
   const [groupConfig,    setGroupConfig]     = useState<GroupConfigForm>(EMPTY_GROUP_CONFIG)
   const [swissRounds,    setSwissRounds]     = useState('')
   // null = padrão da categoria (o servidor completa o que o sorteio não informa).
@@ -221,6 +224,11 @@ export function BracketView({
     onError: (err: Error) => setRedrawError(err.message),
   })
 
+  const { mutate: deleteDraw, isPending: isDeleting, error: deleteError, reset: resetDelete } = useMutation({
+    mutationFn: () => apiFetch(`/draws/${draw!.id}`, { method: 'DELETE' }),
+    onSuccess: () => { setShowDelete(false); setShowRedraw(false); invalidateAll() },
+  })
+
   const isLoading = loadingDraw || loadingMatches
   const loadError = drawsError ?? matchesError ?? registrationsError ?? resultsError
 
@@ -268,6 +276,16 @@ export function BracketView({
                 Ressortear
               </button>
             )}
+            {!draw.published && (
+              <button
+                type="button"
+                onClick={() => { resetDelete(); setShowDelete(true) }}
+                className="flex items-center gap-1.5 text-sm font-medium px-3 py-1 rounded-md transition-colors hover:bg-warning/10 text-warning"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Apagar chave
+              </button>
+            )}
             {/* Publicar / Despublicar */}
             <button
               onClick={() => togglePublish()}
@@ -287,6 +305,29 @@ export function BracketView({
           </div>
         </div>
       )}
+
+      <Dialog open={showDelete} onOpenChange={(open) => { if (!isDeleting) setShowDelete(open) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Apagar chave</DialogTitle>
+            <DialogDescription>
+              A chave desta categoria, com todas as partidas e resultados, será apagada. As inscrições continuam. Depois, gere a chave de novo.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && (
+            <p role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {deleteError.message}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setShowDelete(false)} disabled={isDeleting}>Cancelar</Button>
+            <Button type="button" variant="destructive" onClick={() => deleteDraw()} disabled={isDeleting}>
+              {isDeleting ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Apagando...</> : <><Trash2 className="h-4 w-4" aria-hidden="true" /> Apagar chave</>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Redraw confirmation panel — only shown when not published */}
       {showRedraw && draw && !draw.published && (

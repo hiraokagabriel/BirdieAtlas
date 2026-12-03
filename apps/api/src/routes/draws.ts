@@ -18,7 +18,7 @@ import { awardTournamentPoints } from '../services/ranking-engine.js'
 import { selectRegistrations } from '../db/registrations.js'
 import { publicRegistrations } from './registrations.js'
 import { compareCategoriesForPublication } from '../domain/bracket-order.js'
-import { findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE } from '../services/match-result.js'
+import { findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE, type Executor } from '../services/match-result.js'
 import { loadCourtsState } from '../services/courts.js'
 import { selectOpenQualifierSlots } from '../db/qualifier-slots.js'
 import { syncQualifierSlots } from '../services/qualifier-slots.js'
@@ -131,6 +131,26 @@ const categoryIdParams = z.object({ categoryId: z.string().trim().min(1) })
 const matchIdParams = z.object({ matchId: z.string().trim().min(1) })
 const tournamentIdParams = z.object({ tournamentId: z.string().trim().min(1) })
 
+/** Apaga as partidas da chave com resultados e placar ao vivo. Devolve as que estavam em andamento. */
+async function deleteDrawMatches(tx: Executor, drawId: string): Promise<string[]> {
+  const existing = await tx.select({ id: matches.id, status: matches.status }).from(matches).where(eq(matches.drawId, drawId))
+  const ids = existing.map((m) => m.id)
+  if (ids.length) {
+    await tx.delete(matchLiveStates).where(inArray(matchLiveStates.matchId, ids))
+    await tx.delete(matchResults).where(inArray(matchResults.matchId, ids))
+  }
+  await tx.delete(matches).where(eq(matches.drawId, drawId))
+  return existing.filter((m) => m.status === 'in_progress').map((m) => m.id)
+}
+
+/** Avisa o placar ao vivo que as partidas em andamento deixaram de existir. */
+async function announceCancelled(categoryId: string, matchIds: string[]): Promise<void> {
+  if (!matchIds.length) return
+  const [owner] = await db.select({ tournamentId: tournamentCategories.tournamentId })
+    .from(tournamentCategories).where(eq(tournamentCategories.id, categoryId))
+  if (owner) for (const id of matchIds) liveBus.publish(owner.tournamentId, { type: 'match-ended', matchId: id, reason: 'cancelled' })
+}
+
 export async function drawsRoutes(app: FastifyInstance) {
   app.get('/tournaments/categories/:categoryId/draws', async (request) => {
     const { categoryId } = categoryIdParams.parse(request.params)
@@ -186,14 +206,7 @@ export async function drawsRoutes(app: FastifyInstance) {
       const built = await buildCategoryMatchDefs(tx, drawId, draw.categoryId, confirmed, openSlots, body)
       if (!built.ok) return built
       const matchDefs = built.defs
-      const existingMatches = await tx.select({ id: matches.id, status: matches.status }).from(matches).where(eq(matches.drawId, drawId))
-      const matchIds = existingMatches.map((m) => m.id)
-      liveMatchIds = existingMatches.filter((m) => m.status === 'in_progress').map((m) => m.id)
-      if (matchIds.length) {
-        await tx.delete(matchLiveStates).where(inArray(matchLiveStates.matchId, matchIds))
-        await tx.delete(matchResults).where(inArray(matchResults.matchId, matchIds))
-      }
-      await tx.delete(matches).where(eq(matches.drawId, drawId))
+      liveMatchIds = await deleteDrawMatches(tx, drawId)
       await tx.insert(matches).values(matchDefs)
       // Mudou a chave: se esta categoria é origem de vagas, as categorias destino seguem o novo estado.
       await syncQualifierSlots(tx, draw.categoryId)
@@ -207,13 +220,34 @@ export async function drawsRoutes(app: FastifyInstance) {
     if (!outcome.ok) return reply.status(outcome.status ?? 422).send({ error: outcome.error, code: outcome.code })
     const updated = outcome.row
 
-    if (liveMatchIds.length) {
-      const [owner] = await db.select({ tournamentId: tournamentCategories.tournamentId })
-        .from(tournamentCategories).where(eq(tournamentCategories.id, draw.categoryId))
-      if (owner) for (const id of liveMatchIds) liveBus.publish(owner.tournamentId, { type: 'match-ended', matchId: id, reason: 'cancelled' })
-    }
+    await announceCancelled(draw.categoryId, liveMatchIds)
 
     return reply.status(200).send({ draw: updated, matchCount: outcome.matchCount, mode })
+  })
+
+  // Apaga a chave da categoria (partidas, resultados e placar ao vivo) para gerar de novo do zero.
+  // Mesmas travas do ressorteio: chave publicada (despublique antes) e torneio encerrado ou cancelado.
+  app.delete('/draws/:drawId', async (request, reply) => {
+    const { drawId } = drawIdParams.parse(request.params)
+    const result = await db.transaction(async (tx) => {
+      const [draw] = await tx.select().from(draws).where(eq(draws.id, drawId)).for('update')
+      if (!draw) return { status: 404, body: { error: 'Chave não encontrada.', code: 'DRAW_NOT_FOUND' } } as const
+      if (draw.published) {
+        return { status: 409, body: { error: 'Despublique a chave antes de apagá-la.', code: 'DRAW_PUBLISHED' } } as const
+      }
+      const owner = await findOwnerTournament(tx, draw.id)
+      if (owner && isTournamentLocked(owner.status)) {
+        return { status: 409, body: { error: TOURNAMENT_LOCKED_MESSAGE, code: 'TOURNAMENT_LOCKED' } } as const
+      }
+      const liveIds = await deleteDrawMatches(tx, drawId)
+      await tx.delete(draws).where(eq(draws.id, drawId))
+      // Sem chave, as categorias destino das vagas desta categoria voltam ao estado aberto.
+      await syncQualifierSlots(tx, draw.categoryId)
+      return { status: 204, categoryId: draw.categoryId, liveIds } as const
+    })
+    if (result.status !== 204) return reply.status(result.status).send(result.body)
+    await announceCancelled(result.categoryId, result.liveIds)
+    return reply.status(204).send()
   })
 
   app.post('/draws/:drawId/migrate-next-match-id', async (request) => {
