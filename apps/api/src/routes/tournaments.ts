@@ -46,6 +46,8 @@ const listTournamentsQuerySchema = paginationQuerySchema
     status: tournamentStatusSchema.optional(),
     // Fase C: também os torneios públicos dos filhos com vínculo aceito (só com public=true).
     children: z.enum(['true', 'false']).optional(),
+    // Ordem por data de início: mais recentes primeiro (padrão) ou mais antigos primeiro.
+    sort: z.enum(['asc', 'desc']).optional(),
   })
   .refine((query) => query.children !== 'true' || query.public === 'true', {
     message: 'children=true exige public=true.',
@@ -113,7 +115,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
           .from(tournaments)
           .innerJoin(tenants, eq(tournaments.tenantId, tenants.id))
           .where(where)
-          .orderBy(desc(tournaments.startDate), asc(tournaments.id))
+          .orderBy(query.sort === 'asc' ? asc(tournaments.startDate) : desc(tournaments.startDate), asc(tournaments.id))
           .limit(limit).offset(offset),
       async () => (await db.select({ total: count() }).from(tournaments).where(where))[0]?.total ?? 0,
     )
