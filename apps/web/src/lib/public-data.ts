@@ -27,9 +27,10 @@ export const loadTournaments = cache((tenant: string) =>
     const list = (status: string, sort: 'asc' | 'desc') =>
       apiFetch<Paginated<TournamentSummary>>(`/tournaments?public=true&children=true&pageSize=100&status=${status}&sort=${sort}`, { tenant })
     const pages = await Promise.all([
-      list('in_progress', 'asc'), list('in_progress', 'desc'), list('registration_open', 'asc'), list('registration_closed', 'asc'), list('completed', 'desc'),
+      list('in_progress', 'desc'), list('in_progress', 'asc'), list('registration_open', 'asc'), list('registration_closed', 'asc'), list('completed', 'desc'),
     ])
-    // Em andamento vem dos dois lados (mais antigos para "próximos", mais novos para "ao vivo"): sem repetir.
+    // Em andamento vem dos dois lados (mais antigos para "próximos", mais novos para "ao vivo"): sem repetir, os mais novos primeiro
+    // ("ao vivo" usa a ordem da lista).
     return [...new Map(pages.flatMap((page) => page.data).map((t) => [t.id, t])).values()]
   }),
 )
