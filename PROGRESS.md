@@ -10,6 +10,7 @@
 
 Tudo mesclado até #129; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo, só o que falta. O histórico está nas tabelas e no `git log`.
 
+- **Vagas de outra categoria (branch `feat/vaga-campeao-categoria`, PR a abrir):** a categoria de destino (eliminação simples) reserva vagas para colocados de outra categoria do torneio (`PATCH` da categoria com `qualifierSlots`, migration `0022`, `GET /tournaments/:id/qualifier-slots`, `API_CONTRACT_VERSION` 3). Preenchimento automático ao terminar a origem; bye quando o colocado já está inscrito ou a colocação é indefinida. Regras na especificação ("Configuração da categoria"). Falta aplicar a `0022` em produção pelo Deploy.
 - **Produção:** está no ar (Neon, Render, Vercel; [`docs/PRODUCAO.md`](docs/PRODUCAO.md)), e o workflow Deploy aplicou as migrations até `0021`. Faltam:
   - conferir os perfis em produção (lista em `/`, redirects para `/p/<perfil>`, PIN de admin do perfil padrão);
   - limpar os dados sintéticos de demonstração e recarregar o banco antes do uso real.
@@ -23,7 +24,6 @@ Tudo mesclado até #129; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo,
   - no PDF de todas as chaves (`/t/[slug]/chaves`), a de 64 vagas ainda ocupa mais de uma página (impressa sozinha, sai espelhada numa página);
   - as mensagens Zod do PATCH de categoria estão em inglês;
   - falta o clube nas linhas do ranking (API);
-  - a migration `0022_category_sort_order` (ordem das classes da grade) tem o mesmo número da `0022` da branch `feat/vaga-campeao-categoria`: quem mesclar por último gera de novo a sua;
   - falta a passada manual com leitor de tela (`docs/ACESSIBILIDADE_LEITOR_DE_TELA.md`).
 - **Armadilhas do ambiente local:**
   - se o CSS parecer velho (controles com 2 px), apague `apps/web/.next/dev` e reinicie;
@@ -180,3 +180,5 @@ Depois do plano: `finalPlacement` gravado no encerramento (PR #18) e lint do web
 | Item | Prioridade | Detalhe |
 |---|---|---|
 | Revisões por LLM do `security-guidance` desligadas | Baixa | `ENABLE_CODE_SECURITY_REVIEW=0` em `.claude/settings.json` para não gastar uso enquanto o projeto roda só localmente; só os avisos por padrão ficam ativos. Religar (apagar a variável) antes de colocar o projeto na internet |
+| Possível bug no `buildSlots` | Média | Cabeça 1 no slot 0 e cabeça 2 no slot `size-1`, mas `buildMatchDefs` pareia `slots[p-1]` x `slots[size-p]`: 1 e 2 se enfrentariam na 1ª partida. Conferir com teste antes de mexer (a branch das vagas não alterou `buildSlots` nem `buildMatchDefs`) |
+| `loadCategoryState` sem filtro de tenant | Média | Busca a categoria só pelo id, sem filtrar o tenant. Filtrar como as demais rotas (`assertInTenant`) |

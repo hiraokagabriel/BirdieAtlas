@@ -30,6 +30,7 @@ const ADMIN_ONLY_READS = new Set([
   '/registrations/tournament/:tournamentId',
   '/draws/matches/:matchId/result-history',
   '/tournaments/:id/registrations/export.csv',
+  '/tournaments/:id/qualifier-slots',
   '/tenant-links',
 ])
 

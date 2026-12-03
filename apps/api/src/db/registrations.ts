@@ -1,4 +1,4 @@
-import { and, asc, count, eq, isNull, type SQL } from 'drizzle-orm'
+import { and, asc, count, eq, isNotNull, isNull, or, type SQL } from 'drizzle-orm'
 import { db } from './index.js'
 import { pairs, tournamentCategories, tournamentRegistrations } from './schema.js'
 
@@ -27,8 +27,13 @@ export interface RegistrationQueryOptions {
   executor?: Executor
 }
 
+/** Vaga de outra categoria (sem atleta nem dupla) não é inscrição: fica de fora destas consultas. */
 function whereClause(where: SQL | undefined, options: RegistrationQueryOptions) {
-  return and(where, options.includeDeleted ? undefined : isNull(tournamentRegistrations.deletedAt))
+  return and(
+    where,
+    options.includeDeleted ? undefined : isNull(tournamentRegistrations.deletedAt),
+    or(isNotNull(tournamentRegistrations.athleteId), isNotNull(tournamentRegistrations.pairId)),
+  )
 }
 
 /** `where` pode referenciar `tournamentRegistrations`, `tournamentCategories` e `pairs`. */

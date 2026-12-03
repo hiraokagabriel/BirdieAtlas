@@ -4,9 +4,9 @@ import { profilePath } from '@/lib/profile'
 import { useProfileSlug } from '@/lib/use-profile-slug'
 import { useState } from 'react'
 import Link from 'next/link'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TOURNAMENT_LEVELS, TOURNAMENT_LEVEL_LABELS as LEVEL_LABELS, type TournamentLevel } from '@birdie-atlas/validators'
-import { scoringLabel, type CategoryDrawConfig } from '@birdie-atlas/validators'
+import { isFeminineDiscipline, maxQualifierSlotsFor, scoringLabel, type CategoryDrawConfig } from '@birdie-atlas/validators'
 import { apiFetch } from '@/lib/api'
 import { Save, Plus, Check, AlertTriangle, Pencil, Trash2 } from 'lucide-react'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
@@ -28,7 +28,12 @@ type Category = {
   id: string; name: string; discipline: string; maxEntries: number | null; seedCount: number; drawType?: string
   pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null
   courts?: number[] | null
+  qualifierSourceCategoryId?: string | null; qualifierSlotCount?: number | null
 }
+
+/** "Campeão", "Campeão e vice", "até o 3º": o que as vagas reservadas pedem da categoria de origem. */
+function slotCountName(n: number, fem: boolean) { const c = fem ? 'Campeã' : 'Campeão'; return n === 1 ? c : n === 2 ? `${c} e vice` : `até ${fem ? 'a' : 'o'} ${n}${fem ? 'ª' : 'º'}` }
+function slotCountOption(n: number, fem: boolean) { return `${n} — ${slotCountName(n, fem)}` }
 
 const inputCls = FIELD_CONTROL_CLASS
 const selectCls = `${FIELD_CONTROL_CLASS} cursor-pointer`
@@ -190,6 +195,9 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
                       DRAW_TYPE_LABELS[cat.drawType ?? 'single_elimination'],
                       cat.pointsPerSet && cat.setPointCap && cat.setsToWin ? scoringLabel({ pointsPerSet: cat.pointsPerSet, setPointCap: cat.setPointCap, setsToWin: cat.setsToWin }) : null,
                       cat.maxEntries ? `máx ${cat.maxEntries}` : null,
+                      cat.qualifierSlotCount && cat.qualifierSourceCategoryId
+                        ? `Vagas: ${slotCountName(cat.qualifierSlotCount, isFeminineDiscipline(cat.discipline))} de ${categories.find((c) => c.id === cat.qualifierSourceCategoryId)?.name ?? 'outra categoria'}`
+                        : null,
                     ].filter(Boolean).join(' · ')}
                   </p>
                 </div>
@@ -222,7 +230,7 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
             </button>
           </div>
         </div>
-        <EditCategoryDialog category={editing} courtCount={tournament.courtCount ?? null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onRefresh() }} />
+        <EditCategoryDialog category={editing} categories={categories} tournamentId={tournament.id} courtCount={tournament.courtCount ?? null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onRefresh() }} />
         <DeleteCategoryDialog category={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); onRefresh() }} />
       </section>
 
@@ -248,23 +256,41 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
 }
 
 /** Edição da categoria: os mesmos campos da criação; a API recusa o que não pode mudar (formato com chave, pontuação com resultado). */
-function EditCategoryDialog({ category, courtCount, onClose, onSaved }: { category: Category | null; courtCount: number | null; onClose: () => void; onSaved: () => void }) {
+function EditCategoryDialog({ category, categories, tournamentId, courtCount, onClose, onSaved }: { category: Category | null; categories: Category[]; tournamentId: string; courtCount: number | null; onClose: () => void; onSaved: () => void }) {
   const [value, setValue] = useState<CategoryFormValue | null>(null)
   const [errors, setErrors] = useState<CategoryFormErrors>({})
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
   const [courtsOn, setCourtsOn] = useState(false)
   const [courts, setCourts] = useState<number[]>([])
   const [courtsError, setCourtsError] = useState<string | null>(null)
+  const [qualOn, setQualOn] = useState(false)
+  const [qualSource, setQualSource] = useState('')
+  const [qualCount, setQualCount] = useState('1')
+  const [qualError, setQualError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
   if (category && loadedFor !== category.id) {
     setLoadedFor(category.id)
     setValue(fromCategory(category))
     setErrors({})
     setCourtsOn(!!category.courts)
     setCourts((category.courts ?? []).filter((n) => courtCount === null || n <= courtCount))
+    setQualOn(!!category.qualifierSourceCategoryId)
+    setQualSource(category.qualifierSourceCategoryId ?? '')
+    setQualCount(String(category.qualifierSlotCount ?? 1))
+    setQualError(null)
   }
+  const sources = categories.filter((c) => c.id !== category?.id && c.discipline === category?.discipline)
+  const sourceMax = maxQualifierSlotsFor(sources.find((c) => c.id === qualSource)?.drawType ?? 'single_elimination')
+  const singleElim = value?.drawType === 'single_elimination'
+  const { data: draws } = useQuery({
+    queryKey: ['draws', category?.id],
+    queryFn: () => apiFetch<unknown[]>(`/tournaments/categories/${category!.id}/draws`),
+    enabled: !!category,
+  })
+  const hasDraw = (draws?.length ?? 0) > 0
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => apiFetch(`/tournaments/categories/${category!.id}`, { method: 'PATCH', json: body }),
-    onSuccess: () => { setLoadedFor(null); onSaved() },
+    onSuccess: () => { setLoadedFor(null); queryClient.invalidateQueries({ queryKey: ['qualifier-slots', tournamentId] }); onSaved() },
   })
   function close() { setLoadedFor(null); save.reset(); onClose() }
   function submit() {
@@ -273,16 +299,22 @@ function EditCategoryDialog({ category, courtCount, onClose, onSaved }: { catego
     setErrors(parsed.ok ? {} : parsed.errors)
     const noCourts = courtsOn && courts.length === 0
     setCourtsError(noCourts ? 'Escolha ao menos uma quadra.' : null)
-    if (!parsed.ok || noCourts) return
+    const qualMissing = qualOn && singleElim && (!qualSource || !(Number(qualCount) >= 1 && Number(qualCount) <= sourceMax))
+    setQualError(qualMissing ? (qualSource ? `Essa categoria comporta de 1 a ${sourceMax} vagas.` : 'Escolha a categoria de origem.') : null)
+    if (!parsed.ok || noCourts || qualMissing) return
     // A disciplina não muda na edição (a API recusa o campo).
     const body: Record<string, unknown> = { ...parsed.body, courts: courtsOn ? [...courts].sort((a, b) => a - b) : null }
+    // Só envia as vagas quando mudaram; fora de eliminação simples a API recusa (422) e o erro aparece no diálogo.
+    const wanted = qualOn ? { sourceCategoryId: qualSource, count: Number(qualCount) } : null
+    const before = category?.qualifierSourceCategoryId ? { sourceCategoryId: category.qualifierSourceCategoryId, count: category.qualifierSlotCount ?? 1 } : null
+    if (wanted?.sourceCategoryId !== before?.sourceCategoryId || wanted?.count !== before?.count) body.qualifierSlots = wanted
     delete body.discipline
     save.mutate(body)
   }
   return (
     <Dialog open={!!category} onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-2xl">
-        <form onSubmit={(e) => { e.preventDefault(); submit() }} noValidate className="grid gap-4">
+        <form onSubmit={(e) => { e.preventDefault(); submit() }} noValidate className="grid gap-4 pb-4">
           <DialogHeader>
             <DialogTitle>Editar categoria</DialogTitle>
             <DialogDescription>{category?.name}</DialogDescription>
@@ -321,6 +353,49 @@ function EditCategoryDialog({ category, courtCount, onClose, onSaved }: { catego
               </fieldset>
             ))}
             {courtsError && <p id="category-courts-error" role="alert" className="text-xs font-medium text-destructive">{courtsError}</p>}
+          </fieldset>
+          <fieldset className="space-y-2 border-t border-border pt-4">
+            <legend className="mb-2 p-0 text-sm font-semibold">Vagas de outra categoria</legend>
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={qualOn}
+                disabled={!singleElim || hasDraw}
+                onChange={(e) => { setQualOn(e.target.checked); setQualError(null) }}
+                className="mt-0.5 size-4 rounded accent-primary"
+              />
+              <span>
+                <span className="font-medium">Reservar vagas para colocados de outra categoria</span>
+                <span className="block text-xs text-muted-foreground">
+                  {hasDraw
+                    ? 'A chave desta categoria já foi sorteada.'
+                    : singleElim
+                    ? 'As vagas entram no sorteio e ficam abertas até a outra categoria terminar. Para mudar depois de sorteada, refaça o sorteio.'
+                    : 'Disponível só em eliminação simples.'}
+                </span>
+              </span>
+            </label>
+            {qualOn && singleElim && !hasDraw && (sources.length === 0 ? (
+              <p role="status" className="text-xs font-medium text-warning">Não há outra categoria da mesma disciplina neste torneio.</p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Categoria de origem" muted error={qualError && !qualSource ? qualError : undefined}>
+                  {(props) => (
+                    <select {...props} value={qualSource} onChange={(e) => { setQualSource(e.target.value); setQualCount('1'); setQualError(null) }} className={selectCls}>
+                      <option value="">Selecionar...</option>
+                      {sources.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  )}
+                </Field>
+                <Field label="Quantas vagas" muted error={qualError && qualSource ? qualError : undefined}>
+                  {(props) => (
+                    <select {...props} value={qualCount} disabled={!qualSource} onChange={(e) => { setQualCount(e.target.value); setQualError(null) }} className={selectCls}>
+                      {Array.from({ length: sourceMax }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{slotCountOption(n, isFeminineDiscipline(category?.discipline ?? ''))}</option>)}
+                    </select>
+                  )}
+                </Field>
+              </div>
+            ))}
           </fieldset>
           {save.isError && <p role="alert" className="text-sm font-medium text-destructive">{save.error.message}</p>}
           {/* Fixo no fim do diálogo: no celular o formulário rola e o botão continua à vista. */}

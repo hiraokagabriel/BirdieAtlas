@@ -27,6 +27,12 @@ type Category = {
 
 type Registration = RegistrationResponse
 
+type QualifierSlot = {
+  registrationId: string; categoryId: string; sourceCategoryId: string; sourceCategoryName: string
+  placement: number; label: string; state: 'open' | 'filled' | 'void'
+  participantName: string | null; notes: string | null
+}
+
 const STATUS_BADGE: Record<RegistrationStatus, { label: string; className: string }> = {
   pending: { label: 'Pendente', className: 'bg-warning/10 text-warning' },
   approved: { label: 'Aprovada', className: 'bg-success/10 text-success' },
@@ -114,6 +120,13 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
     enabled: !!activeCategoryId,
   })
   const registrations = data?.data ?? []
+
+  // Vagas reservadas para colocados de outra categoria; sem vagas na categoria, o bloco some.
+  const slotsQuery = useQuery<QualifierSlot[]>({
+    queryKey: ['qualifier-slots', tournamentId],
+    queryFn: () => apiFetch(`/tournaments/${tournamentId}/qualifier-slots`),
+  })
+  const categorySlots = (slotsQuery.data ?? []).filter((s) => s.categoryId === activeCategoryId)
   const approvedCount = registrations.filter((r) => r.status === 'approved').length
   const checkedInCount = registrations.filter((r) => r.status === 'approved' && r.checkedInAt !== null).length
   const total = data?.pagination.total ?? 0
@@ -237,6 +250,29 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
         onReorder={onReorderCategories}
         reordering={reorderingCategories}
       />
+
+      {slotsQuery.isLoading ? (
+        <p role="status" className="text-xs text-muted-foreground">Carregando vagas de outra categoria...</p>
+      ) : slotsQuery.isError && loadError ? null : slotsQuery.isError ? (
+        <div className="space-y-2">
+          <ErrorNotice>Não foi possível carregar as vagas de outra categoria: {slotsQuery.error.message}</ErrorNotice>
+          <Button type="button" variant="outline" onClick={() => void slotsQuery.refetch()}>Tentar de novo</Button>
+        </div>
+      ) : categorySlots.length > 0 && (
+        <section aria-labelledby="qualifier-slots-title" className="rounded-xl border border-border px-4 py-3 space-y-2">
+          <h3 id="qualifier-slots-title" className="text-sm font-semibold">Vagas de outra categoria</h3>
+          <ul className="space-y-1.5">
+            {categorySlots.map((slot) => (
+              <li key={slot.registrationId} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                <span className="font-medium">{slot.label}</span>
+                {slot.state === 'open' && <span className="inline-flex h-5.5 items-center rounded-sm bg-muted px-2 text-xs text-muted-foreground">A definir</span>}
+                {slot.state === 'filled' && <span className="inline-flex h-5.5 items-center rounded-sm bg-success/10 px-2 text-xs text-success">Preenchida: {slot.participantName}</span>}
+                {slot.state === 'void' && <span className="inline-flex h-5.5 items-center rounded-sm bg-warning/10 px-2 text-xs text-warning">Virou bye: {slot.notes}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Tabela de inscritos */}
       <div className="rounded-xl border border-border overflow-hidden">

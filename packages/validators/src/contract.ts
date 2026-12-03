@@ -4,5 +4,5 @@
  * `x-api-contract`; o web compara com o dele e avisa quando os dois estão em versões diferentes (deploy fora de
  * ordem), em vez de falhar em silêncio.
  */
-export const API_CONTRACT_VERSION = 2
+export const API_CONTRACT_VERSION = 3
 export const API_CONTRACT_HEADER = 'x-api-contract'

@@ -1,0 +1,9 @@
+ALTER TABLE "tournament_registrations" DROP CONSTRAINT "registrations_athlete_xor_pair";--> statement-breakpoint
+ALTER TABLE "tournament_categories" ADD COLUMN "qualifier_source_category_id" text;--> statement-breakpoint
+ALTER TABLE "tournament_categories" ADD COLUMN "qualifier_slot_count" integer;--> statement-breakpoint
+ALTER TABLE "tournament_registrations" ADD COLUMN "qualifier_placement" integer;--> statement-breakpoint
+ALTER TABLE "tournament_categories" ADD CONSTRAINT "tournament_categories_qualifier_source_category_id_tournament_categories_id_fk" FOREIGN KEY ("qualifier_source_category_id") REFERENCES "public"."tournament_categories"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "categories_qualifier_source_idx" ON "tournament_categories" USING btree ("qualifier_source_category_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "registrations_category_qualifier_unique" ON "tournament_registrations" USING btree ("category_id","qualifier_placement") WHERE deleted_at IS NULL AND qualifier_placement IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "tournament_categories" ADD CONSTRAINT "categories_qualifier_pair" CHECK (("tournament_categories"."qualifier_source_category_id" IS NULL AND "tournament_categories"."qualifier_slot_count" IS NULL) OR ("tournament_categories"."qualifier_source_category_id" IS NOT NULL AND "tournament_categories"."qualifier_slot_count" BETWEEN 1 AND 8 AND "tournament_categories"."qualifier_source_category_id" <> "tournament_categories"."id"));--> statement-breakpoint
+ALTER TABLE "tournament_registrations" ADD CONSTRAINT "registrations_athlete_xor_pair" CHECK ((("tournament_registrations"."athlete_id" IS NULL) <> ("tournament_registrations"."pair_id" IS NULL)) OR ("tournament_registrations"."qualifier_placement" IS NOT NULL AND "tournament_registrations"."athlete_id" IS NULL AND "tournament_registrations"."pair_id" IS NULL));

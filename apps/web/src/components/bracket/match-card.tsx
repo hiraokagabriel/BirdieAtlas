@@ -59,6 +59,13 @@ function ParticipantName({ slot, link }: { slot: SlotView; link: boolean }) {
   const perfil = useProfileSlug()
   if (slot.kind === 'bye') return <span className="truncate text-sm italic">BYE</span>
   if (slot.kind === 'tbd') return <span className="truncate text-sm italic">A definir</span>
+  if (slot.athletes.length === 1 && slot.athletes[0].id === null && slot.athletes[0].name !== 'Participante') {
+    return (
+      <span className="min-w-0 text-sm leading-tight">
+        {slot.athletes[0].name} <span className="italic text-muted-foreground">— a definir</span>
+      </span>
+    )
+  }
   return (
     <span className="min-w-0 truncate text-sm">
       {slot.athletes.map((athlete, index) => (
@@ -97,7 +104,7 @@ function SlotRow({
   return (
     <span
       className={cn(
-        'flex h-10 items-center gap-2 border-l-[3px] px-2.5',
+        'flex min-h-10 items-center gap-2 border-l-[3px] px-2.5 py-0.5',
         state === 'winner' ? 'border-primary bg-primary/10 font-semibold text-foreground' : 'border-transparent',
         state === 'loser' && 'text-muted-foreground',
         state === 'open' && !placeholder && 'text-foreground',

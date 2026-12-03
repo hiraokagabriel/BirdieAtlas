@@ -159,8 +159,15 @@
     {
       "idx": 22,
       "version": "7",
-      "when": 1796246872398,
-      "tag": "0022_category_sort_order",
+      "when": 1796246388599,
+      "tag": "0022_qualifier_slots",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796269613260,
+      "tag": "0023_category_sort_order",
       "breakpoints": true
     }
   ]

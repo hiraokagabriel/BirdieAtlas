@@ -4,6 +4,7 @@ import { autoScheduleBodySchema, utcOffsetMinutesFromIso, type AutoScheduleBody 
 import { db } from '../db/index.js'
 import { athletes, draws, matches, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
 import { selectRegistrations } from '../db/registrations.js'
+import { qualifierLabels } from '../db/qualifier-slots.js'
 import { planSchedule, resolveDayWindowMinutes, matchRoundLabel, type ScheduleMatch } from '../domain/schedule.js'
 
 // Agenda automática: propõe (dryRun) ou grava (dryRun: false) o horário estimado das partidas do
@@ -96,10 +97,12 @@ async function runAutoSchedule(ex: Executor, tournamentId: string, body: AutoSch
     ? await ex.select({ id: athletes.id, name: athletes.name }).from(athletes).where(inArray(athletes.id, athleteIds))
     : []
   const nameById = new Map(athleteRows.map((a) => [a.id, a.name]))
+  // Vaga aberta não tem atleta: o lado mostra o rótulo da vaga ("Campeão de Simples A").
+  const slotLabels = await qualifierLabels(ex, registrationIds.filter((id) => !athletesByRegistrationId.has(id)))
   const participantName = (registrationId: string | null): string | null => {
     if (!registrationId) return null
     const ids = athletesByRegistrationId.get(registrationId)
-    if (!ids) return null
+    if (!ids) return slotLabels.get(registrationId) ?? null
     return ids.map((id) => nameById.get(id) ?? '?').join(' / ')
   }
 

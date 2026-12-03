@@ -28,8 +28,9 @@ type Match = {
   scheduledAt: string | null; courtNumber: number | null; nextMatchId: string | null
 }
 type Registration = {
-  id: string; athleteId: string; athlete2Id: string | null; seed: number | null
+  id: string; athleteId: string | null; athlete2Id: string | null; seed: number | null
   athleteName: string | null; athlete2Name: string | null
+  qualifierLabel?: string | null
 }
 
 type Props = {
@@ -46,13 +47,17 @@ function getAthleteLabel(regId: string | null, regs: Registration[]): string {
   if (!regId) return 'A definir'
   const reg = regs.find((r) => r.id === regId)
   if (!reg) return '?'
+  if (reg.athleteId === null) return reg.qualifierLabel ?? 'A definir'
   return reg.athlete2Id ? `${reg.athleteName ?? '?'} / ${reg.athlete2Name ?? '?'}` : (reg.athleteName ?? '?')
 }
 
 /** Lado da partida: nomes (com link quando `href` vem) ou "A definir". */
 function SideNames({ regId, regs, href }: { regId: string | null; regs: Registration[]; href: ((id: string) => string) | undefined }) {
   const reg = regId ? regs.find((r) => r.id === regId) : undefined
-  if (!reg || !href) return <span className="font-medium">{getAthleteLabel(regId, regs)}</span>
+  if (reg && reg.athleteId === null && reg.qualifierLabel) {
+    return <span className="font-medium">{reg.qualifierLabel} <span className="font-normal text-muted-foreground">— a definir</span></span>
+  }
+  if (!reg || !href || reg.athleteId === null) return <span className="font-medium">{getAthleteLabel(regId, regs)}</span>
   const people = [{ id: reg.athleteId, name: reg.athleteName ?? '?' }, ...(reg.athlete2Id ? [{ id: reg.athlete2Id, name: reg.athlete2Name ?? '?' }] : [])]
   return (
     <span className="font-medium">

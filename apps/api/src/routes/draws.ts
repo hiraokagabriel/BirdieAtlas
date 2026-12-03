@@ -5,7 +5,7 @@ import { eq, and, asc, desc, inArray, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COURTS } from '@birdie-atlas/validators'
 import { randomUUID } from 'crypto'
-import { buildMatchDefs, buildSlots, type MatchDef } from '../domain/bracket.js'
+import { buildMatchDefs, buildSlots, placeQualifierSlots, type MatchDef } from '../domain/bracket.js'
 import { buildRoundRobinMatchDefs, computeRoundRobinStandings } from '../domain/round-robin.js'
 import { buildDoubleEliminationDefs, planDoubleElimination } from '../domain/double-elimination.js'
 import {
@@ -20,6 +20,8 @@ import { publicRegistrations } from './registrations.js'
 import { compareCategoriesForPublication } from '../domain/bracket-order.js'
 import { findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE } from '../services/match-result.js'
 import { loadCourtsState } from '../services/courts.js'
+import { selectOpenQualifierSlots } from '../db/qualifier-slots.js'
+import { syncQualifierSlots } from '../services/qualifier-slots.js'
 import { checkCall } from '../domain/courts.js'
 import { getLiveMatchView, liveBus } from '../services/live-match.js'
 
@@ -35,7 +37,7 @@ const scheduleMatchSchema = z.object({
 
 type BuiltDraw =
   | { ok: true; defs: MatchDef[]; config: GroupConfig | { rounds: number } | { reset: boolean } | null }
-  | { ok: false; status?: 404; error: string; code: 'INVALID_GROUP_CONFIG' | 'INVALID_SWISS_CONFIG' | 'INVALID_DOUBLE_ELIMINATION_CONFIG' | 'CATEGORY_NOT_FOUND' }
+  | { ok: false; status?: 404 | 422; error: string; code: 'INVALID_GROUP_CONFIG' | 'INVALID_SWISS_CONFIG' | 'INVALID_DOUBLE_ELIMINATION_CONFIG' | 'CATEGORY_NOT_FOUND' | 'QUALIFIER_SLOTS_UNPLACEABLE' }
 
 type DrawTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
@@ -45,6 +47,8 @@ async function buildCategoryMatchDefs(
   drawId: string,
   categoryId: string,
   confirmed: { id: string; seed: number | null }[],
+  // Vagas de outra categoria: entram como inscritos sem cabeça e nunca recebem bye nem enfrentam outra vaga.
+  openSlots: { id: string; seed: null }[],
   requested: {
     mode: 'random' | 'seeded'
     groupCount?: number | undefined
@@ -99,7 +103,15 @@ async function buildCategoryMatchDefs(
       : [...confirmed].sort(() => Math.random() - 0.5)
     return { ok: true, defs: buildRoundRobinMatchDefs(drawId, ordered.map((r) => r.id)), config: null }
   }
-  return { ok: true, defs: buildMatchDefs(drawId, buildSlots(confirmed, mode)), config: null }
+  const slots = placeQualifierSlots(
+    buildSlots([...confirmed, ...openSlots], mode),
+    openSlots.map((s) => s.id),
+    mode === 'seeded' ? confirmed.filter((r) => r.seed !== null).map((r) => r.id) : [],
+  )
+  if (!slots) {
+    return { ok: false, status: 422, error: 'Não há inscritos suficientes para que cada vaga de outra categoria tenha adversário.', code: 'QUALIFIER_SLOTS_UNPLACEABLE' }
+  }
+  return { ok: true, defs: buildMatchDefs(drawId, slots), config: null }
 }
 
 const generateDrawSchema = z.object({
@@ -131,11 +143,12 @@ export async function drawsRoutes(app: FastifyInstance) {
     const { mode } = body
 
     const confirmed = await selectRegistrations(and(eq(tournamentRegistrations.categoryId, categoryId), eq(tournamentRegistrations.status, 'approved')))
-    if (confirmed.length < 2) return reply.status(400).send({ error: 'Need at least 2 approved registrations' })
+    const openSlots = await selectOpenQualifierSlots(db, categoryId)
+    if (confirmed.length + openSlots.length < 2) return reply.status(400).send({ error: 'Need at least 2 approved registrations' })
 
     const drawId = randomUUID()
     const outcome = await db.transaction(async (tx) => {
-      const built = await buildCategoryMatchDefs(tx, drawId, categoryId, confirmed, body)
+      const built = await buildCategoryMatchDefs(tx, drawId, categoryId, confirmed, openSlots, body)
       if (!built.ok) return built
       const [row] = await tx.insert(draws).values({ id: drawId, categoryId, drawMode: mode, config: built.config }).returning()
       await tx.insert(matches).values(built.defs)
@@ -163,13 +176,14 @@ export async function drawsRoutes(app: FastifyInstance) {
 
     // Valida antes de apagar: uma refação que falha não pode destruir a chave atual.
     const confirmed = await selectRegistrations(and(eq(tournamentRegistrations.categoryId, draw.categoryId), eq(tournamentRegistrations.status, 'approved')))
-    if (confirmed.length < 2) return reply.status(400).send({ error: 'Need at least 2 approved registrations' })
+    const openSlots = await selectOpenQualifierSlots(db, draw.categoryId)
+    if (confirmed.length + openSlots.length < 2) return reply.status(400).send({ error: 'Need at least 2 approved registrations' })
 
     // Apagar a chave antiga e gravar a nova é uma operação só: ou troca inteira, ou nada.
     // A chave nova é montada (e validada) antes de apagar a atual, com a categoria travada.
     let liveMatchIds: string[] = []
     const outcome = await db.transaction(async (tx) => {
-      const built = await buildCategoryMatchDefs(tx, drawId, draw.categoryId, confirmed, body)
+      const built = await buildCategoryMatchDefs(tx, drawId, draw.categoryId, confirmed, openSlots, body)
       if (!built.ok) return built
       const matchDefs = built.defs
       const existingMatches = await tx.select({ id: matches.id, status: matches.status }).from(matches).where(eq(matches.drawId, drawId))
@@ -181,6 +195,8 @@ export async function drawsRoutes(app: FastifyInstance) {
       }
       await tx.delete(matches).where(eq(matches.drawId, drawId))
       await tx.insert(matches).values(matchDefs)
+      // Mudou a chave: se esta categoria é origem de vagas, as categorias destino seguem o novo estado.
+      await syncQualifierSlots(tx, draw.categoryId)
 
       const [row] = await tx.update(draws)
         .set({ drawMode: mode, config: built.config, published: false, generatedAt: new Date(), updatedAt: new Date() })
