@@ -141,8 +141,8 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
   // Busca no servidor já filtrada pelo gênero permitido em cada slot
   const g1 = allowedGender1(discipline)
   const g2 = allowedGender2(discipline, athlete1?.gender ?? '')
-  const slot1 = useAthleteSearch(search, g1 === 'any' ? undefined : g1)
-  const slot2 = useAthleteSearch(search, g2 === 'any' ? undefined : g2)
+  const slot1 = useAthleteSearch(search, g1 === 'any' ? undefined : g1, { includeGuests: true })
+  const slot2 = useAthleteSearch(search, g2 === 'any' ? undefined : g2, { includeGuests: true })
 
   const athletesForSlot1 = slot1.athletes.filter((a) => !registeredAthleteIds.has(a.id))
   const athletesForSlot2 = slot2.athletes.filter(
@@ -319,7 +319,7 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
             <Field
               label="Buscar atleta"
               muted
-              hint={searchTruncated ? `Mostrando os ${ATHLETE_SEARCH_LIMIT} primeiros resultados. Refine a busca para encontrar outros atletas.` : undefined}
+              hint={searchTruncated ? `Mostrando os ${ATHLETE_SEARCH_LIMIT} primeiros resultados. Refine a busca para encontrar outros atletas.` : 'Com 3 letras ou mais, a busca também mostra os jogadores avulsos já inscritos em amistosos.'}
             >
               {(props) => (
                 <input

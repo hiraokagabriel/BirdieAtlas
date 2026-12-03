@@ -29,9 +29,26 @@ export function useDebounced<T>(value: T, delayMs: number): T {
   return debounced
 }
 
-/** Busca de atletas no servidor para pickers (nome, filtro opcional de gênero). */
-export function useAthleteSearch(search: string, gender?: 'M' | 'F') {
+/** A partir deste tamanho a busca também traz os avulsos (jogadores de amistoso já inscritos). */
+export const GUEST_SEARCH_MIN_LENGTH = 3
+
+/**
+ * Busca de atletas no servidor para pickers (nome, filtro opcional de gênero).
+ * Com `includeGuests`, termos de 3+ letras também buscam os avulsos do perfil, listados depois dos cadastrados.
+ */
+export function useAthleteSearch(search: string, gender?: 'M' | 'F', options: { includeGuests?: boolean } = {}) {
   const term = useDebounced(search.trim(), 250)
+  const searchGuests = Boolean(options.includeGuests) && term.length >= GUEST_SEARCH_MIN_LENGTH
+
+  const guestQuery = useQuery({
+    queryKey: ['athletes', 'search', 'guest', term, gender ?? 'any'],
+    queryFn: () => {
+      const params = new URLSearchParams({ pageSize: String(ATHLETE_SEARCH_LIMIT), guest: 'true', search: term })
+      if (gender) params.set('gender', gender)
+      return apiFetch<Paginated<AthleteOption>>(`/athletes?${params}`)
+    },
+    enabled: searchGuests,
+  })
 
   const query = useQuery({
     queryKey: ['athletes', 'search', term, gender ?? 'any'],
@@ -44,10 +61,11 @@ export function useAthleteSearch(search: string, gender?: 'M' | 'F') {
     placeholderData: keepPreviousData,
   })
 
+  const guests = searchGuests ? guestQuery.data?.data ?? [] : []
   return {
-    athletes: query.data?.data ?? [],
+    athletes: [...(query.data?.data ?? []), ...guests],
     total: query.data?.pagination.total ?? 0,
-    isLoading: query.isLoading,
-    error: query.error,
+    isLoading: query.isLoading || (searchGuests && guestQuery.isLoading),
+    error: query.error ?? (searchGuests ? guestQuery.error : null),
   }
 }
