@@ -487,3 +487,58 @@ describe('roundLabel', () => {
     expect([1, 2, 3, 4, 5].map(roundLabel)).toEqual(['Final', 'Semifinal', 'Quartas de final', 'Oitavas de final', 'Rodada 5'])
   })
 })
+
+describe('planSchedule: duração por partida, pausas, quadras e filtro', () => {
+  const find = (r: ScheduleResult, id: string) => r.assignments.find((a) => a.matchId === id)!
+
+  it('cada partida usa a sua duração: a final começa quando a semifinal acaba, com a duração dela', () => {
+    const ms = bracket('d', ['r1', 'r2', 'r3', 'r4'])
+    const final = ms.find((m) => m.round === 1)!
+    const r = plan({ matches: ms, courts: 2, matchMinutes: 30, durationOf: (m) => (m.round === 1 ? 60 : 20) })
+    // semifinais (20 min) em paralelo às 09:00; a final começa às 09:20.
+    expect(hhmm(find(r, final.id).scheduledAt)).toBe('09:20')
+    // a próxima partida na mesma quadra respeita os 60 min da final
+    const next = plan({ matches: [...ms, ...bracket('e', ['r5', 'r6'])], courts: 1, durationOf: (m) => (m.drawId === 'd' ? 60 : 15) })
+    const times = next.assignments.map((a) => hhmm(a.scheduledAt))
+    expect(times).toEqual([...times].sort())
+  })
+
+  it('pausa: partida que atravessaria o almoço começa depois dele', () => {
+    const ms = bracket('d', ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8'])
+    const first = ms.filter((m) => m.round === 3)
+    const r = plan({ matches: first, startAt: at('11:00'), matchMinutes: 60, breaks: [{ startMin: 12 * 60, endMin: 13 * 60 }] })
+    expect(r.assignments.map((a) => hhmm(a.scheduledAt))).toEqual(['11:00', '13:00', '14:00', '15:00'])
+  })
+
+  it('quadras por categoria: usa só as quadras permitidas', () => {
+    const a = bracket('a', ['r1', 'r2'])
+    const b = bracket('b', ['r3', 'r4'])
+    const r = plan({ matches: [...a, ...b], courts: 3, courtsOf: (m) => (m.drawId === 'a' ? [3] : [1, 2]) })
+    expect(find(r, a[0]!.id).courtNumber).toBe(3)
+    expect([1, 2]).toContain(find(r, b[0]!.id).courtNumber)
+  })
+
+  it('filtro: só planeja as partidas escolhidas e as demais ficam sem horário', () => {
+    const a = bracket('a', ['r1', 'r2'])
+    const b = bracket('b', ['r3', 'r4'])
+    const r = plan({ matches: [...a, ...b], only: new Set(b.map((m) => m.id)) })
+    expect(r.assignments.map((x) => x.matchId)).toEqual([b[0]!.id])
+    expect(r.unscheduled).toEqual([])
+  })
+
+  it('filtro: partida fora do filtro que já tem horário continua ocupando a quadra', () => {
+    const a = bracket('a', ['r1', 'r2'])
+    const b = bracket('b', ['r3', 'r4'])
+    const fixed = { ...a[0]!, scheduledAt: T0 }
+    const r = plan({ matches: [fixed, ...b], reschedule: true, only: new Set(b.map((m) => m.id)) })
+    expect(hhmm(find(r, b[0]!.id).scheduledAt)).toBe('09:30')
+  })
+
+  it('janela diária menor que a partida mais longa: só ela fica sem horário', () => {
+    const a = bracket('a', ['r1', 'r2'])
+    const b = bracket('b', ['r3', 'r4'])
+    const r = plan({ matches: [...a, ...b], dayStartsAt: '09:00', dayEndsAt: '09:45', durationOf: (m) => (m.drawId === 'a' ? 60 : 30) })
+    expect(r.unscheduled).toEqual([{ matchId: a[0]!.id, reason: REASON_WINDOW }])
+    expect(r.assignments).toHaveLength(1)
+  })
+})

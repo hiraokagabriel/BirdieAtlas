@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
-import { autoScheduleBodySchema, utcOffsetMinutesFromIso, type AutoScheduleBody } from '@birdie-atlas/validators'
+import { autoScheduleBodySchema, estimateMatchMinutes, parseTimeOfDay, scoringOfMatch, utcOffsetMinutesFromIso, type AutoScheduleBody } from '@birdie-atlas/validators'
 import { db } from '../db/index.js'
 import { athletes, draws, matches, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
 import { selectRegistrations } from '../db/registrations.js'
@@ -120,6 +120,38 @@ async function runAutoSchedule(ex: Executor, tournamentId: string, body: AutoSch
     courtNumber: m.courtNumber,
   }))
 
+  const categoryById = new Map(categories.map((c) => [c.id, c]))
+  const categoryOfDraw = new Map(activeDraws.map((d) => [d.id, categoryById.get(d.categoryId)!]))
+  const stageOf = new Map(matchRows.map((m) => [m.id, m.stage]))
+  const isGroupMatch = (matchId: string) => stageOf.get(matchId) === 'group'
+
+  // Duração por fase: manual (`phaseMinutes`) ou estimada pela pontuação da fase (`estimateByScoring`).
+  const durationOf = (m: ScheduleMatch): number => {
+    const bucket = isGroupMatch(m.id) ? 'groups' : 'knockout'
+    const manual = body.phaseMinutes?.[bucket]
+    if (manual !== undefined) return manual
+    if (!body.estimateByScoring) return body.matchMinutes
+    const cat = categoryOfDraw.get(m.drawId)!
+    return estimateMatchMinutes(scoringOfMatch(
+      { pointsPerSet: cat.pointsPerSet, setPointCap: cat.setPointCap, setsToWin: cat.setsToWin }, cat.roundScoring, { stage: stageOf.get(m.id) ?? null, round: m.round }))
+  }
+
+  // Filtro por categoria e fase: só o escolhido é planejado; o resto fica como está.
+  const only = body.phase === 'all' && !body.categoryIds
+    ? undefined
+    : new Set(scheduleMatches.filter((m) =>
+      (!body.categoryIds || body.categoryIds.includes(categoryOfDraw.get(m.drawId)!.id)) &&
+      (body.phase === 'all' || (body.phase === 'groups') === isGroupMatch(m.id))).map((m) => m.id))
+
+  // Quadras: a categoria com quadras exclusivas usa só elas; as demais, as não reservadas por outras categorias.
+  const reserved = new Set(categories.flatMap((c) => c.courts ?? []))
+  const shared = Array.from({ length: body.courts }, (_, i) => i + 1).filter((c) => !reserved.has(c))
+  const courtsOf = (m: ScheduleMatch): number[] => {
+    const own = (categoryOfDraw.get(m.drawId)!.courts ?? []).filter((c) => c <= body.courts)
+    const list = own.length ? own : shared
+    return list.length ? list : Array.from({ length: body.courts }, (_, i) => i + 1)
+  }
+
   const result = planSchedule({
     matches: scheduleMatches,
     athletesByRegistrationId,
@@ -131,6 +163,10 @@ async function runAutoSchedule(ex: Executor, tournamentId: string, body: AutoSch
     dayStartsAt: body.dayStartsAt,
     dayEndsAt: body.dayEndsAt,
     utcOffsetMinutes: utcOffsetMinutesFromIso(body.startAt),
+    durationOf,
+    breaks: body.breaks.map((b) => ({ startMin: parseTimeOfDay(b.start)!, endMin: parseTimeOfDay(b.end)! })),
+    courtsOf,
+    ...(only ? { only } : {}),
   })
 
   const categoryByDraw = new Map(activeDraws.map((d) => [d.id, categories.find((c) => c.id === d.categoryId)!]))

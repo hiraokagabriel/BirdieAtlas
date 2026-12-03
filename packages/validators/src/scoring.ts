@@ -137,3 +137,12 @@ export function scoringOfMatch(
   const key = scoringKeyOfMatch(match);
   return (key !== null && overrides?.[key]) || base;
 }
+
+/**
+ * Duração estimada de uma partida, em minutos (arredondada para 5): sets esperados × (pontos do set + 4).
+ * Sets esperados: 1 (set único), 2,5 (melhor de 3) e 4 (melhor de 5). É só ponto de partida: a agenda deixa ajustar.
+ */
+export function estimateMatchMinutes(rule: ScoringRule): number {
+  const expectedSets = rule.setsToWin === 1 ? 1 : rule.setsToWin === 2 ? 2.5 : 4;
+  return Math.min(240, Math.max(5, Math.ceil((expectedSets * (rule.pointsPerSet + 4)) / 5) * 5));
+}
