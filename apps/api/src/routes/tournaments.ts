@@ -15,6 +15,7 @@ import {
   canTransitionTournament,
   tournamentLevelSchema,
   dedicatedTransitionEndpoint,
+  isTournamentRevert,
   paginationQuerySchema,
   tournamentTransitionBodySchema,
   tournamentStatusSchema,
@@ -471,6 +472,17 @@ export async function tournamentsRoutes(app: FastifyInstance) {
         code: 'USE_DEDICATED_ENDPOINT',
         details: { endpoint: dedicated },
       })
+    }
+    // Volta de status: recusa o que perderia dados. Leitura fora da transação; o compare-and-set abaixo cobre a corrida de status.
+    // Voltar para rascunho com inscrições é permitido: o admin segue inscrevendo antes de publicar.
+    if (tournament.status === 'in_progress' && isTournamentRevert(tournament.status, to)) {
+      const categoryIds = db.select({ id: tournamentCategories.id }).from(tournamentCategories).where(eq(tournamentCategories.tournamentId, id))
+      {
+        const [{ total }] = await db.select({ total: count() }).from(draws).where(inArray(draws.categoryId, categoryIds))
+        if (total > 0) {
+          return reply.status(409).send({ error: 'Apague as chaves geradas antes de voltar para inscrições encerradas.', code: 'DRAWS_EXIST', details: { draws: total } })
+        }
+      }
     }
 
     // Compare-and-set: só atualiza se o status ainda for o lido acima

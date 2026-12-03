@@ -299,6 +299,7 @@ draft → registration_open → registration_closed → in_progress → complete
 ```
 
 - `cancelled` pode ser alcançado de qualquer estado antes de `completed`.
+- Voltar um passo desfaz engano: `registration_open → draft`, `registration_closed → registration_open`, `in_progress → registration_closed` (`TOURNAMENT_REVERTS`), pela mesma rota de transição. Voltar para rascunho mantém as inscrições (o admin segue inscrevendo) e esconde o torneio do portal público. Sair de `in_progress` com chave gerada responde `409 DRAWS_EXIST` (`details: { draws }`): apague as chaves antes. `cancelled` continua final; `completed` volta só pelo `reopen`. No admin, a tela do torneio mostra "Voltar para <status anterior>" com diálogo de confirmação.
 - A tabela de transições é única, em `packages/validators/src/tournament.ts`, usada pela API e pelo web. O status só muda pelo ciclo de vida, nunca por edição direta.
 - `POST /tournaments/:id/transition { to }` faz as transições simples, com compare-and-set no status (`409 TOURNAMENT_STATUS_CHANGED` em corrida).
 - Encerrar é `POST /finalize` (exige `in_progress` e gera o pódio). Com chaves incompletas responde `400 INCOMPLETE_DRAWS` com `details: { incomplete: string[] }` (uma linha por categoria pendente); sem categorias, `400 NO_CATEGORIES`. Reabrir é `POST /reopen` (`completed → in_progress`, reverte os pontos). A rota de transição responde `409 USE_DEDICATED_ENDPOINT` para esses dois casos.
