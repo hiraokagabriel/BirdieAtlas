@@ -19,7 +19,7 @@ async function safe<T>(run: () => Promise<T>): Promise<Loaded<T>> {
 
 /**
  * Torneios da home, uma vez por requisição, para "próximos", "recentes" e "ao vivo". Cada situação vem da sua própria
- * consulta (100 é o máximo por página): os próximos, do mais antigo para o mais novo, e os encerrados, do mais novo
+ * consulta (100 é o máximo por página): os próximos, do mais antigo para o mais novo (em andamento também do mais novo), e os encerrados, do mais novo
  * para o mais antigo. Assim uma pilha de torneios recentes não empurra para fora um que ainda está em andamento.
  */
 export const loadTournaments = cache((tenant: string) =>
@@ -27,9 +27,10 @@ export const loadTournaments = cache((tenant: string) =>
     const list = (status: string, sort: 'asc' | 'desc') =>
       apiFetch<Paginated<TournamentSummary>>(`/tournaments?public=true&children=true&pageSize=100&status=${status}&sort=${sort}`, { tenant })
     const pages = await Promise.all([
-      list('in_progress', 'asc'), list('registration_open', 'asc'), list('registration_closed', 'asc'), list('completed', 'desc'),
+      list('in_progress', 'asc'), list('in_progress', 'desc'), list('registration_open', 'asc'), list('registration_closed', 'asc'), list('completed', 'desc'),
     ])
-    return pages.flatMap((page) => page.data)
+    // Em andamento vem dos dois lados (mais antigos para "próximos", mais novos para "ao vivo"): sem repetir.
+    return [...new Map(pages.flatMap((page) => page.data).map((t) => [t.id, t])).values()]
   }),
 )
 
