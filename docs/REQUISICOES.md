@@ -16,5 +16,9 @@ Backlog de pedidos do usuário, numerados. Status: `registrada`, `em andamento`,
 ## 2. Separar atletas do mesmo clube no sorteio
 
 - **Data:** 2026-12-03
-- **Status:** registrada (aguardando respostas do usuário sobre escopo)
+- **Status:** em andamento (branch `feat/draw-club-separation`, PR a abrir)
 - **Texto do usuário:** "Preciso que adicione no sorteio niveis de semelhança, no caso para não caírem atletas de mesmo clube um contra o outro em grupos pequenos ou chaves"
+- **Decisões (2026-12-03):**
+  - Melhor esforço: separa o máximo possível e nunca bloqueia o sorteio.
+  - Só clube (atual do atleta; dupla: qualquer um dos dois). Os "graus de proximidade" ficaram em ligado/desligado.
+  - Vale em chave, grupos e suíço (1ª rodada); ligado por padrão, desmarcável no sorteio.

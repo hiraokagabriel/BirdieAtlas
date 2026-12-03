@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify'
 import { db } from '../db/index.js'
-import { draws, matches, matchLiveStates, matchResultEvents, matchResults, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
+import { athleteAffiliations, draws, matches, matchLiveStates, matchResultEvents, matchResults, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
 import { eq, and, asc, desc, inArray, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COURTS } from '@birdie-atlas/validators'
 import { randomUUID } from 'crypto'
+import { separateGroups, separatePairs, separateSlots, type ClubMap } from '../domain/club-separation.js'
 import { buildMatchDefs, buildSlots, placeQualifierSlots, type MatchDef } from '../domain/bracket.js'
 import { buildRoundRobinMatchDefs, computeRoundRobinStandings } from '../domain/round-robin.js'
 import { buildDoubleEliminationDefs, planDoubleElimination } from '../domain/double-elimination.js'
@@ -41,12 +42,23 @@ type BuiltDraw =
 
 type DrawTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
+/** Clubes atuais (afiliação sem término) dos atletas de cada inscrição. */
+async function loadClubs(tx: DrawTx, regs: readonly { id: string; athleteId: string; athlete2Id: string | null }[]): Promise<ClubMap> {
+  const ids = [...new Set(regs.flatMap((r) => [r.athleteId, r.athlete2Id].filter((v): v is string => v !== null)))]
+  if (!ids.length) return new Map()
+  const rows = await tx.select({ athleteId: athleteAffiliations.athleteId, clubId: athleteAffiliations.clubId })
+    .from(athleteAffiliations).where(and(inArray(athleteAffiliations.athleteId, ids), isNull(athleteAffiliations.endedAt)))
+  const byAthlete = new Map<string, Set<string>>()
+  for (const row of rows) byAthlete.set(row.athleteId, (byAthlete.get(row.athleteId) ?? new Set()).add(row.clubId))
+  return new Map(regs.map((r) => [r.id, new Set([...(byAthlete.get(r.athleteId) ?? []), ...(r.athlete2Id ? byAthlete.get(r.athlete2Id) ?? [] : [])])]))
+}
+
 /** Monta as partidas conforme o formato da categoria (eliminação simples, todos contra todos ou fase de grupos). */
 async function buildCategoryMatchDefs(
   tx: DrawTx,
   drawId: string,
   categoryId: string,
-  confirmed: { id: string; seed: number | null }[],
+  confirmed: { id: string; seed: number | null; athleteId: string; athlete2Id: string | null }[],
   // Vagas de outra categoria: entram como inscritos sem cabeça e nunca recebem bye nem enfrentam outra vaga.
   openSlots: { id: string; seed: null }[],
   requested: {
@@ -56,6 +68,7 @@ async function buildCategoryMatchDefs(
     advancePerGroup?: number | undefined
     swissRounds?: number | undefined
     doubleEliminationReset?: boolean | undefined
+    separateClubs?: boolean | undefined
   },
 ): Promise<BuiltDraw> {
   // Trava a categoria: formato e padrão do sorteio não mudam (PATCH) nem ela some (DELETE) enquanto a chave é montada.
@@ -74,10 +87,13 @@ async function buildCategoryMatchDefs(
     doubleEliminationReset: requested.doubleEliminationReset ?? defaults.doubleEliminationReset,
   }
   const { mode } = options
+  // Separar o mesmo clube (padrão: sim): só os sem cabeça de chave trocam de lugar (no modo aleatório, todos).
+  const clubs: ClubMap = requested.separateClubs === false ? new Map() : await loadClubs(tx, confirmed)
+  const movable = new Set(confirmed.filter((r) => mode === 'random' || r.seed === null).map((r) => r.id))
   if (category?.drawType === 'group_then_elimination') {
     const planned = planGroups({ entries: confirmed.length, groupCount: options.groupCount, groupSize: options.groupSize, advancePerGroup: options.advancePerGroup })
     if (!planned.ok) return { ok: false, error: planned.error, code: 'INVALID_GROUP_CONFIG' }
-    const groups = distributeToGroups(confirmed, planned.plan.sizes, mode)
+    const groups = separateGroups(distributeToGroups(confirmed, planned.plan.sizes, mode), movable, clubs)
     return {
       ok: true,
       defs: buildGroupMatchDefs(drawId, groups, planned.plan.knockoutRounds),
@@ -94,7 +110,7 @@ async function buildCategoryMatchDefs(
     const planned = planSwiss({ entries: confirmed.length, rounds: options.swissRounds })
     if (!planned.ok) return { ok: false, error: planned.error, code: 'INVALID_SWISS_CONFIG' }
     // Só a rodada 1 existe; as seguintes saem de POST /draws/:drawId/swiss/next-round.
-    return { ok: true, defs: buildSwissRoundDefs(drawId, planned.rounds, 1, pairFirstRound(confirmed, mode)), config: { rounds: planned.rounds } }
+    return { ok: true, defs: buildSwissRoundDefs(drawId, planned.rounds, 1, separatePairs(pairFirstRound(confirmed, mode), movable, clubs)), config: { rounds: planned.rounds } }
   }
   if (category?.drawType === 'round_robin') {
     // Ordem de saída do círculo: sorteada; com cabeças de chave, elas ficam nas primeiras posições (por ordem).
@@ -103,11 +119,13 @@ async function buildCategoryMatchDefs(
       : [...confirmed].sort(() => Math.random() - 0.5)
     return { ok: true, defs: buildRoundRobinMatchDefs(drawId, ordered.map((r) => r.id)), config: null }
   }
-  const slots = placeQualifierSlots(
+  const placed = placeQualifierSlots(
     buildSlots([...confirmed, ...openSlots], mode),
     openSlots.map((s) => s.id),
     mode === 'seeded' ? confirmed.filter((r) => r.seed !== null).map((r) => r.id) : [],
   )
+  // Trocar dois inscritos comuns não muda quem enfrenta bye ou vaga de outra categoria.
+  const slots = placed && separateSlots(placed, movable, clubs)
   if (!slots) {
     return { ok: false, status: 422, error: 'Não há inscritos suficientes para que cada vaga de outra categoria tenha adversário.', code: 'QUALIFIER_SLOTS_UNPLACEABLE' }
   }
@@ -124,6 +142,8 @@ const generateDrawSchema = z.object({
   swissRounds: z.number().int().optional(),
   // Eliminação dupla: se a grande final tem reset (padrão: sim).
   doubleEliminationReset: z.boolean().optional(),
+  // Separa inscritos do mesmo clube (melhor esforço) em chave, grupos e 1ª rodada do suíço. Padrão: sim.
+  separateClubs: z.boolean().default(true),
 })
 
 const drawIdParams = z.object({ drawId: z.string().trim().min(1) })

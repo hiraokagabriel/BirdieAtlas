@@ -77,6 +77,19 @@ function DrawModeGroup({ legend, value, onChange }: { legend: string; value: Dra
 
 // ─── BracketView ─────────────────────────────────────────────────────────────
 
+/** Sorteio: separa inscritos do mesmo clube (melhor esforço, só quem não é cabeça de chave). Ligado por padrão. */
+function SeparateClubsToggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className="flex w-full cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+      <span>
+        <span className="block font-medium">Separar atletas do mesmo clube</span>
+        <span className="block text-xs text-muted-foreground">Evita confrontos entre o mesmo clube nas primeiras rodadas e nos grupos, quando possível. Cabeças de chave não mudam de lugar.</span>
+      </span>
+    </label>
+  )
+}
+
 export function BracketView({
   tournamentId,
   categories,
@@ -103,6 +116,7 @@ export function BracketView({
   const [showDelete,     setShowDelete]      = useState(false)
   const [groupConfig,    setGroupConfig]     = useState<GroupConfigForm>(EMPTY_GROUP_CONFIG)
   const [swissRounds,    setSwissRounds]     = useState('')
+  const [separateClubs, setSeparateClubs]   = useState(true)
   // null = padrão da categoria (o servidor completa o que o sorteio não informa).
   const [deResetChoice,  setDeReset]         = useState<boolean | null>(null)
 
@@ -200,7 +214,7 @@ export function BracketView({
       const res = await fetch(`${API_URL}/draws/generate/${activeCategoryId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
-        body: JSON.stringify({ mode: selectedMode, ...(activeCategory?.drawType === 'group_then_elimination' ? groupConfigBody(groupConfig) : {}), ...(activeCategory?.drawType === 'swiss' ? swissConfigBody(swissRounds) : {}), ...(activeCategory?.drawType === 'double_elimination' && deResetChoice !== null ? { doubleEliminationReset: deResetChoice } : {}) }),
+        body: JSON.stringify({ mode: selectedMode, separateClubs, ...(activeCategory?.drawType === 'group_then_elimination' ? groupConfigBody(groupConfig) : {}), ...(activeCategory?.drawType === 'swiss' ? swissConfigBody(swissRounds) : {}), ...(activeCategory?.drawType === 'double_elimination' && deResetChoice !== null ? { doubleEliminationReset: deResetChoice } : {}) }),
       })
       if (!res.ok) { const e = await res.json(); throw new Error(e.error ?? 'Erro ao gerar chaveamento') }
       return res.json()
@@ -215,7 +229,7 @@ export function BracketView({
       const res = await fetch(`${API_URL}/draws/${draw!.id}/redraw`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
-        body: JSON.stringify({ mode: redrawMode, ...(activeCategory?.drawType === 'group_then_elimination' ? groupConfigBody(groupConfig) : {}), ...(activeCategory?.drawType === 'swiss' ? swissConfigBody(swissRounds) : {}), ...(activeCategory?.drawType === 'double_elimination' && deResetChoice !== null ? { doubleEliminationReset: deResetChoice } : {}) }),
+        body: JSON.stringify({ mode: redrawMode, separateClubs, ...(activeCategory?.drawType === 'group_then_elimination' ? groupConfigBody(groupConfig) : {}), ...(activeCategory?.drawType === 'swiss' ? swissConfigBody(swissRounds) : {}), ...(activeCategory?.drawType === 'double_elimination' && deResetChoice !== null ? { doubleEliminationReset: deResetChoice } : {}) }),
       })
       if (!res.ok) { const e = await res.json(); throw new Error(e.error ?? 'Erro ao ressortear') }
       return res.json()
@@ -345,6 +359,9 @@ export function BracketView({
           </div>
 
           <DrawModeGroup legend="Modo do novo sorteio" value={redrawMode} onChange={setRedrawMode} />
+          {activeCategory?.drawType !== 'round_robin' && activeCategory?.drawType !== 'double_elimination' && (
+            <SeparateClubsToggle checked={separateClubs} onChange={setSeparateClubs} />
+          )}
           {activeCategory?.drawType === 'group_then_elimination' && (
             <GroupConfigFields value={groupConfig} onChange={setGroupConfig} defaults={categoryDefaults} />
           )}
@@ -446,6 +463,9 @@ export function BracketView({
               </p>
             </div>
             <DrawModeGroup legend="Modo de sorteio" value={selectedMode} onChange={setSelectedMode} />
+            {activeCategory?.drawType !== 'round_robin' && activeCategory?.drawType !== 'double_elimination' && (
+            <SeparateClubsToggle checked={separateClubs} onChange={setSeparateClubs} />
+            )}
             {activeCategory?.drawType === 'group_then_elimination' && (
               <GroupConfigFields value={groupConfig} onChange={setGroupConfig} defaults={categoryDefaults} />
             )}
