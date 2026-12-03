@@ -234,9 +234,15 @@ export const tournamentCategories = pgTable('tournament_categories', {
   drawConfig: jsonb('draw_config').$type<CategoryDrawConfig>(),
   // Quadras exclusivas da categoria (só ela joga nelas). Nulo: usa as quadras não reservadas do torneio.
   courts: integer('courts').array(),
+  // Vagas reservadas para colocados de outra categoria (só single_elimination no destino). Ambos nulos ou ambos preenchidos.
+  qualifierSourceCategoryId: text('qualifier_source_category_id').references((): AnyPgColumn => tournamentCategories.id),
+  qualifierSlotCount: integer('qualifier_slot_count'),
   ...softDelete,
   ...timestamps,
-})
+}, (table) => [
+  check('categories_qualifier_pair', sql`(${table.qualifierSourceCategoryId} IS NULL AND ${table.qualifierSlotCount} IS NULL) OR (${table.qualifierSourceCategoryId} IS NOT NULL AND ${table.qualifierSlotCount} BETWEEN 1 AND 8 AND ${table.qualifierSourceCategoryId} <> ${table.id})`),
+  index('categories_qualifier_source_idx').on(table.qualifierSourceCategoryId),
+])
 
 // ---------------------------------------------------------------------------
 // Tournament Registrations
@@ -254,10 +260,14 @@ export const tournamentRegistrations = pgTable('tournament_registrations', {
   finalPlacement: integer('final_placement'),
   // Presença confirmada na mesa no dia do torneio (check-in). Só inscrições aprovadas.
   checkedInAt: timestamp('checked_in_at'),
+  // Vaga reservada para o colocado N de outra categoria: sem atleta nem dupla até a origem terminar.
+  qualifierPlacement: integer('qualifier_placement'),
   ...softDelete,
   ...timestamps,
 }, (table) => [
-  check('registrations_athlete_xor_pair', sql`(${table.athleteId} IS NULL) <> (${table.pairId} IS NULL)`),
+  check('registrations_athlete_xor_pair', sql`((${table.athleteId} IS NULL) <> (${table.pairId} IS NULL)) OR (${table.qualifierPlacement} IS NOT NULL AND ${table.athleteId} IS NULL AND ${table.pairId} IS NULL)`),
+  uniqueIndex('registrations_category_qualifier_unique').on(table.categoryId, table.qualifierPlacement)
+    .where(sql`deleted_at IS NULL AND qualifier_placement IS NOT NULL`),
   // Um atleta ou dupla por categoria; inscrições recusadas ou excluídas não ocupam a vaga.
   uniqueIndex('registrations_category_athlete_unique').on(table.categoryId, table.athleteId)
     .where(sql`deleted_at IS NULL AND status <> 'rejected'`),

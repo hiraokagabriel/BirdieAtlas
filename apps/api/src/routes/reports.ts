@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { tournamentRegistrationsParamsSchema } from '@birdie-atlas/validators'
 import { db } from '../db/index.js'
 import { selectRegistrations } from '../db/registrations.js'
+import { qualifierLabels } from '../db/qualifier-slots.js'
 import { athleteAffiliations, athletes, clubs, draws, matchResults, matches, tournamentCategories, tournaments } from '../db/schema.js'
 import { buildCsv, csvAttachmentHeader } from '../domain/csv.js'
 import {
@@ -42,6 +43,9 @@ async function loadPublishedMatches(tournamentId: string) {
   const drawRows = categoryIds.length ? await db.select().from(draws).where(and(inArray(draws.categoryId, categoryIds), eq(draws.published, true))) : []
   const drawIds = drawRows.map((d) => d.id)
   const matchRows = drawIds.length ? await db.select().from(matches).where(inArray(matches.drawId, drawIds)) : []
+  // Vaga aberta não tem atleta: o lado mostra o rótulo da vaga ("Campeão de Simples A").
+  const slotIds = [...new Set(matchRows.flatMap((m) => [m.registration1Id, m.registration2Id]).filter((id): id is string => !!id && !sideName.has(id)))]
+  for (const [id, label] of await qualifierLabels(db, slotIds)) sideName.set(id, label)
   return { categories, drawRows, matchRows, sideName }
 }
 

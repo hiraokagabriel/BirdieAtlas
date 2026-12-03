@@ -20,11 +20,14 @@ export type BracketMatch = {
 
 export type BracketEntry = {
   id: string
-  athleteId: string
+  /** `null` na vaga aberta (campeão de outra categoria ainda não definido). */
+  athleteId: string | null
   athlete2Id: string | null
   seed: number | null
   athleteName: string | null
   athlete2Name: string | null
+  /** Rótulo da vaga aberta ("Campeão de Simples Masculino Sub 11"); `null` em inscrição comum. */
+  qualifierLabel?: string | null
 }
 
 export type SetScore = { matchId: string; setNumber: number; score1: number; score2: number }
@@ -116,7 +119,7 @@ export function computePodium(matches: readonly BracketMatch[], results: readonl
   return { champion, runnerUp: winner === 1 ? final.registration2Id : final.registration1Id }
 }
 
-export type SlotAthlete = { id: string; name: string }
+export type SlotAthlete = { id: string | null; name: string }
 
 export type SlotView =
   | { kind: 'athlete'; regId: string; seed: number | null; athletes: SlotAthlete[]; label: string }
@@ -133,10 +136,11 @@ export function describeSlot(regId: string | null, entries: ReadonlyMap<string, 
   const entry = entries.get(regId)
   const athletes: SlotAthlete[] = []
   if (entry) {
-    athletes.push({ id: entry.athleteId, name: entry.athleteName ?? 'Atleta sem nome' })
+    if (entry.athleteId === null && entry.qualifierLabel) athletes.push({ id: null, name: entry.qualifierLabel })
+    else athletes.push({ id: entry.athleteId, name: entry.athleteName ?? 'Atleta sem nome' })
     if (entry.athlete2Id) athletes.push({ id: entry.athlete2Id, name: entry.athlete2Name ?? 'Atleta sem nome' })
   }
-  if (athletes.length === 0) athletes.push({ id: '', name: 'Participante' })
+  if (athletes.length === 0) athletes.push({ id: null, name: 'Participante' })
   return {
     kind: 'athlete',
     regId,

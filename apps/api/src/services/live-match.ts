@@ -4,6 +4,7 @@ import {
   athletes, draws, matches, matchLiveStates, tournamentCategories, tournamentRegistrations,
 } from '../db/schema.js'
 import { selectRegistrations } from '../db/registrations.js'
+import { openQualifierSlotIds, qualifierLabels } from '../db/qualifier-slots.js'
 import { matchRoundLabel } from '../domain/schedule.js'
 import type { ScoringRule } from '@birdie-atlas/validators'
 import { computeLiveScore, type Side } from '../domain/live-score.js'
@@ -104,11 +105,13 @@ async function participants(ex: Reader, rows: MatchRow[]): Promise<Participants>
     : []
   const nameById = new Map(rows2.map((a) => [a.id, a.name]))
   const checkedIn = new Set(registrations.filter((r) => r.checkedInAt !== null).map((r) => r.id))
+  // Vaga de outra categoria (sem atleta): o rótulo, ex.: "Campeão de Simples A".
+  const labels = await qualifierLabels(ex, regIds.filter((id) => !athletesByReg.has(id)))
   return {
     nameOf: (registrationId) => {
       if (!registrationId) return null
       const ids = athletesByReg.get(registrationId)
-      if (!ids) return null
+      if (!ids) return labels.get(registrationId) ?? null
       return ids.map((id) => nameById.get(id) ?? '?').join(' / ')
     },
     isCheckedIn: (registrationId) => registrationId !== null && checkedIn.has(registrationId),
@@ -214,8 +217,11 @@ export async function getLiveMatchView(ex: Reader, matchId: string): Promise<Liv
 
 /** Partidas que podem começar: pendentes, com os dois lados definidos, por quadra e horário. */
 export async function listQueue(ex: Reader, tournamentId: string): Promise<QueueMatchView[]> {
-  const contexts = (await loadContexts(ex, tournamentId, 'pending'))
+  const pending = (await loadContexts(ex, tournamentId, 'pending'))
     .filter(({ match }) => match.registration1Id !== null && match.registration2Id !== null)
+  // Partida com vaga de outra categoria ainda aberta não está pronta para começar.
+  const openSlots = await openQualifierSlotIds(ex, pending.flatMap(({ match }) => [match.registration1Id, match.registration2Id]).filter((id): id is string => id !== null))
+  const contexts = pending.filter(({ match }) => !openSlots.has(match.registration1Id ?? '') && !openSlots.has(match.registration2Id ?? ''))
   if (!contexts.length) return []
   const { nameOf, isCheckedIn } = await participants(ex, contexts.map((c) => c.match))
   const queue: QueueMatchView[] = contexts.map(({ match, tournamentId: tid, categoryId, categoryName, discipline }) => ({

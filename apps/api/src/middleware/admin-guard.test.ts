@@ -35,6 +35,7 @@ describe('requiresAdmin', () => {
     expect(requiresAdmin('GET', '/draws/matches/:matchId/result-history')).toBe(true)
     expect(requiresAdmin('GET', '/tenant-links')).toBe(true)
     expect(requiresAdmin('GET', '/tournaments/categories/:categoryId/registrations')).toBe(false)
+    expect(requiresAdmin('GET', '/tournaments/:id/qualifier-slots')).toBe(true)
   })
 
   it('protects the registrations CSV export but leaves the public ranking CSV open', () => {

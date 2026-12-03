@@ -58,10 +58,12 @@ type Match  = {
   nextMatchId: string | null; scheduledAt: string | null; courtNumber: number | null
 }
 type Registration = {
-  id: string; athleteId: string; athlete2Id: string | null
+  id: string; athleteId: string | null; athlete2Id: string | null
   seed: number | null; rankingPointsAtEntry: number | null
   status: 'pending' | 'approved'
   athleteName: string | null; athlete2Name: string | null
+  /** Vaga aberta: "Campeão de <categoria>" até o campeão ser definido. */
+  qualifierLabel?: string | null
 }
 type MatchResult = { matchId: string; setNumber: number; score1: number; score2: number }
 
@@ -140,8 +142,10 @@ function RegistrationsList({ categoryId, isDoubles, slug }: { categoryId: string
     <EmptyNotice>Nenhum inscrito ainda. Os nomes aparecem aqui assim que houver inscrições nesta categoria.</EmptyNotice>
   )
 
-  const confirmed = regs.filter((r) => r.status === 'approved')
-  const pending   = regs.filter((r) => r.status === 'pending')
+  const isOpenSlot = (r: Registration) => r.athleteId === null && !!r.qualifierLabel
+  const confirmed = regs.filter((r) => r.status === 'approved' && !isOpenSlot(r))
+  const openSlots = regs.filter(isOpenSlot)
+  const pending   = regs.filter((r) => r.status === 'pending' && !isOpenSlot(r))
 
   // Inscrito aprovado leva às partidas dele no torneio; pendente ainda não está na chave.
   const playerLink = (athleteId: string | null, name: string | null, status: string) =>
@@ -156,18 +160,20 @@ function RegistrationsList({ categoryId, isDoubles, slug }: { categoryId: string
         ? <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         : <User  className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
       <span className="min-w-0 flex-1 break-words font-medium">
-        {playerLink(r.athleteId, r.athleteName, r.status)}
-        {isDoubles && <> & {playerLink(r.athlete2Id, r.athlete2Name, r.status)}</>}
+        {r.athleteId === null && r.qualifierLabel
+          ? <>{r.qualifierLabel} <span className="font-normal text-muted-foreground">— a definir</span></>
+          : playerLink(r.athleteId, r.athleteName, r.status)}
+        {isDoubles && r.athleteId !== null && <> & {playerLink(r.athlete2Id, r.athlete2Name, r.status)}</>}
       </span>
       {r.seed != null && (
         <span className="inline-flex h-5.5 items-center rounded-sm bg-muted px-1.5 text-xs font-semibold tabular-nums text-muted-foreground">
           <span className="sr-only">Cabeça de chave </span>#{r.seed}
         </span>
       )}
-      {r.status === 'approved'
+      {r.status === 'approved' && !isOpenSlot(r)
         ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
-        : <Clock        className="size-4 shrink-0 text-warning" aria-hidden="true" />}
-      <span className="sr-only">{r.status === 'approved' ? 'Inscrição aprovada' : 'Inscrição pendente'}</span>
+        : <Clock        className={cn('size-4 shrink-0', isOpenSlot(r) ? 'text-muted-foreground' : 'text-warning')} aria-hidden="true" />}
+      <span className="sr-only">{isOpenSlot(r) ? 'Vaga a definir' : r.status === 'approved' ? 'Inscrição aprovada' : 'Inscrição pendente'}</span>
     </li>
   )
 
@@ -177,6 +183,12 @@ function RegistrationsList({ categoryId, isDoubles, slug }: { categoryId: string
         <div className="space-y-2">
           <h3 className="font-sans text-sm font-semibold text-muted-foreground">Confirmados ({confirmed.length})</h3>
           <ul className={ROWS}>{confirmed.map(renderRow)}</ul>
+        </div>
+      )}
+      {openSlots.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="font-sans text-sm font-semibold text-muted-foreground">Vagas a definir ({openSlots.length})</h3>
+          <ul className={ROWS}>{openSlots.map(renderRow)}</ul>
         </div>
       )}
       {pending.length > 0 && (

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify'
-import { and, asc, eq, inArray, isNull, ne, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import {
   approveRegistrationBodySchema,
@@ -12,6 +12,7 @@ import {
   type RegistrationStatus,
 } from '@birdie-atlas/validators'
 import { db } from '../db/index.js'
+import { qualifierLabels } from '../db/qualifier-slots.js'
 import { countRegistrations, selectRegistrations, type ResolvedRegistration } from '../db/registrations.js'
 import {
   athleteAffiliations, athletes, clubs, matches, pairs, tournamentCategories, tournamentRegistrations, tournaments,
@@ -50,27 +51,63 @@ const REGISTRATION_STATUS_LABELS: Record<RegistrationStatus, string> = {
 /**
  * Inscrições públicas (não recusadas) das categorias: só nomes, nunca dado pessoal. Usada pela lista de inscritos
  * da categoria e pelas chaves publicadas do torneio (`GET /tournaments/:id/brackets`).
+ * Vagas de outra categoria em aberto entram sem atleta, com o rótulo da colocação (`qualifierLabel`).
  */
 export async function publicRegistrations(categoryIds: string[]) {
   if (categoryIds.length === 0) return []
   const regs = await selectRegistrations(
     and(inArray(tournamentRegistrations.categoryId, categoryIds), ne(tournamentRegistrations.status, 'rejected')),
   )
+  const openSlots = await db.select().from(tournamentRegistrations).where(and(
+    inArray(tournamentRegistrations.categoryId, categoryIds),
+    isNull(tournamentRegistrations.deletedAt),
+    isNotNull(tournamentRegistrations.qualifierPlacement),
+    isNull(tournamentRegistrations.athleteId),
+    isNull(tournamentRegistrations.pairId),
+    ne(tournamentRegistrations.status, 'rejected'),
+  )).orderBy(asc(tournamentRegistrations.qualifierPlacement), asc(tournamentRegistrations.id))
   const names = await namesFor(regs)
-  return regs.map((r) => ({
-    id: r.id,
-    categoryId: r.categoryId,
-    pairId: r.pairId,
-    athleteId: r.athleteId,
-    athlete2Id: r.athlete2Id,
-    athleteName: names.get(r.athleteId) ?? null,
-    athlete2Name: r.athlete2Id ? (names.get(r.athlete2Id) ?? null) : null,
-    seed: r.seed,
-    status: r.status,
-    rankingPointsAtEntry: r.rankingPointsAtEntry,
-    // Colocação final (só preenchida quando o torneio é encerrado): alimenta o pódio público.
-    finalPlacement: r.finalPlacement,
-  }))
+  const labels = await qualifierLabels(db, [...regs.map((r) => r.id), ...openSlots.map((s) => s.id)])
+  return [
+    ...regs.map((r) => ({
+      id: r.id,
+      categoryId: r.categoryId,
+      pairId: r.pairId,
+      athleteId: r.athleteId,
+      athlete2Id: r.athlete2Id,
+      athleteName: names.get(r.athleteId) ?? null,
+      athlete2Name: r.athlete2Id ? (names.get(r.athlete2Id) ?? null) : null,
+      seed: r.seed,
+      status: r.status,
+      rankingPointsAtEntry: r.rankingPointsAtEntry,
+      // Colocação final (só preenchida quando o torneio é encerrado): alimenta o pódio público.
+      finalPlacement: r.finalPlacement,
+      qualifierLabel: labels.get(r.id) ?? null,
+    })),
+    ...openSlots.map((s) => ({
+      id: s.id,
+      categoryId: s.categoryId,
+      pairId: null,
+      athleteId: null,
+      athlete2Id: null,
+      athleteName: null,
+      athlete2Name: null,
+      seed: s.seed,
+      status: s.status,
+      rankingPointsAtEntry: s.rankingPointsAtEntry,
+      finalPlacement: s.finalPlacement,
+      qualifierLabel: labels.get(s.id) ?? null,
+    })),
+  ]
+}
+
+const QUALIFIER_SLOT_MANAGED = { error: 'Esta vaga é gerida pelo sistema: configure-a na categoria.', code: 'QUALIFIER_SLOT_MANAGED' }
+
+/** Vaga de outra categoria (com colocação): quem a gere é a categoria de origem, não a inscrição. */
+async function isQualifierSlot(registrationId: string): Promise<boolean> {
+  const [row] = await db.select({ placement: tournamentRegistrations.qualifierPlacement }).from(tournamentRegistrations)
+    .where(and(eq(tournamentRegistrations.id, registrationId), isNull(tournamentRegistrations.deletedAt)))
+  return row !== undefined && row.placement !== null
 }
 
 async function namesFor(regs: ResolvedRegistration[]): Promise<Map<string, string>> {
@@ -288,6 +325,7 @@ export async function registrationsRoutes(app: FastifyInstance) {
   app.patch('/registrations/:registrationId', async (request, reply) => {
     const { registrationId } = registrationIdParamsSchema.parse(request.params)
     const body = updateRegistrationBodySchema.parse(request.body)
+    if (await isQualifierSlot(registrationId)) return reply.status(409).send(QUALIFIER_SLOT_MANAGED)
 
     const [current] = await selectRegistrations(eq(tournamentRegistrations.id, registrationId))
     if (!current) return reply.status(404).send({ error: 'Registration not found', code: 'REGISTRATION_NOT_FOUND' })
@@ -414,6 +452,7 @@ export async function registrationsRoutes(app: FastifyInstance) {
   app.post('/registrations/:registrationId/approve', async (request, reply) => {
     const { registrationId } = registrationIdParamsSchema.parse(request.params)
     const body = approveRegistrationBodySchema.parse(request.body ?? {})
+    if (await isQualifierSlot(registrationId)) return reply.status(409).send(QUALIFIER_SLOT_MANAGED)
 
     const [current] = await selectRegistrations(eq(tournamentRegistrations.id, registrationId))
     if (!current) return reply.status(404).send({ error: 'Registration not found', code: 'REGISTRATION_NOT_FOUND' })
@@ -468,6 +507,7 @@ export async function registrationsRoutes(app: FastifyInstance) {
 
   app.delete('/tournaments/registrations/:registrationId', async (request, reply) => {
     const { registrationId } = request.params as { registrationId: string }
+    if (await isQualifierSlot(registrationId)) return reply.status(409).send(QUALIFIER_SLOT_MANAGED)
     const [current] = await selectRegistrations(eq(tournamentRegistrations.id, registrationId))
     if (!current) return reply.status(404).send({ error: 'Registration not found', code: 'REGISTRATION_NOT_FOUND' })
 
