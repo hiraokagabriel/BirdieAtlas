@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PROFILE_PATH, TENANT_SLUG } from '../support/env.js'
 import { expectNoViolations } from '../support/axe.js'
-import { createAthlete, createTenant, playWholeDraw, prepareTournament, uniqueTag } from '../support/factories.js'
+import { api } from '../support/api.js'
+import { createAthlete, createCategory, createTenant, createTournament, playWholeDraw, prepareTournament, uniqueTag } from '../support/factories.js'
 import { prepareWcagData, type WcagData } from '../support/wcag-data.js'
 import { expectTheme, settle, THEMES, useTheme, VIEWPORTS } from '../support/wcag-page.js'
 
@@ -309,6 +310,19 @@ const overlays: OverlayCase[] = [
       await page.getByRole('button', { name: /^Quadra 1/ }).click()
       await page.getByRole('button', { name: 'Cancelar início da partida' }).click()
       await expectOpenDialog(page, 'Cancelar o início?')
+    },
+  },
+  {
+    name: 'amistoso: editar jogador avulso',
+    open: async (page) => {
+      const tag = uniqueTag()
+      const tournament = await createTournament({ name: `Amistoso WCAG ${tag}`, kind: 'friendly', status: 'registration_open' })
+      const category = await createCategory(tournament.id, { discipline: 'MS' })
+      await api.post(`/tournaments/categories/${category.id}/guests`, { text: `Rafa Avulso ${tag}` })
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
+      await page.getByRole('button', { name: `Editar jogador: Rafa Avulso ${tag}` }).click()
+      await expectOpenDialog(page, 'Editar jogador')
+      await expect(page.getByLabel('Ano de nascimento')).toBeEnabled()
     },
   },
 ]

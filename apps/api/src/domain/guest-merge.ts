@@ -1,4 +1,4 @@
-// Juntar um avulso (jogador de amistoso, `athletes.guest`) a um atleta cadastrado: o histórico do avulso passa
+// Juntar um avulso (jogador de amistoso, `athletes.guest`) a um atleta cadastrado ou a outro avulso: o histórico do avulso passa
 // para o atleta e o avulso sai de cena. Regra pura; a rota carrega os dados e grava numa transação.
 // Ver ESPECIFICACAO_COMPLETA.md, "Avulsos".
 
@@ -6,19 +6,23 @@ export interface MergeAthlete {
   id: string
   guest: boolean
   gender: 'M' | 'F'
+  /** Federação do avulso (`athletes.guest_tenant_id`). */
+  guestTenantId?: string | null
 }
 
 export interface MergeRefusal {
   status: 409 | 422
-  code: 'ATHLETE_NOT_GUEST' | 'TARGET_IS_GUEST' | 'SAME_ATHLETE' | 'GENDER_MISMATCH'
+  code: 'ATHLETE_NOT_GUEST' | 'TARGET_OTHER_FEDERATION' | 'SAME_ATHLETE' | 'GENDER_MISMATCH'
   error: string
 }
 
-/** Só avulso → cadastrado, de pessoas diferentes e do mesmo gênero. `null` quando pode juntar. */
+/** Avulso → cadastrado ou → outro avulso da mesma federação, de pessoas diferentes e do mesmo gênero. `null` quando pode juntar. */
 export function checkGuestMerge(source: MergeAthlete, target: MergeAthlete): MergeRefusal | null {
   if (source.id === target.id) return { status: 422, code: 'SAME_ATHLETE', error: 'Escolha outro atleta: é o mesmo jogador.' }
   if (!source.guest) return { status: 409, code: 'ATHLETE_NOT_GUEST', error: 'Só um jogador avulso pode ser juntado a um atleta cadastrado.' }
-  if (target.guest) return { status: 409, code: 'TARGET_IS_GUEST', error: 'O destino precisa ser um atleta cadastrado, não outro avulso.' }
+  if (target.guest && (target.guestTenantId ?? null) !== (source.guestTenantId ?? null)) {
+    return { status: 409, code: 'TARGET_OTHER_FEDERATION', error: 'O outro avulso é de outra federação: não é a mesma pessoa.' }
+  }
   if (source.gender !== target.gender) return { status: 422, code: 'GENDER_MISMATCH', error: 'O avulso e o atleta têm gêneros diferentes.' }
   return null
 }

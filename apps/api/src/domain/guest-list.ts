@@ -112,7 +112,7 @@ export interface GuestCandidate {
  * com os dois anos conhecidos e diferentes, são homônimos (outro avulso). Entre vários, prefere o de mesmo ano,
  * depois o primeiro da lista (o mais antigo).
  */
-export function matchGuest(candidates: readonly GuestCandidate[], player: GuestPlayer): GuestCandidate | null {
+export function matchGuest<T extends GuestCandidate>(candidates: readonly T[], player: GuestPlayer): T | null {
   const key = guestKey(player.name)
   const same = candidates.filter((c) => guestKey(c.name) === key && c.gender === player.gender)
   const compatible = same.filter((c) => player.birthYear === null || c.birthYear === null || c.birthYear === player.birthYear)
