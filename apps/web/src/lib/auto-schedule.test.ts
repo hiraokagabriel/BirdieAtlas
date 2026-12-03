@@ -8,7 +8,7 @@ import {
   type AutoScheduleForm,
 } from './auto-schedule'
 
-const form: AutoScheduleForm = { courts: '2', startAt: '2026-10-24T09:00', matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false }
+const form: AutoScheduleForm = { courts: '2', startAt: '2026-10-24T09:00', matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [] }
 
 function assignment(id: string, scheduledAt: string, courtNumber: number): AutoScheduleAssignment {
   return {
@@ -99,5 +99,22 @@ describe('janela diária', () => {
       'O fim do dia deve ser depois do início.',
     )
     expect(validateAutoScheduleForm({ ...form, dayEndsAt: '18:00' })).toEqual({})
+  })
+})
+
+describe('opções de agenda por fase', () => {
+  it('monta duração por fase, pausa, fase e categorias', () => {
+    const body = buildAutoScheduleRequest({ ...form, estimate: true, groupsMinutes: '25', breakStart: '12:00', breakEnd: '13:00', phase: 'groups', categoryIds: ['c1'] }, true)
+    expect(body).toMatchObject({ estimateByScoring: true, phaseMinutes: { groups: 25 }, breaks: [{ start: '12:00', end: '13:00' }], phase: 'groups', categoryIds: ['c1'] })
+    expect(buildAutoScheduleRequest(form, true)).toMatchObject({ estimateByScoring: false, breaks: [], phase: 'all' })
+    expect(buildAutoScheduleRequest(form, true)).not.toHaveProperty('phaseMinutes')
+    expect(buildAutoScheduleRequest(form, true)).not.toHaveProperty('categoryIds')
+  })
+
+  it('valida minutos por fase e pausa', () => {
+    expect(validateAutoScheduleForm({ ...form, groupsMinutes: '3', knockoutMinutes: 'x' })).toMatchObject({ groupsMinutes: expect.any(String), knockoutMinutes: expect.any(String) })
+    expect(validateAutoScheduleForm({ ...form, breakStart: '12:00' }).breakEnd).toBeDefined()
+    expect(validateAutoScheduleForm({ ...form, breakStart: '13:00', breakEnd: '12:00' }).breakEnd).toBeDefined()
+    expect(validateAutoScheduleForm({ ...form, breakStart: '12:00', breakEnd: '13:00' })).toEqual({})
   })
 })

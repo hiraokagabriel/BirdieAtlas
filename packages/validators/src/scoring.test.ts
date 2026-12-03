@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SCORING, isFinishedSet, roundScoringSchema, scoringLabel, scoringOfMatch, scoringRuleSchema, setWinner, validateSets, type ScoringRule } from "./scoring.js";
+import { DEFAULT_SCORING, estimateMatchMinutes, isFinishedSet, roundScoringSchema, scoringLabel, scoringOfMatch, scoringRuleSchema, setWinner, validateSets, type ScoringRule } from "./scoring.js";
 
 const R15: ScoringRule = { pointsPerSet: 15, setPointCap: 21, setsToWin: 2 };
 const SUDDEN: ScoringRule = { pointsPerSet: 11, setPointCap: 11, setsToWin: 1 };
@@ -84,5 +84,14 @@ describe("pontuação por fase", () => {
     expect(roundScoringSchema.safeParse({ groups: G, "3": R15 }).success).toBe(true);
     expect(roundScoringSchema.safeParse({ final: G }).success).toBe(false);
     expect(roundScoringSchema.safeParse({ groups: { pointsPerSet: 21, setPointCap: 15, setsToWin: 1 } }).success).toBe(false);
+  });
+});
+
+describe("estimateMatchMinutes", () => {
+  it("estima pelos sets e pontos, em múltiplos de 5", () => {
+    expect(estimateMatchMinutes({ pointsPerSet: 21, setPointCap: 30, setsToWin: 1 })).toBe(25);
+    expect(estimateMatchMinutes(R15)).toBe(50);
+    expect(estimateMatchMinutes(DEFAULT_SCORING)).toBe(65);
+    expect(estimateMatchMinutes({ pointsPerSet: 11, setPointCap: 15, setsToWin: 3 })).toBe(60);
   });
 });

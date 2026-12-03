@@ -385,7 +385,14 @@ Corpo:
 | `restMinutes` | inteiro de 0 a 240 (descanso mínimo entre duas partidas do mesmo atleta e entre uma partida e as que a alimentam) |
 | `reschedule` | boolean, padrão `false` |
 | `dayStartsAt`, `dayEndsAt` | opcionais, "HH:mm" no fuso do deslocamento de `startAt`. Com qualquer um dos dois há janela diária: padrão de início é a hora de `startAt` e de fim a meia-noite. Partida que não cabe até o fim do dia vai para o início do dia seguinte. Fim depois do início e janela maior que `matchMinutes`, senão `400 VALIDATION_ERROR` (ou `422 INVALID_DAY_WINDOW` quando só um dos dois foi enviado) |
+| `estimateByScoring` | boolean, padrão `false`. Ligado, cada partida dura a estimativa da pontuação da fase dela (`estimateMatchMinutes`: sets esperados × (pontos do set + 4), arredondada para 5; ex.: 1 set de 21 = 25 min, melhor de 3 de 15 = 50 min, melhor de 3 de 21 = 65 min) em vez de `matchMinutes` |
+| `phaseMinutes` | opcional, `{ groups?, knockout? }` (5 a 240): duração manual por fase; vale sobre a estimativa e sobre `matchMinutes`. `groups` = partidas da fase de grupos; `knockout` = as demais |
+| `breaks` | opcional, até 5 pausas diárias `{ start, end }` ("HH:mm", fim depois do início): nenhuma partida atravessa uma pausa (a que atravessaria começa quando ela termina); vale em todos os dias |
+| `phase` | `all` (padrão), `groups` ou `knockout`: planeja só as partidas dessa fase |
+| `categoryIds` | opcional: planeja só as partidas dessas categorias |
 | `dryRun` | boolean, padrão `true` |
+
+**Opções por fase e categoria:** a duração de cada partida vem da própria partida (`phaseMinutes`, estimativa ou `matchMinutes`); o descanso e o início das partidas seguintes usam a duração da partida que as alimenta. Partida fora de `phase`/`categoryIds` não é planejada: sem horário, nada impõe; com horário, continua ocupando quadra e atletas (inclusive com `reschedule`). Quadras: categoria com `courts` usa só elas; as demais usam as quadras (1 a `courts`) que nenhuma categoria reservou (se não sobrar nenhuma, todas). Janela diária menor que a partida mais longa deixa só as partidas que não cabem sem horário (`REASON_WINDOW`). A eliminatória de uma categoria de grupos só existe depois que os grupos terminam, então ela nunca é planejada antes dos grupos.
 
 Resposta (a mesma com `dryRun` verdadeiro ou falso; só a segunda grava):
 

@@ -46,6 +46,14 @@ export interface PlanScheduleInput {
   dayEndsAt?: string
   /** Deslocamento do fuso das janelas diárias, em minutos em relação ao UTC. Padrão 0. */
   utcOffsetMinutes?: number
+  /** Duração, em minutos, de cada partida (por fase). Padrão: `matchMinutes` para todas. */
+  durationOf?: (match: ScheduleMatch) => number
+  /** Pausas diárias (minutos desde 00:00 no fuso de `utcOffsetMinutes`): nenhuma partida atravessa uma pausa. */
+  breaks?: readonly { startMin: number; endMin: number }[]
+  /** Quadras que a partida pode usar. Padrão: todas (1 a `courts`). */
+  courtsOf?: (match: ScheduleMatch) => readonly number[]
+  /** Só estas partidas são planejadas; as demais ficam como estão (as já agendadas seguem como obstáculo). */
+  only?: ReadonlySet<string>
 }
 
 export interface ScheduleAssignment {
@@ -150,7 +158,10 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
 
   const reschedule = input.reschedule ?? false
   const offsetMs = (input.utcOffsetMinutes ?? 0) * MINUTE
-  const duration = matchMinutes * MINUTE
+  const durationOf = (m: ScheduleMatch) => (input.durationOf ? input.durationOf(m) : matchMinutes) * MINUTE
+  const breaks = [...(input.breaks ?? [])].sort((a, b) => a.startMin - b.startMin)
+  const allCourts = Array.from({ length: courts }, (_, i) => i + 1)
+  const courtsOf = (m: ScheduleMatch): readonly number[] => input.courtsOf?.(m) ?? allCourts
   const rest = restMinutes * MINUTE
   const startAtMs = input.startAt.getTime()
   const window = resolveWindow(input)
@@ -208,7 +219,7 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
     else map.set(key, [interval])
   }
   const occupy = (m: ScheduleMatch, start: number, court: number | null) => {
-    const interval: Interval = { start, end: start + duration, matchId: m.id }
+    const interval: Interval = { start, end: start + durationOf(m), matchId: m.id }
     for (const athleteId of potentialAthletes(m)) push(athleteIntervals, athleteId, interval)
     if (court !== null) push(courtIntervals, court, interval)
     else virtualCourtPending.push(interval)
@@ -234,6 +245,9 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
   let partial = 0
   for (const m of matches) {
     if (isBye(m)) continue
+    // Fora do filtro: fica como está. Com horário, segue como obstáculo; sem horário, não entra no plano.
+    const outside = input.only !== undefined && !input.only.has(m.id)
+    if (outside && !(isFinished(m.status) || m.status === 'in_progress') && m.scheduledAt === null) continue
     if (isFinished(m.status) || m.status === 'in_progress') {
       if (m.scheduledAt) {
         fixedStart.set(m.id, m.scheduledAt.getTime())
@@ -242,7 +256,7 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
       continue
     }
     // A pendente guarda só o horário estimado; a quadra vem quando a mesa chama a partida.
-    if (!reschedule && m.scheduledAt !== null) {
+    if ((!reschedule || outside) && m.scheduledAt !== null) {
       fixedStart.set(m.id, (m.scheduledAt as Date).getTime())
       fixedPending.push(m)
       occupy(m, (m.scheduledAt as Date).getTime(), m.courtNumber)
@@ -268,33 +282,30 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
   )
   const planSet = new Set(toPlan.map((m) => m.id))
 
-  if (window && window.endMs - window.startMs < duration) {
-    return {
-      assignments: [],
-      unscheduled: toPlan.map((m) => ({ matchId: m.id, reason: REASON_WINDOW })),
-      warnings,
-    }
-  }
-
   const plannedStart = new Map<string, number>()
   const assignments: ScheduleAssignment[] = []
   const unscheduled: UnscheduledMatch[] = []
 
   /** Leva o instante para dentro da janela diária: antes do início sobe, sem espaço vai ao dia seguinte. */
-  const adjustToWindow = (t: number): number => {
-    if (!window) return t
+  const adjustToWindow = (t: number, duration: number): number => {
     const local = t + offsetMs
     const dayStart = floorDiv(local, DAY) * DAY
     const timeOfDay = local - dayStart
-    if (timeOfDay < window.startMs) return dayStart + window.startMs - offsetMs
-    if (timeOfDay + duration > window.endMs) return dayStart + DAY + window.startMs - offsetMs
+    if (window) {
+      if (timeOfDay < window.startMs) return dayStart + window.startMs - offsetMs
+      if (timeOfDay + duration > window.endMs) return dayStart + DAY + window.startMs - offsetMs
+    }
+    // Pausa: a partida que a atravessaria começa quando ela termina.
+    for (const b of breaks) {
+      if (timeOfDay < b.endMin * MINUTE && timeOfDay + duration > b.startMin * MINUTE) return dayStart + b.endMin * MINUTE - offsetMs
+    }
     return t
   }
 
-  const findSlot = (athletes: Set<string>, lowerBound: number): { start: number; court: number } | null => {
+  const findSlot = (athletes: Set<string>, lowerBound: number, duration: number, courtList: readonly number[]): { start: number; court: number } | null => {
     let t = lowerBound
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const adjusted = adjustToWindow(t)
+      const adjusted = adjustToWindow(t, duration)
       if (adjusted !== t) {
         t = adjusted
         continue
@@ -314,7 +325,7 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
 
       // Quadra: a mais baixa livre em [t, t + duração).
       let courtJump = Infinity
-      for (let court = 1; court <= courts; court++) {
+      for (const court of courtList) {
         let courtFreeUntilJump = Infinity
         for (const iv of courtIntervals.get(court) ?? []) {
           if (!(t >= iv.end || t + duration <= iv.start)) courtFreeUntilJump = Math.min(courtFreeUntilJump, iv.end)
@@ -328,6 +339,11 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
   }
 
   for (const m of toPlan) {
+    const duration = durationOf(m)
+    if (window && window.endMs - window.startMs < duration) {
+      unscheduled.push({ matchId: m.id, reason: REASON_WINDOW })
+      continue
+    }
     let lowerBound = startAtMs
     let blocked = false
     for (const feeder of feedersOf.get(m.id) ?? []) {
@@ -339,14 +355,14 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
         if (planSet.has(feeder.id)) blocked = true
         continue
       }
-      lowerBound = Math.max(lowerBound, start + duration + rest)
+      lowerBound = Math.max(lowerBound, start + durationOf(feeder) + rest)
     }
     if (blocked) {
       unscheduled.push({ matchId: m.id, reason: REASON_DEPENDENCY })
       continue
     }
 
-    const slot = findSlot(potentialAthletes(m), lowerBound)
+    const slot = findSlot(potentialAthletes(m), lowerBound, duration, courtsOf(m))
     if (!slot) {
       unscheduled.push({ matchId: m.id, reason: REASON_NO_SLOT })
       continue
@@ -399,7 +415,7 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
     const early = (feedersOf.get(m.id) ?? []).some((feeder) => {
       if (isBye(feeder)) return false
       const feederStart = plannedStart.get(feeder.id) ?? fixedStart.get(feeder.id)
-      return feederStart !== undefined && start < feederStart + duration + rest
+      return feederStart !== undefined && start < feederStart + durationOf(feeder) + rest
     })
     if (early) beforeFeeder++
   }
