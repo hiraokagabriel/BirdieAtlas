@@ -7,6 +7,7 @@ import { LandingCard } from '@/components/landing/landing-card'
 import { LandingMotion } from '@/components/landing/landing-motion'
 import { LearnMoreLink } from '@/components/landing/learn-more-link'
 import { ProfileList } from '@/components/landing/profile-list'
+import { loadTenantList } from '@/lib/public-data'
 
 // Perfis mudam sem deploy; renderiza por requisição (também mantém o ano do rodapé atual).
 export const dynamic = 'force-dynamic'
@@ -21,7 +22,8 @@ export const metadata: Metadata = {
   openGraph: { type: 'website', locale: 'pt_BR', siteName: 'BirdieAtlas', title: TITLE, description: DESCRIPTION, url: '/' },
 }
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const tenants = await loadTenantList()
   return (
     <LandingMotion>
       <div className="min-h-screen bg-background">
@@ -40,8 +42,8 @@ export default function LandingPage() {
           </div>
         </header>
         <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-6xl px-4 focus:outline-none">
-          <section className="flex min-h-[calc(100svh-3.75rem)] flex-col items-center justify-center gap-4 py-12">
-            <LandingCard />
+          <section className="flex min-h-[calc(100svh-3.75rem)] flex-col items-center justify-start gap-4 pb-12 pt-12 md:pt-20">
+            <LandingCard initialTenants={tenants.ok ? tenants.data : null} />
             <LearnMoreLink />
           </section>
           <ProfileList />

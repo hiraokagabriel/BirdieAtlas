@@ -158,6 +158,16 @@ export const loadRankingBoards = cache((tenantSlug: string, pageSize: number) =>
 
 export type Tenant = TenantDto & { type: 'confederation' | 'federation' | 'club' | 'private' }
 
+export const TYPE_LABEL: Record<Tenant['type'], string> = {
+  confederation: 'Confederação',
+  federation: 'Federação',
+  club: 'Clube',
+  private: 'Privado',
+}
+
+/** Perfis publicados (até 100), um fetch por requisição: a raiz usa na lista e no cartão da landing. */
+export const loadTenantList = cache(() => safe(async () => (await apiFetch<Paginated<Tenant>>('/tenants?pageSize=100')).data))
+
 /** Perfil por slug; `null` quando não existe (404). Qualquer outra falha sobe para o error boundary. */
 export const loadTenant = cache(async (slug: string): Promise<Tenant | null> => {
   try {

@@ -61,7 +61,7 @@ O texto dos blocos de apresentação fala com o organizador (Q3). Atletas e pais
 De cima para baixo:
 
 1. **Cabeçalho mínimo:** logo "BirdieAtlas" (sem link, porque já estamos na raiz) e o seletor de tema (`ThemeToggle`). Sem menu.
-2. **Primeira dobra:** o cartão suspenso (seção 5), centralizado na altura da tela, e abaixo dele o link "ou conheça o BirdieAtlas ↓".
+2. **Primeira dobra:** o cartão suspenso (seção 5), ancorado perto do topo (L2: não é centralizado na vertical, porque a troca de estado o faria subir), e abaixo dele o link "ou conheça o BirdieAtlas ↓".
 3. **Bloco "O que faz"** (seção 6.1).
 4. **Bloco "O que consegue fazer"** (seção 6.2).
 5. **Bloco "Como é feito"** (seção 6.3).
@@ -88,14 +88,14 @@ Larguras: conteúdo em `max-w-6xl` como o resto do site. Cartão com `max-w-md` 
 O cartão se transforma ali mesmo, com animação (seção 7.3), em:
 
 1. **"← voltar"** no topo, botão de texto discreto que retorna às duas opções.
-2. **Busca:** campo `Field` com rótulo visível "Buscar atleta, clube ou código" e botão "Buscar".
-   - **Decisão pendente (resolver no início da fatia L2):** a busca pública de hoje (`GET /athletes/search`) é por perfil (`X-Tenant`).
-   - **Recomendação:**
-     - com um único perfil, buscar nele;
-     - com vários, mostrar os perfis antes e buscar no escolhido;
+2. **Busca:** campo `Field` com rótulo visível "Buscar atleta ou código" e botão "Buscar". Clubes ficam na busca do perfil: o estado vazio explica isso e destaca o link "Ver atletas e clubes no perfil". Mensagem de erro: a da API quando é 4xx, a genérica em 5xx ou rede (nova tentativa automática só nesses dois casos). A região `aria-live` leva só texto curto ("3 atletas encontrados", "Buscando…", erro); a lista fica fora dela.
+   - **Decisão (L2):** a busca pública (`GET /athletes/search`) é por perfil (`X-Tenant`) e segue assim, sem endpoint novo.
+     - com um único perfil, busca nele; sem perfis carregados (carregando ou erro), usa o perfil padrão;
+     - com vários, os perfis aparecem na lista e a busca roda no escolhido num seletor "Buscar em" (padrão: perfil padrão);
+     - o link "Ver atletas e clubes no perfil" leva a `/p/<slug>?q=`, que também busca clubes;
      - uma busca global entre perfis só vira endpoint novo se o usuário pedir.
 3. **Perfis em botões:** um por perfil, com nome e tipo (Federação, Clube…), levando a `/p/<slug>`. Com mais de 6 perfis, mostra os 6 primeiros e "Ver todos" expande a lista dentro do cartão.
-4. **"Ao vivo agora →":** aparece só se algum perfil tiver torneio com partida ao vivo de verdade. Usa a mesma regra de "partida parada" do item 1 de `PLANO_FEEDBACK_CLIENTE.md`, para não mostrar placar congelado. Leva a `/p/<slug>/t/<torneio>`.
+4. **"Ao vivo agora →"** (L2: no cliente, até 20 perfis, 4 perfis por vez, uma consulta de torneios em andamento por perfil e uma de partidas por torneio, parando no primeiro achado; os perfis vêm do servidor e o resultado fica em cache de 60 s no TanStack Query; vira endpoint agregado `GET /live/now` se o número de perfis passar de 20 ou a varredura ficar lenta; o espaço do atalho é reservado, sem pular o layout): aparece só se algum perfil tiver torneio com partida ao vivo de verdade. Usa a mesma regra de "partida parada" do item 1 de `PLANO_FEEDBACK_CLIENTE.md` (`freshLiveMatches` em `packages/validators/src/live.ts`), para não mostrar placar congelado. Leva a `/p/<slug>/t/<torneio>`.
 
 Estados obrigatórios (`docs/DESIGN.md` e regra do projeto):
 
@@ -122,7 +122,7 @@ Quando a fase 6 (Better Auth) existir, esse caminho passa a levar ao login. Este
 - Ao escolher um caminho, grava `localStorage['birdie_landing_choice'] = 'athlete' | 'member'`.
 - Ao abrir `/` de novo, o cartão já abre no caminho guardado, sem a animação de entrada do cartão (a flutuação continua).
 - "← voltar" apaga a escolha guardada e mostra as duas opções.
-- O valor só é lido no cliente, depois da hidratação. O servidor sempre renderiza o estado inicial, e a troca acontece sem pular a altura (o cartão reserva a altura mínima do maior estado).
+- O valor só é lido no cliente, depois da hidratação. O servidor sempre renderiza o estado inicial, e a troca anima a altura do cartão (L2: sem altura mínima reservada; o cartão cresce para baixo e só empurra o que vem depois dele, porque ele é ancorado no topo).
 - Nada é enviado ao servidor. Não é cookie e não identifica ninguém.
 
 ## 6. Blocos de apresentação (Q4, Q6)
@@ -183,7 +183,7 @@ O `docs/DESIGN.md` (seção "Movimento") diz: "Sem animação de entrada de pág
 |---|---|---|---|---|
 | A1 | Cartão, ao carregar | Entra subindo 16 px. Sem opacidade: o `h1` (LCP) sai do servidor já visível e a página não depende de JS para mostrar o título (ajuste em L1; o plano original previa opacidade 0 a 1) | 400 ms, ease-out | Sem movimento (aparece no lugar) |
 | A2 | Cartão, sempre | Flutuação: sobe e desce 4 px | 6 s por ciclo, `easeInOut`, repetição infinita | Desligada |
-| A3 | Cartão, ao trocar de estado | O conteúdo antigo sai (opacidade e 8 px) e o novo entra; a altura do cartão anima (`layout`) | 250 ms | Troca imediata, sem animar altura |
+| A3 | Cartão, ao trocar de estado | O conteúdo antigo sai (opacidade e 8 px) e o novo entra; a altura do cartão anima (L2: `height` medido por `ResizeObserver`, porque `layout` exige `domMax` e distorce o texto) | 250 ms no total (125 ms por metade; a altura anima em 125 ms, junto da entrada) | Troca imediata, sem animar altura |
 | A4 | Blocos 6.1 a 6.4, ao entrar na tela | Sobem 24 px com opacidade (`whileInView`, `viewport={{ once: true, amount: 0.3 }}`) | 400 ms, ease-out | Aparecem já visíveis |
 | A5 | "Como é feito" | Os 4 passos acendem um após o outro (`staggerChildren`) | 120 ms entre passos, 300 ms cada | Todos acesos de uma vez |
 | A6 | Demonstração da chave (6.2.1) | Linhas dos conectores se desenham rodada por rodada (`pathLength` ou largura) | 300 ms por rodada | Chave já desenhada |
