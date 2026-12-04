@@ -217,14 +217,8 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
         .where(eq(matches.id, a.matchId))
     }
     if (recordParams) {
-      const storedParams = {
-        courts: body.courts,
-        startAt: body.startAt,
-        matchMinutes: body.matchMinutes,
-        restMinutes: body.restMinutes,
-        dayStartsAt: body.dayStartsAt,
-        dayEndsAt: body.dayEndsAt,
-      }
+      // Mesmo formato de `params` da resposta, sem o que não é configuração (dryRun, reschedule).
+      const { dryRun: _dryRun, reschedule: _reschedule, ...storedParams } = body
       await ex.update(tournaments).set({ lastScheduleParams: storedParams }).where(eq(tournaments.id, tournamentId))
     }
   }
