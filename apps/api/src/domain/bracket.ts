@@ -36,6 +36,24 @@ function shuffle<T>(arr: T[]): T[] {
   return a
 }
 
+/**
+ * Slot de cada cabeça na chave (`out[r - 1]` é o slot do r-ésimo). Ordem padrão: 1 x n, 4 x 5, 2 x n-1, 3 x n-2...
+ * Com o pareamento da primeira fase (slot i contra n-1-i), cabeças 1 e 2 só se enfrentam na final, e os byes
+ * caem nas cabeças mais baixas, nunca dois byes no mesmo confronto.
+ */
+export function seedRankSlots(bracketSize: number): number[] {
+  let order = [1];
+  while (order.length < bracketSize) {
+    const m = order.length * 2;
+    order = order.flatMap((s) => [s, m + 1 - s]);
+  }
+  const out = new Array<number>(bracketSize);
+  order.forEach((seed, j) => {
+    out[seed - 1] = j % 2 === 0 ? j / 2 : bracketSize - 1 - (j - 1) / 2;
+  });
+  return out;
+}
+
 export function buildSlots(
   confirmed: { id: string; seed: number | null }[],
   mode: 'random' | 'seeded',
@@ -52,23 +70,15 @@ export function buildSlots(
   const seeded   = confirmed.filter((r) => r.seed !== null).sort((a, b) => a.seed! - b.seed!)
   const unseeded = shuffle(confirmed.filter((r) => r.seed === null))
 
-  const half    = bracketSize / 2
-  const quarter = bracketSize / 4
-
-  const seededPositions: number[] = [
-    0,
-    bracketSize - 1,
-    ...shuffle([half - 1, half]),
-    ...shuffle([quarter - 1, quarter, 3 * quarter - 1, 3 * quarter]),
-  ]
-
-  for (let i = 0; i < seeded.length && i < seededPositions.length; i++) {
-    slots[seededPositions[i]] = seeded[i].id
+  const rankSlots = seedRankSlots(bracketSize)
+  for (let i = 0; i < seeded.length && i < bracketSize; i++) {
+    slots[rankSlots[i]] = seeded[i].id
   }
 
+  // Sem cabeça, cada inscrito sem cabeça ocupa a vaga de melhor cabeça que ainda estiver livre.
   let ui = 0
-  for (let i = 0; i < bracketSize && ui < unseeded.length; i++) {
-    if (slots[i] === null) { slots[i] = unseeded[ui].id; ui++ }
+  for (let r = 0; r < bracketSize && ui < unseeded.length; r++) {
+    if (slots[rankSlots[r]] === null) { slots[rankSlots[r]] = unseeded[ui].id; ui++ }
   }
 
   return slots

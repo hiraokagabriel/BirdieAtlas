@@ -23,8 +23,14 @@ export interface ScheduleMatch {
   registration1Id: string | null
   registration2Id: string | null
   nextMatchId: string | null
+  /** Fase da partida: "group", "knockout"... Na chave de grupos + eliminatória, a eliminatória tem a própria primeira fase. */
+  stage?: string | null
   /** Eliminação dupla: para onde cai o perdedor. */
   loserNextMatchId?: string | null
+  /** Fase de grupos: letra do grupo. Usada para as vagas da eliminatória que dependem dele. */
+  groupKey?: string | null
+  /** Grupos de onde saem os lados ainda vazios (vagas da eliminatória). A partida sai depois do último jogo deles. */
+  awaitsGroupKeys: string[]
   scheduledAt: Date | null
   courtNumber: number | null
 }
@@ -159,8 +165,12 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
   const byId = new Map(matches.map((m) => [m.id, m]))
   const feedersOf = new Map<string, ScheduleMatch[]>()
   const maxRoundByDraw = new Map<string, number>()
+  // Primeira fase de cada chave; a eliminatória de grupos tem a sua, acima das rodadas de grupo.
+  const phaseKeyOf = (m: ScheduleMatch) => (m.stage === 'knockout' ? `${m.drawId}|knockout` : m.drawId)
+  const firstRoundOf = new Map<string, number>()
   for (const m of matches) {
     maxRoundByDraw.set(m.drawId, Math.max(maxRoundByDraw.get(m.drawId) ?? 0, m.round))
+    firstRoundOf.set(phaseKeyOf(m), Math.max(firstRoundOf.get(phaseKeyOf(m)) ?? 0, m.round))
     if (m.nextMatchId && byId.has(m.nextMatchId)) {
       feedersOf.set(m.nextMatchId, [...(feedersOf.get(m.nextMatchId) ?? []), m])
     }
@@ -172,11 +182,13 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
   const registrationCount = (m: ScheduleMatch): number =>
     (m.registration1Id ? 1 : 0) + (m.registration2Id ? 1 : 0)
 
-  // Bye: primeira fase com um único inscrito (walkover). Primeira fase vazia também não se joga.
+  // Bye: primeira fase com um único inscrito (walkover). Primeira fase vazia também não se joga, salvo
+  // se um lado ainda espera o fim de um grupo (vaga da eliminatória): aí a partida vai ser jogada.
   const isBye = (m: ScheduleMatch): boolean => {
-    if (m.round !== maxRoundByDraw.get(m.drawId)) return false
+    if (m.round !== firstRoundOf.get(phaseKeyOf(m))) return false
     const count = registrationCount(m)
-    return count === 0 || (count === 1 && m.status === 'walkover')
+    if (count === 0) return m.status === 'walkover' || m.awaitsGroupKeys.length === 0
+    return count === 1 && m.status === 'walkover'
   }
 
   // Atletas que podem estar na partida: os inscritos já conhecidos e, enquanto falta um lado,
@@ -276,6 +288,13 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
     }
   }
 
+  const groupMatchesByKey = new Map<string, ScheduleMatch[]>()
+  for (const m of matches) {
+    if (m.stage !== 'group' || !m.groupKey) continue
+    const key = `${m.drawId}|${m.groupKey}`
+    groupMatchesByKey.set(key, [...(groupMatchesByKey.get(key) ?? []), m])
+  }
+
   const plannedStart = new Map<string, number>()
   const assignments: ScheduleAssignment[] = []
   const unscheduled: UnscheduledMatch[] = []
@@ -330,6 +349,18 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
   for (const m of toPlan) {
     let lowerBound = startAtMs
     let blocked = false
+    // Vaga de grupo: a partida sai depois do último jogo do grupo somado ao descanso. Não bloqueia pelo
+    // resultado: o horário é estimado. Grupo encerrado sem horário não impõe nada.
+    for (const key of m.awaitsGroupKeys) {
+      for (const g of groupMatchesByKey.get(`${m.drawId}|${key}`) ?? []) {
+        const start = plannedStart.get(g.id) ?? fixedStart.get(g.id)
+        if (start === undefined) {
+          if (planSet.has(g.id)) blocked = true
+          continue
+        }
+        lowerBound = Math.max(lowerBound, start + duration + rest)
+      }
+    }
     for (const feeder of feedersOf.get(m.id) ?? []) {
       if (isBye(feeder)) continue
       const start = plannedStart.get(feeder.id) ?? fixedStart.get(feeder.id)

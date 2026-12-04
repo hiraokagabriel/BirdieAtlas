@@ -4,6 +4,7 @@ import { formatTvTime } from '@/lib/live'
 import { cn } from '@/lib/utils'
 import { profilePath } from '@/lib/profile'
 import { Badge } from '@/components/ui/badge'
+import { isEstimatedTime } from '@/lib/estimated-time'
 
 // Linha de partida do jogador ("Encontre sua próxima partida"): usada na página do jogador no torneio e no perfil.
 
@@ -29,6 +30,8 @@ export type PlayerMatch = {
 }
 
 type Pending = { via: 'vencedor' | 'perdedor'; sides: Player[][] }
+
+
 
 type Player = { id: string; name: string }
 
@@ -124,6 +127,7 @@ export function MatchRow({ match: m, showCategory = false, highlight = false, pe
               <span className="block text-sm text-muted-foreground">Sem horário</span>
             )}
             {day && <span className="block text-xs tabular-nums text-muted-foreground">{day}</span>}
+            {isEstimatedTime(m) && <span className="block text-xs text-muted-foreground">Previsto</span>}
             {!free && (m.courtNumber != null ? (
               <span className="flex items-baseline gap-1">
                 <span className="text-xs font-semibold text-muted-foreground">Quadra</span>

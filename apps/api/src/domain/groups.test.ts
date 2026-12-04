@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildGroupKnockoutDefs,
   buildGroupMatchDefs,
   buildKnockoutMatchDefs,
   computeGroupKnockoutPlacements,
@@ -8,6 +9,8 @@ import {
   isDrawFinished,
   pickQualifiers,
   planGroups,
+  planGroupSlots,
+  type SlotRef,
 } from './groups.js'
 
 const entries = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, seed: i < 4 ? i + 1 : null }))
@@ -121,6 +124,86 @@ describe('classificados e eliminatória', () => {
     const three = pickQualifiers(computeGroupStandings(buildGroupMatchDefs('d', [['a', 'b'], ['c', 'd'], ['e', 'f']], 2), new Map()), 1)
     const ko = buildKnockoutMatchDefs('d', three)
     expect(ko.filter((m) => m.status === 'walkover')).toHaveLength(1)
+  })
+})
+
+describe('planGroupSlots', () => {
+  const label = (s: SlotRef | null | undefined) => (s ? `${s.groupKey}${s.rank}` : 'bye')
+  // Pares da primeira fase: a posição i contra a n-1-i, como em buildMatchDefs.
+  const firstRoundPairs = (slots: readonly (SlotRef | null)[]) =>
+    Array.from({ length: slots.length / 2 }, (_, i) => [label(slots[i]), label(slots[slots.length - 1 - i])].sort().join('-')).sort()
+  // Semifinal (metade da chave, no sentido da árvore) onde cai a cabeça de seed `seed`.
+  const semifinalOf = (slots: readonly (SlotRef | null)[], seed: number) => {
+    const index = slots.findIndex((s) => s?.seed === seed)
+    return Math.floor(Math.min(index, slots.length - 1 - index) / 2)
+  }
+
+  it('dois grupos, 2 classificados: sem colega de grupo na primeira fase', () => {
+    const r = planGroupSlots(['A', 'B'], 2)
+    expect(r.sameGroupFirstRound).toBe(0)
+    expect(firstRoundPairs(r.slots)).toEqual(['A1-B2', 'A2-B1'])
+  })
+
+  it('quatro grupos, 2 classificados: os 8 aparecem uma vez e nenhum par é do mesmo grupo', () => {
+    const r = planGroupSlots(['A', 'B', 'C', 'D'], 2)
+    expect(r.sameGroupFirstRound).toBe(0)
+    expect(r.slots.map(label).sort()).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'D1', 'D2'])
+  })
+
+  it('três grupos: 2 byes nas melhores cabeças (A1 e B1), nenhum par do mesmo grupo', () => {
+    const r = planGroupSlots(['A', 'B', 'C'], 2)
+    expect(r.sameGroupFirstRound).toBe(0)
+    expect(firstRoundPairs(r.slots)).toEqual(['A1-bye', 'A2-C1', 'B1-bye', 'B2-C2'])
+  })
+
+  it('dois grupos, 4 classificados: sem colega na primeira fase e A1 enfrenta B4', () => {
+    const r = planGroupSlots(['A', 'B'], 4)
+    expect(r.sameGroupFirstRound).toBe(0)
+    expect(firstRoundPairs(r.slots)).toContain('A1-B4')
+  })
+
+  it('um grupo, 2 classificados: impossível evitar, devolve a chave e conta 1', () => {
+    const r = planGroupSlots(['A'], 2)
+    expect(r.sameGroupFirstRound).toBe(1)
+    expect(r.slots).toHaveLength(2)
+    expect(r.slots.every((s) => s !== null)).toBe(true)
+  })
+
+  it('cabeças 1 e 2 caem em semifinais diferentes (só se enfrentam na final)', () => {
+    for (const r of [planGroupSlots(['A', 'B', 'C', 'D'], 2), planGroupSlots(['A', 'B'], 4)]) {
+      expect(semifinalOf(r.slots, 1)).not.toBe(semifinalOf(r.slots, 2))
+    }
+  })
+
+  it('é determinístico', () => {
+    expect(planGroupSlots(['A', 'B', 'C'], 2)).toEqual(planGroupSlots(['A', 'B', 'C'], 2))
+  })
+
+  it('muitos grupos e ranks: a busca gulosa devolve a chave completa', () => {
+    const keys = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))
+    const r = planGroupSlots(keys, 4)
+    expect(r.slots).toHaveLength(128)
+    expect(r.slots.filter((s) => s !== null)).toHaveLength(104)
+    expect(r.sameGroupFirstRound).toBeGreaterThanOrEqual(0)
+  })
+})
+
+describe('buildGroupKnockoutDefs', () => {
+  it('byes viram walkover; vagas viram origem, sem registration id', () => {
+    const defs = buildGroupKnockoutDefs('d', planGroupSlots(['A', 'B', 'C'], 2).slots)
+    expect(defs.every((d) => d.registration1Id === null && d.registration2Id === null)).toBe(true)
+    const first = defs.filter((d) => d.round === 3)
+    // 6 classificados, 6 origens na primeira fase.
+    const sources = first.flatMap((d) => [d.slot1Source, d.slot2Source]).filter((s) => s !== null)
+    expect(sources).toHaveLength(6)
+    expect(new Set(sources.map((s) => `${s!.groupKey}${s!.rank}`)).size).toBe(6)
+    // Os 2 byes são walkover, e cada um tem uma origem só (o lado vazio não tem).
+    const walkovers = first.filter((d) => d.status === 'walkover')
+    expect(walkovers).toHaveLength(2)
+    expect(walkovers.every((d) => (d.slot1Source === null) !== (d.slot2Source === null))).toBe(true)
+    // O vencedor do bye avança com a origem para a semifinal.
+    expect(defs.find((d) => d.round === 2 && d.position === 1)!.slot1Source).toEqual({ groupKey: 'A', rank: 1 })
+    expect(defs.find((d) => d.round === 2 && d.position === 2)!.slot1Source).toEqual({ groupKey: 'B', rank: 1 })
   })
 })
 

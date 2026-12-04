@@ -12,7 +12,8 @@ import {
   buildSwissRoundDefs, computeSwissStandings, pairFirstRound, pairKey, pairSwissRound, planSwiss, swissProgress,
 } from '../domain/swiss.js'
 import {
-  buildGroupMatchDefs, buildKnockoutMatchDefs, computeGroupStandings, distributeToGroups, pickQualifiers, planGroups, type GroupConfig,
+  buildGroupKnockoutDefs, buildGroupMatchDefs, buildKnockoutMatchDefs, computeGroupStandings, distributeToGroups, groupLetter, pickQualifiers,
+  planGroups, planGroupSlots, type GroupConfig, type SlotSource,
 } from '../domain/groups.js'
 import { awardTournamentPoints } from '../services/ranking-engine.js'
 import { selectRegistrations } from '../db/registrations.js'
@@ -35,8 +36,12 @@ const scheduleMatchSchema = z.object({
   courtNumber: z.number().int().min(1).max(MAX_COURTS).nullable(),
 })
 
+/** Partida a gravar; as de grupos e as de outros formatos saem com origem de vaga nula. */
+type DrawMatchDef = MatchDef & { slot1Source?: SlotSource; slot2Source?: SlotSource }
+type DrawWarning = { code: 'SAME_GROUP_FIRST_ROUND'; count: number }
+
 type BuiltDraw =
-  | { ok: true; defs: MatchDef[]; config: GroupConfig | { rounds: number } | { reset: boolean } | null }
+  | { ok: true; defs: DrawMatchDef[]; config: GroupConfig | { rounds: number } | { reset: boolean } | null; warnings?: DrawWarning[] }
   | { ok: false; status?: 404 | 422; error: string; code: 'INVALID_GROUP_CONFIG' | 'INVALID_SWISS_CONFIG' | 'INVALID_DOUBLE_ELIMINATION_CONFIG' | 'CATEGORY_NOT_FOUND' | 'QUALIFIER_SLOTS_UNPLACEABLE' }
 
 type DrawTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -78,10 +83,18 @@ async function buildCategoryMatchDefs(
     const planned = planGroups({ entries: confirmed.length, groupCount: options.groupCount, groupSize: options.groupSize, advancePerGroup: options.advancePerGroup })
     if (!planned.ok) return { ok: false, error: planned.error, code: 'INVALID_GROUP_CONFIG' }
     const groups = distributeToGroups(confirmed, planned.plan.sizes, mode)
+    // A eliminatória nasce no sorteio, com vagas vazias identificadas pela origem (grupo + colocação).
+    const { slots, sameGroupFirstRound } = planGroupSlots(groups.map((_, i) => groupLetter(i)), planned.plan.advancePerGroup)
+    const groupDefs = buildGroupMatchDefs(drawId, groups, planned.plan.knockoutRounds).map((d) => ({ ...d, slot1Source: null, slot2Source: null }))
     return {
       ok: true,
-      defs: buildGroupMatchDefs(drawId, groups, planned.plan.knockoutRounds),
-      config: { groupCount: planned.plan.groupCount, advancePerGroup: planned.plan.advancePerGroup },
+      defs: [...groupDefs, ...buildGroupKnockoutDefs(drawId, slots)],
+      config: {
+        groupCount: planned.plan.groupCount,
+        advancePerGroup: planned.plan.advancePerGroup,
+        ...(sameGroupFirstRound > 0 ? { sameGroupFirstRound } : {}),
+      },
+      warnings: sameGroupFirstRound > 0 ? [{ code: 'SAME_GROUP_FIRST_ROUND', count: sameGroupFirstRound }] : [],
     }
   }
   if (category?.drawType === 'double_elimination') {
@@ -152,10 +165,10 @@ export async function drawsRoutes(app: FastifyInstance) {
       if (!built.ok) return built
       const [row] = await tx.insert(draws).values({ id: drawId, categoryId, drawMode: mode, config: built.config }).returning()
       await tx.insert(matches).values(built.defs)
-      return { ok: true as const, draw: row, matchCount: built.defs.length }
+      return { ok: true as const, draw: row, matchCount: built.defs.length, warnings: built.warnings ?? [] }
     })
     if (!outcome.ok) return reply.status(outcome.status ?? 422).send({ error: outcome.error, code: outcome.code })
-    return reply.status(201).send({ draw: outcome.draw, matchCount: outcome.matchCount, mode })
+    return reply.status(201).send({ draw: outcome.draw, matchCount: outcome.matchCount, mode, warnings: outcome.warnings })
   })
 
   app.post('/draws/:drawId/redraw', async (request, reply) => {
@@ -202,7 +215,7 @@ export async function drawsRoutes(app: FastifyInstance) {
         .set({ drawMode: mode, config: built.config, published: false, generatedAt: new Date(), updatedAt: new Date() })
         .where(eq(draws.id, drawId))
         .returning()
-      return { ok: true as const, row, matchCount: matchDefs.length }
+      return { ok: true as const, row, matchCount: matchDefs.length, warnings: built.warnings ?? [] }
     })
     if (!outcome.ok) return reply.status(outcome.status ?? 422).send({ error: outcome.error, code: outcome.code })
     const updated = outcome.row
@@ -213,7 +226,7 @@ export async function drawsRoutes(app: FastifyInstance) {
       if (owner) for (const id of liveMatchIds) liveBus.publish(owner.tournamentId, { type: 'match-ended', matchId: id, reason: 'cancelled' })
     }
 
-    return reply.status(200).send({ draw: updated, matchCount: outcome.matchCount, mode })
+    return reply.status(200).send({ draw: updated, matchCount: outcome.matchCount, mode, warnings: outcome.warnings })
   })
 
   app.post('/draws/:drawId/migrate-next-match-id', async (request) => {

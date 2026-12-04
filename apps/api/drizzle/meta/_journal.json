@@ -169,6 +169,13 @@
       "when": 1796269613260,
       "tag": "0023_category_sort_order",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796408304587,
+      "tag": "0024_tranquil_invaders",
+      "breakpoints": true
     }
   ]
 }
