@@ -51,6 +51,17 @@ export default function TournamentPage({ params }: { params: Promise<{ tournamen
   const [tournament, setTournament] = useState<Tournament | null>(null)
   const [categories, setCategories] = useState<Category[]>([])
   const [tab, setTab] = useState<'registrations' | 'bracket' | 'schedule' | 'setup'>('registrations')
+  // Link filtrado reabre na Agenda: a aba vive em ?aba=agenda (lida ao montar, gravada ao trocar).
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('aba') === 'agenda') setTab('schedule')
+  }, [])
+  const changeTab = (value: typeof tab) => {
+    setTab(value)
+    const p = new URLSearchParams(window.location.search)
+    if (value === 'schedule') p.set('aba', 'agenda'); else p.delete('aba')
+    const qs = p.toString()
+    window.history.replaceState(null, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname)
+  }
   const [finalizeOpen, setFinalizeOpen] = useState(false)
   const [reopening, setReopening] = useState(false)
   const [reordering, setReordering] = useState(false)
@@ -220,7 +231,7 @@ export default function TournamentPage({ params }: { params: Promise<{ tournamen
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
+      <Tabs value={tab} onValueChange={(value) => changeTab(value as typeof tab)}>
         <TabsList aria-label="Seções do torneio">
           {TABS.map((t) => (
             <TabsTrigger key={t.key} value={t.key}>

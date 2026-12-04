@@ -8,7 +8,9 @@
 
 ## Estado atual (03/12/2026)
 
-Tudo mesclado até #146; abertos só #137 e #138 (landing L1 e L2, o #138 empilhado no #137); CI e Deploy verdes na `main`. Abaixo, só o que falta. O histórico está nas tabelas e no `git log`.
+Tudo mesclado até #146; abertos só #137 e #138 (landing L1 e L2, o #138 empilhado no #137); CI e Deploy verdes na `main`. Abaixo, só o que falta.
+
+- **Filtros da agenda (04/12/2026):** busca por atleta, disciplina, categoria, situação, dia, horário, quadra, atalhos "Sem horário", "Próximas 2 h" e "Conflitos" (admin), filtros na URL (`lib/schedule-filters.ts`). O histórico está nas tabelas e no `git log`.
 
 - **Em PR (`fix/eliminatoria-seed-agenda-byes`, #148):** grupos + eliminatória com vagas por grupo (preenchidas ao fim de cada grupo), horário previsto da eliminatória, agenda guarda os parâmetros (migration `0025`, depois de `0024_round_scoring`), seeding sem cabeça 1 x 2 na 1ª fase e "Previsto" na agenda e na busca do jogador. Regras na especificação ("Grupos + eliminatória" e "Agenda automática").
 - **Entregue desde o #129:** vagas de outra categoria (#135, migration `0022`, `API_CONTRACT_VERSION` 3) e reordenação das classes da grade de categorias (#134, migration `0023`, `PUT /tournaments/:id/categories/order`). Regras na especificação ("Configuração da categoria" e rota `/t/[slug]`). Falta conferir em produção uma vaga preenchida no telão e na impressão da chave.
