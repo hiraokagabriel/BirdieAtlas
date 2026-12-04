@@ -326,7 +326,8 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
         )}
 
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          {!isPending && !isError && <span aria-live="polite">{filtered.length} de {flatMatches.length} partidas</span>}
+          {/* role="status" (já é polite): um aria-live aqui impede o fundo dos diálogos de ficar inerte. */}
+          {!isPending && !isError && <span role="status">{filtered.length} de {flatMatches.length} partidas</span>}
           {active > 0 && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>Limpar filtros</Button>
           )}

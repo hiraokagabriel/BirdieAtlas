@@ -3,7 +3,7 @@ import { PROFILE_PATH } from '../support/env.js'
 import { expectNoViolations } from '../support/axe.js'
 import {
   createAthlete, createAthletes, createCategory, createTournament, generateDraw, listMatches, publishDraw,
-  registerApproved, scheduleMatch, uniqueTag, type Tournament,
+  prepareTournament, registerApproved, scheduleMatch, uniqueTag, type Tournament,
 } from '../support/factories.js'
 
 // Filtros da aba Agenda (busca, disciplina, horário, contador, URL, conflito). Regra pura em
@@ -130,4 +130,20 @@ test('sem violações de acessibilidade com o painel de filtros aberto', async (
   await page.getByRole('button', { name: /^Filtros/ }).click()
   await expect(page.getByLabel('Horário de')).toBeVisible()
   await expectNoViolations(page, 'agenda com painel de filtros')
+})
+
+test('"Remover agendamento" apaga horário e quadra e a agenda atualiza', async ({ page }) => {
+  // Torneio próprio: não mexe na contagem dos testes acima.
+  const own = await prepareTournament({ athleteCount: 2, name: `Remover agenda ${uniqueTag()}` })
+  await scheduleMatch(own.matches[0]!.id, null, at('09:30'))
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${own.tournament.id}`)
+  await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
+  await expect(page.getByText('09:30')).toBeVisible()
+
+  await rows(page).first().click()
+  const dialog = page.getByRole('dialog', { name: /Agendar partida/i })
+  await dialog.getByRole('button', { name: 'Remover agendamento' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Sem horário definido')).toBeVisible()
+  expect((await listMatches(own.draw.id))[0]!.scheduledAt).toBeNull()
 })
