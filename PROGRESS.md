@@ -8,6 +8,7 @@
 
 ## Estado atual (03/12/2026)
 
+- **Em PR (`fix/eliminatoria-seed-agenda-byes`):** grupos + eliminatória com vagas por grupo (preenchidas ao fim de cada grupo), horário previsto da eliminatória, agenda guarda os parâmetros (migration `0024`), seeding sem cabeça 1 x 2 na 1ª fase e "Previsto" na agenda e na busca do jogador. Regras na especificação ("Grupos + eliminatória" e "Agenda automática"). PR inclui também os commits de `feat/landing-l2`, ainda não mesclados.
 Tudo mesclado até #135; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo, só o que falta. O histórico está nas tabelas e no `git log`.
 
 - **Entregue desde o #129:** vagas de outra categoria (#135, migration `0022`, `API_CONTRACT_VERSION` 3) e reordenação das classes da grade de categorias (#134, migration `0023`, `PUT /tournaments/:id/categories/order`). Regras na especificação ("Configuração da categoria" e rota `/t/[slug]`). Falta conferir em produção uma vaga preenchida no telão e na impressão da chave.
