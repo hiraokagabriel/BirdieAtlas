@@ -43,7 +43,7 @@ test('duração estimada pela pontuação da fase, manual por fase e padrão', a
 
 test('pausa: nenhuma partida atravessa o almoço', async () => {
   const { tournament, groups } = await setup()
-  const p = await plan(tournament.id, { categoryIds: [groups.id], estimateByScoring: true, breaks: [{ start: '11:40', end: '13:00' }] })
+  const p = await plan(tournament.id, { categoryIds: [groups.id], phase: 'groups', estimateByScoring: true, breaks: [{ start: '11:40', end: '13:00' }] })
   const starts = p.assignments.map((a) => new Date(a.scheduledAt).toISOString().slice(11, 16)).sort()
   // Horário local (-03:00): 11:00; a 2ª (11:25-11:50) atravessaria a pausa das 11:40 e vai para 13:00; depois 13:25...
   expect(starts.slice(0, 3)).toEqual(['14:00', '16:00', '16:25'])
@@ -52,7 +52,9 @@ test('pausa: nenhuma partida atravessa o almoço', async () => {
 
 test('filtros por fase e categoria; quadras exclusivas da categoria', async () => {
   const { tournament, groups, other } = await setup()
-  expect((await plan(tournament.id, { phase: 'knockout', categoryIds: [groups.id] })).summary.planned).toBe(0)
+  // Eliminatória (1 final) entra no plano com horário previsto; a fase de grupos fica de fora.
+  const knockoutOnly = await plan(tournament.id, { phase: 'knockout', categoryIds: [groups.id] })
+  expect(knockoutOnly.summary.planned).toBe(1)
   const onlyOther = await plan(tournament.id, { categoryIds: [other.id], courts: 2 })
   expect(onlyOther.assignments.every((a) => a.categoryId === other.id)).toBe(true)
   expect(onlyOther.summary.planned).toBeGreaterThan(0)

@@ -42,11 +42,14 @@ test.describe('grupos + eliminatória (API)', () => {
   test('padrão: 8 inscritos viram 2 grupos de 4, todos contra todos em cada grupo', async () => {
     const p = await prepared()
     const matches = await matchesOf(p.draw.id)
-    expect(matches).toHaveLength(12) // 2 grupos x 6 partidas
-    expect(matches.every((m) => m.stage === 'group')).toBe(true)
-    expect(new Set(matches.map((m) => m.groupKey))).toEqual(new Set(['A', 'B']))
-    expect(matches.some((m) => m.roundLabel === 'Grupo A · Rodada 1')).toBe(true)
-    expect(matches.every((m) => m.round > 2)).toBe(true) // acima das rodadas da eliminatória (4 classificados = 2 rodadas)
+    const groups = matches.filter((m) => m.stage === 'group')
+    expect(groups).toHaveLength(12) // 2 grupos x 6 partidas
+    expect(new Set(groups.map((m) => m.groupKey))).toEqual(new Set(['A', 'B']))
+    expect(groups.some((m) => m.roundLabel === 'Grupo A · Rodada 1')).toBe(true)
+    // A eliminatória nasce no sorteio, com as vagas vazias (2 semifinais + final).
+    const knockout = matches.filter((m) => m.stage === 'knockout')
+    expect(knockout).toHaveLength(3)
+    expect(knockout.every((m) => m.registration1Id === null && m.registration2Id === null)).toBe(true)
   })
 
   test('configuração personalizada: grupos, pessoas por grupo e classificados', async () => {
@@ -67,29 +70,28 @@ test.describe('grupos + eliminatória (API)', () => {
       { mode: 'random', groupSize: 3, advancePerGroup: 1 },
     )
     expect(ok.draw.config).toEqual({ groupCount: 3, advancePerGroup: 1 })
-    expect(ok.matchCount).toBe(9) // 3 grupos de 3 pessoas: 3 partidas cada
+    expect(ok.matchCount).toBe(12) // 3 grupos de 3 pessoas (9 partidas) + eliminatória com 3 classificados (3 partidas)
   })
 
   test('eliminatória só depois dos grupos; encerrar exige a eliminatória; grupos travam; colocação final', async () => {
     const p = await prepared()
+    // A eliminatória já existe desde o sorteio: gerar de novo é recusado.
     const early = await apiCall<{ code: string }>('POST', `/draws/${p.draw.id}/knockout`)
     expect(early.status).toBe(409)
-    expect(early.body.code).toBe('GROUPS_NOT_FINISHED')
+    expect(early.body.code).toBe('KNOCKOUT_ALREADY_GENERATED')
 
-    await playWholeDraw(p.draw.id)
+    // Só a fase de grupos: a eliminatória ainda tem partidas pendentes.
+    for (const m of (await matchesOf(p.draw.id)).filter((x) => x.stage === 'group')) {
+      await api.post(`/draws/matches/${m.id}/result`, { status: 'completed', sets: [{ setNumber: 1, score1: 21, score2: 0 }, { setNumber: 2, score1: 21, score2: 0 }] })
+    }
     const standings = await api.get<GroupStandings>(`/draws/${p.draw.id}/standings`)
     expect(standings.groups.map((g) => g.key)).toEqual(['A', 'B'])
     expect(standings.groups.every((g) => g.rows.length === 4)).toBe(true)
 
-    // Grupos terminados, sem eliminatória: não dá para encerrar nem distribuir pontos.
+    // Grupos terminados, eliminatória com partidas pendentes: não dá para encerrar.
     const premature = await apiCall<{ code: string; details: { incomplete: string[] } }>('POST', `/tournaments/${p.tournament.id}/finalize`)
     expect(premature.status).toBe(400)
-    expect(premature.body.details.incomplete[0]).toContain('eliminatória ainda não gerada')
-
-    const created = await api.post<{ matchCount: number; qualifiers: number }>(`/draws/${p.draw.id}/knockout`)
-    expect(created).toEqual({ matchCount: 3, qualifiers: 4 }) // 2 semifinais + final
-    const again = await apiCall<{ code: string }>('POST', `/draws/${p.draw.id}/knockout`)
-    expect(again.body.code).toBe('KNOCKOUT_ALREADY_GENERATED')
+    expect(premature.body.details.incomplete[0]).toContain('partida(s) pendente(s)')
 
     // Os classificados são os dois primeiros de cada grupo.
     const all = await matchesOf(p.draw.id)
@@ -117,12 +119,11 @@ test.describe('grupos + eliminatória (API)', () => {
   test('refazer a chave apaga a eliminatória e permite nova configuração', async () => {
     const p = await prepared()
     await playWholeDraw(p.draw.id)
-    await api.post(`/draws/${p.draw.id}/knockout`)
     await api.post(`/draws/${p.draw.id}/unpublish`) // chave publicada não é ressorteada
     const res = await api.post<{ matchCount: number }>(`/draws/${p.draw.id}/redraw`, { mode: 'random', groupCount: 4, advancePerGroup: 1 })
-    expect(res.matchCount).toBe(4) // 4 grupos de 2: 1 partida cada
+    expect(res.matchCount).toBe(7) // 4 grupos de 2 (4 partidas) + eliminatória com 4 classificados (3 partidas)
     const after = await matchesOf(p.draw.id)
-    expect(after.every((m) => m.stage === 'group' && m.status === 'pending')).toBe(true)
+    expect(after.filter((m) => m.stage === 'group').every((m) => m.status === 'pending')).toBe(true)
   })
 })
 
@@ -145,13 +146,12 @@ test.describe('grupos + eliminatória (interface)', () => {
     await expect(page.getByRole('heading', { name: 'Grupo A' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Grupo B' })).toBeVisible()
     await expect(page.getByRole('region', { name: /^Classificação do Grupo A/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Gerar eliminatória' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Gerar eliminatória' })).toHaveCount(0) // a eliminatória já existe
 
     const drawId = (await api.get<{ id: string }[]>(`/tournaments/categories/${category.id}/draws`))[0]!.id
     await playWholeDraw(drawId)
     await page.reload()
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
-    await page.getByRole('button', { name: 'Gerar eliminatória' }).click()
     await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Gerar eliminatória' })).toHaveCount(0)
   })
@@ -170,7 +170,6 @@ test.describe('grupos + eliminatória (interface)', () => {
     test(`portal e admin sem violações de acessibilidade (${theme})`, async ({ page }) => {
       const p = await prepared()
       await playWholeDraw(p.draw.id)
-      await api.post(`/draws/${p.draw.id}/knockout`)
       await useTheme(page, theme)
 
       await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}`)

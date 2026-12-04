@@ -28,7 +28,6 @@ test('grupos em 1 set de 21 e eliminatória em melhor de 3 de 15', async () => {
   expect((await result(groups[0]!.id, [[21, 15]])).status).toBe(200)
   for (const m of groups.slice(1)) expect((await result(m.id, [[21, 12]])).status).toBe(200)
 
-  await api.post(`/draws/${draw.id}/knockout`, {})
   const final = (await api.get<PhaseMatch[]>(`/draws/${draw.id}/matches`)).find((m) => m.stage === 'knockout')!
   // Eliminatória segue a categoria: set único de 21 não fecha a partida; 2 sets de 15 sim.
   expect((await result(final.id, [[21, 15]])).status).toBe(422)
