@@ -2,7 +2,7 @@
 
 import { profilePath } from '@/lib/profile'
 import { useProfileSlug } from '@/lib/use-profile-slug'
-import type { CategoryDrawConfig } from '@birdie-atlas/validators'
+import type { CategoryDrawConfig, RoundScoring } from '@birdie-atlas/validators'
 import { formatDateRange } from '@/lib/format'
 import { use, useCallback, useEffect, useState } from 'react'
 import { canTransitionTournament, type TournamentLevel, type TournamentStatus } from '@birdie-atlas/validators'
@@ -31,7 +31,7 @@ type Tournament = {
 }
 type Category = {
   id: string; name: string; discipline: string; drawType: string; seedCount: number; maxEntries: number | null
-  pointsPerSet: number; setPointCap: number; setsToWin: number; drawConfig: CategoryDrawConfig | null
+  pointsPerSet: number; setPointCap: number; setsToWin: number; drawConfig: CategoryDrawConfig | null; roundScoring?: RoundScoring | null
 }
 
 const statusMap: Record<string, { label: string; color: string }> = {

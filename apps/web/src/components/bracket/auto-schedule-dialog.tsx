@@ -35,7 +35,7 @@ function initialForm(defaultStartDate?: string): AutoScheduleForm {
   const day = defaultStartDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultStartDate) ? defaultStartDate : null
   const today = new Date()
   const fallback = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false }
+  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: true, groupsMinutes: '', knockoutMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [] }
 }
 
 function matchLabel(a: { participant1: string | null; participant2: string | null }): string {
@@ -71,6 +71,11 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
     queryKey: ['courts', tournamentId],
     queryFn: () => apiFetch<CourtsResponse>(`/tournaments/${tournamentId}/courts`),
   })
+  const categoriesQuery = useQuery({
+    queryKey: ['categories', tournamentId],
+    queryFn: () => apiFetch<{ id: string; name: string }[]>(`/tournaments/${tournamentId}/categories`),
+  })
+  const categories = categoriesQuery.data ?? []
   const courtCount = courtsQuery.data?.courtCount ?? null
   const [courtsEdited, setCourtsEdited] = useState(false)
   if (courtCount !== null && !courtsEdited && form.courts !== String(courtCount)) {
@@ -242,6 +247,71 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
             />
             {fieldError('dayEndsAt')}
           </div>
+          <div className="sm:col-span-2 lg:col-span-4 flex items-center gap-2">
+            <input
+              id="auto-schedule-estimate"
+              type="checkbox"
+              className="size-4 rounded accent-primary"
+              checked={form.estimate}
+              onChange={(e) => update('estimate', e.target.checked)}
+              disabled={busy || applied !== null}
+            />
+            <Label htmlFor="auto-schedule-estimate" className="font-normal">
+              Estimar a duração pela pontuação de cada fase (ex.: 1 set de 21 dura menos que melhor de 3 de 15)
+            </Label>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="auto-schedule-groups-minutes">Grupos (min, opcional)</Label>
+            <Input id="auto-schedule-groups-minutes" type="number" inputMode="numeric" min={5} max={240} value={form.groupsMinutes} onChange={(e) => update('groupsMinutes', e.target.value)} {...fieldProps('groupsMinutes')} />
+            {fieldError('groupsMinutes')}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="auto-schedule-knockout-minutes">Eliminatória (min, opcional)</Label>
+            <Input id="auto-schedule-knockout-minutes" type="number" inputMode="numeric" min={5} max={240} value={form.knockoutMinutes} onChange={(e) => update('knockoutMinutes', e.target.value)} {...fieldProps('knockoutMinutes')} />
+            {fieldError('knockoutMinutes')}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="auto-schedule-break-start">Pausa, início (opcional)</Label>
+            <Input id="auto-schedule-break-start" type="time" value={form.breakStart} onChange={(e) => update('breakStart', e.target.value)} {...fieldProps('breakStart')} />
+            {fieldError('breakStart')}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="auto-schedule-break-end">Pausa, fim</Label>
+            <Input id="auto-schedule-break-end" type="time" value={form.breakEnd} onChange={(e) => update('breakEnd', e.target.value)} {...fieldProps('breakEnd')} />
+            {fieldError('breakEnd')}
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="auto-schedule-phase">Agendar</Label>
+            <select
+              id="auto-schedule-phase"
+              className="h-(--control-h) w-full rounded-md border border-field-border bg-background px-3 text-sm"
+              value={form.phase}
+              onChange={(e) => update('phase', e.target.value as AutoScheduleForm['phase'])}
+              disabled={busy || applied !== null}
+            >
+              <option value="all">Todas as fases</option>
+              <option value="groups">Só a fase de grupos</option>
+              <option value="knockout">Só a eliminatória (e chaves simples)</option>
+            </select>
+          </div>
+          {categories.length > 1 && (
+            <fieldset className="sm:col-span-2 lg:col-span-4" disabled={busy || applied !== null}>
+              <legend className="mb-1 text-sm font-medium">Categorias <span className="font-normal text-muted-foreground">(nenhuma marcada = todas)</span></legend>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {categories.map((c) => (
+                  <label key={c.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4 rounded accent-primary"
+                      checked={form.categoryIds.includes(c.id)}
+                      onChange={(e) => update('categoryIds', e.target.checked ? [...form.categoryIds, c.id] : form.categoryIds.filter((id) => id !== c.id))}
+                    />
+                    {c.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <div className="sm:col-span-2 lg:col-span-4 flex items-center gap-2">
             <input
               id="auto-schedule-reschedule"

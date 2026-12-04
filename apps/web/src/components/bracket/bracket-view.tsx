@@ -5,21 +5,23 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import { BracketDraw } from './bracket-draw'
-import type { CategoryDrawConfig } from '@birdie-atlas/validators'
+import type { CategoryDrawConfig, RoundScoring } from '@birdie-atlas/validators'
 import { DoubleEliminationConfigFields, EMPTY_GROUP_CONFIG, GroupConfigFields, SwissConfigFields, groupConfigBody, swissConfigBody, type GroupConfigForm } from './group-config-fields'
 import { ErrorNotice } from '@/components/public/notices'
 import { BracketSkeleton } from './bracket-tree'
 import type { BracketMatch, BracketEntry, SetScore } from '@/lib/bracket'
-import { Eye, EyeOff, Loader2, AlertTriangle, CheckCircle2, RotateCcw, X, Lock } from 'lucide-react'
+import { Eye, EyeOff, Loader2, AlertTriangle, CheckCircle2, RotateCcw, X, Lock, Trash2 } from 'lucide-react'
 import { Trophy, Shuffle, Star } from '@/components/icons/ba'
 import { ChoiceGroup } from '@/components/ui/choice-group'
 import { adminAuthHeaders } from '@/lib/admin-token'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
 
 type Category    = {
   id: string; name: string; discipline: string; drawType?: string
-  pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null
+  pointsPerSet?: number; setPointCap?: number; setsToWin?: number; drawConfig?: CategoryDrawConfig | null; roundScoring?: RoundScoring | null
 }
 type Match       = BracketMatch
 type Registration = BracketEntry
@@ -75,6 +77,19 @@ function DrawModeGroup({ legend, value, onChange }: { legend: string; value: Dra
 
 // ─── BracketView ─────────────────────────────────────────────────────────────
 
+/** Sorteio: separa inscritos do mesmo clube (melhor esforço, só quem não é cabeça de chave). Ligado por padrão. */
+function SeparateClubsToggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className="flex w-full cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+      <span>
+        <span className="block font-medium">Separar atletas do mesmo clube</span>
+        <span className="block text-xs text-muted-foreground">Evita confrontos entre o mesmo clube nas primeiras rodadas e nos grupos, quando possível. Cabeças de chave não mudam de lugar.</span>
+      </span>
+    </label>
+  )
+}
+
 export function BracketView({
   tournamentId,
   categories,
@@ -98,8 +113,10 @@ export function BracketView({
   const [showRedraw,     setShowRedraw]      = useState(false)
   const [redrawMode,     setRedrawMode]      = useState<DrawMode>('seeded')
   const [redrawError,    setRedrawError]     = useState<string | null>(null)
+  const [showDelete,     setShowDelete]      = useState(false)
   const [groupConfig,    setGroupConfig]     = useState<GroupConfigForm>(EMPTY_GROUP_CONFIG)
   const [swissRounds,    setSwissRounds]     = useState('')
+  const [separateClubs, setSeparateClubs]   = useState(true)
   // null = padrão da categoria (o servidor completa o que o sorteio não informa).
   const [deResetChoice,  setDeReset]         = useState<boolean | null>(null)
 
@@ -197,7 +214,7 @@ export function BracketView({
       const res = await fetch(`${API_URL}/draws/generate/${activeCategoryId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
-        body: JSON.stringify({ mode: selectedMode, ...(activeCategory?.drawType === 'group_then_elimination' ? groupConfigBody(groupConfig) : {}), ...(activeCategory?.drawType === 'swiss' ? swissConfigBody(swissRounds) : {}), ...(activeCategory?.drawType === 'double_elimination' && deResetChoice !== null ? { doubleEliminationReset: deResetChoice } : {}) }),
+        body: JSON.stringify({ mode: selectedMode, separateClubs, ...(activeCategory?.drawType === 'group_then_elimination' ? groupConfigBody(groupConfig) : {}), ...(activeCategory?.drawType === 'swiss' ? swissConfigBody(swissRounds) : {}), ...(activeCategory?.drawType === 'double_elimination' && deResetChoice !== null ? { doubleEliminationReset: deResetChoice } : {}) }),
       })
       if (!res.ok) { const e = await res.json(); throw new Error(e.error ?? 'Erro ao gerar chaveamento') }
       return res.json()
@@ -212,13 +229,18 @@ export function BracketView({
       const res = await fetch(`${API_URL}/draws/${draw!.id}/redraw`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
-        body: JSON.stringify({ mode: redrawMode, ...(activeCategory?.drawType === 'group_then_elimination' ? groupConfigBody(groupConfig) : {}), ...(activeCategory?.drawType === 'swiss' ? swissConfigBody(swissRounds) : {}), ...(activeCategory?.drawType === 'double_elimination' && deResetChoice !== null ? { doubleEliminationReset: deResetChoice } : {}) }),
+        body: JSON.stringify({ mode: redrawMode, separateClubs, ...(activeCategory?.drawType === 'group_then_elimination' ? groupConfigBody(groupConfig) : {}), ...(activeCategory?.drawType === 'swiss' ? swissConfigBody(swissRounds) : {}), ...(activeCategory?.drawType === 'double_elimination' && deResetChoice !== null ? { doubleEliminationReset: deResetChoice } : {}) }),
       })
       if (!res.ok) { const e = await res.json(); throw new Error(e.error ?? 'Erro ao ressortear') }
       return res.json()
     },
     onSuccess: () => { setShowRedraw(false); invalidateAll() },
     onError: (err: Error) => setRedrawError(err.message),
+  })
+
+  const { mutate: deleteDraw, isPending: isDeleting, error: deleteError, reset: resetDelete } = useMutation({
+    mutationFn: () => apiFetch(`/draws/${draw!.id}`, { method: 'DELETE' }),
+    onSuccess: () => { setShowDelete(false); setShowRedraw(false); invalidateAll() },
   })
 
   const isLoading = loadingDraw || loadingMatches
@@ -268,6 +290,16 @@ export function BracketView({
                 Ressortear
               </button>
             )}
+            {!draw.published && (
+              <button
+                type="button"
+                onClick={() => { resetDelete(); setShowDelete(true) }}
+                className="flex items-center gap-1.5 text-sm font-medium px-3 py-1 rounded-md transition-colors hover:bg-warning/10 text-warning"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Apagar chave
+              </button>
+            )}
             {/* Publicar / Despublicar */}
             <button
               onClick={() => togglePublish()}
@@ -288,6 +320,29 @@ export function BracketView({
         </div>
       )}
 
+      <Dialog open={showDelete} onOpenChange={(open) => { if (!isDeleting) setShowDelete(open) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Apagar chave</DialogTitle>
+            <DialogDescription>
+              A chave desta categoria, com todas as partidas e resultados, será apagada. As inscrições continuam. Depois, gere a chave de novo.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && (
+            <p role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {deleteError.message}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setShowDelete(false)} disabled={isDeleting}>Cancelar</Button>
+            <Button type="button" variant="destructive" onClick={() => deleteDraw()} disabled={isDeleting}>
+              {isDeleting ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Apagando...</> : <><Trash2 className="h-4 w-4" aria-hidden="true" /> Apagar chave</>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Redraw confirmation panel — only shown when not published */}
       {showRedraw && draw && !draw.published && (
         <div className="rounded-xl border-2 border-warning/30 bg-warning/10 p-5 space-y-4">
@@ -304,6 +359,9 @@ export function BracketView({
           </div>
 
           <DrawModeGroup legend="Modo do novo sorteio" value={redrawMode} onChange={setRedrawMode} />
+          {activeCategory?.drawType !== 'round_robin' && activeCategory?.drawType !== 'double_elimination' && (
+            <SeparateClubsToggle checked={separateClubs} onChange={setSeparateClubs} />
+          )}
           {activeCategory?.drawType === 'group_then_elimination' && (
             <GroupConfigFields value={groupConfig} onChange={setGroupConfig} defaults={categoryDefaults} />
           )}
@@ -405,6 +463,9 @@ export function BracketView({
               </p>
             </div>
             <DrawModeGroup legend="Modo de sorteio" value={selectedMode} onChange={setSelectedMode} />
+            {activeCategory?.drawType !== 'round_robin' && activeCategory?.drawType !== 'double_elimination' && (
+            <SeparateClubsToggle checked={separateClubs} onChange={setSeparateClubs} />
+            )}
             {activeCategory?.drawType === 'group_then_elimination' && (
               <GroupConfigFields value={groupConfig} onChange={setGroupConfig} defaults={categoryDefaults} />
             )}
@@ -436,6 +497,7 @@ export function BracketView({
             drawId={draw.id}
             drawType={activeCategory?.drawType}
             {...(scoring ? { scoring } : {})}
+            roundScoring={activeCategory?.roundScoring ?? null}
             {...(draw.config?.advancePerGroup ? { advancePerGroup: draw.config.advancePerGroup } : {})}
             onKnockoutGenerated={invalidateAll}
             onRoundGenerated={invalidateAll}

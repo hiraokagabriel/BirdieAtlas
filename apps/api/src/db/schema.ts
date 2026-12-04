@@ -14,7 +14,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
-import type { AutoScheduleBody, CategoryDrawConfig } from '@birdie-atlas/validators'
+import type { AutoScheduleBody, CategoryDrawConfig, RoundScoring } from '@birdie-atlas/validators'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -232,6 +232,8 @@ export const tournamentCategories = pgTable('tournament_categories', {
   pointsPerSet: integer('points_per_set').notNull().default(21),
   setPointCap: integer('set_point_cap').notNull().default(30),
   setsToWin: integer('sets_to_win').notNull().default(2),
+  // Pontuação própria de fases (`groups` ou o número da rodada da chave); fase sem chave segue a das colunas acima.
+  roundScoring: jsonb('round_scoring').$type<RoundScoring>(),
   // Configuração padrão do sorteio (grupos, rodadas do suíço, reset da dupla eliminação); o sorteio pode sobrescrever.
   drawConfig: jsonb('draw_config').$type<CategoryDrawConfig>(),
   // Quadras exclusivas da categoria (só ela joga nelas). Nulo: usa as quadras não reservadas do torneio.

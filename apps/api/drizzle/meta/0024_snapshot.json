@@ -1,5 +1,5 @@
 {
-  "id": "f4624d4f-a126-44ff-b2ea-c80fb46cf9e1",
+  "id": "01b2ef68-47ee-43cb-9f36-c08feb86c43e",
   "prevId": "2f4b0f8d-4c56-47c0-a5c8-589610dd94f8",
   "version": "7",
   "dialect": "postgresql",
@@ -923,18 +923,6 @@
         "stage": {
           "name": "stage",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "slot1_source": {
-          "name": "slot1_source",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "slot2_source": {
-          "name": "slot2_source",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -1912,6 +1900,12 @@
           "notNull": true,
           "default": 2
         },
+        "round_scoring": {
+          "name": "round_scoring",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "draw_config": {
           "name": "draw_config",
           "type": "jsonb",
@@ -2363,12 +2357,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "last_schedule_params": {
-          "name": "last_schedule_params",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "deleted_at": {
           "name": "deleted_at",

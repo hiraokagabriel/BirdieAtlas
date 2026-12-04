@@ -15,9 +15,11 @@ import {
   canTransitionTournament,
   tournamentLevelSchema,
   dedicatedTransitionEndpoint,
+  isTournamentRevert,
   paginationQuerySchema,
   tournamentTransitionBodySchema,
   tournamentStatusSchema,
+  roundScoringSchema,
   scoringRuleSchema,
   categoryDrawConfigSchema,
   qualifierSlotsSchema,
@@ -44,6 +46,8 @@ const listTournamentsQuerySchema = paginationQuerySchema
     status: tournamentStatusSchema.optional(),
     // Fase C: também os torneios públicos dos filhos com vínculo aceito (só com public=true).
     children: z.enum(['true', 'false']).optional(),
+    // Ordem por data de início: mais recentes primeiro (padrão) ou mais antigos primeiro.
+    sort: z.enum(['asc', 'desc']).optional(),
   })
   .refine((query) => query.children !== 'true' || query.public === 'true', {
     message: 'children=true exige public=true.',
@@ -71,6 +75,7 @@ const categoryFieldsSchema = z.object({
   seedCount: z.number().int().min(0).max(32).optional(),
   drawType: z.enum(DRAW_FORMATS).optional(),
   scoring: scoringRuleSchema.optional(),
+  roundScoring: roundScoringSchema.nullable().optional(),
   drawConfig: categoryDrawConfigSchema.nullable().optional(),
   courts: categoryCourtsSchema.optional(),
 })
@@ -110,7 +115,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
           .from(tournaments)
           .innerJoin(tenants, eq(tournaments.tenantId, tenants.id))
           .where(where)
-          .orderBy(desc(tournaments.startDate), asc(tournaments.id))
+          .orderBy(query.sort === 'asc' ? asc(tournaments.startDate) : desc(tournaments.startDate), asc(tournaments.id))
           .limit(limit).offset(offset),
       async () => (await db.select({ total: count() }).from(tournaments).where(where))[0]?.total ?? 0,
     )
@@ -343,11 +348,12 @@ export async function tournamentsRoutes(app: FastifyInstance) {
       const { cat, state } = loaded
       const scoringChanged = fields.scoring !== undefined && (
         fields.scoring.pointsPerSet !== cat.pointsPerSet || fields.scoring.setPointCap !== cat.setPointCap || fields.scoring.setsToWin !== cat.setsToWin)
+      const roundScoringChanged = fields.roundScoring !== undefined && JSON.stringify(fields.roundScoring ?? null) !== JSON.stringify(cat.roundScoring ?? null)
       const drawTypeChanged = fields.drawType !== undefined && fields.drawType !== cat.drawType
       const block = categoryChangeBlock(state, {
         drawType: drawTypeChanged,
         ...(fields.drawType !== undefined ? { newDrawType: fields.drawType } : {}),
-        scoring: scoringChanged,
+        scoring: scoringChanged || roundScoringChanged,
         ...(fields.maxEntries !== undefined ? { maxEntries: fields.maxEntries } : {}),
       })
       if (block) return { status: 409 as const, body: block }
@@ -476,6 +482,17 @@ export async function tournamentsRoutes(app: FastifyInstance) {
         code: 'USE_DEDICATED_ENDPOINT',
         details: { endpoint: dedicated },
       })
+    }
+    // Volta de status: recusa o que perderia dados. Leitura fora da transação; o compare-and-set abaixo cobre a corrida de status.
+    // Voltar para rascunho com inscrições é permitido: o admin segue inscrevendo antes de publicar.
+    if (tournament.status === 'in_progress' && isTournamentRevert(tournament.status, to)) {
+      const categoryIds = db.select({ id: tournamentCategories.id }).from(tournamentCategories).where(eq(tournamentCategories.tournamentId, id))
+      {
+        const [{ total }] = await db.select({ total: count() }).from(draws).where(inArray(draws.categoryId, categoryIds))
+        if (total > 0) {
+          return reply.status(409).send({ error: 'Apague as chaves geradas antes de voltar para inscrições encerradas.', code: 'DRAWS_EXIST', details: { draws: total } })
+        }
+      }
     }
 
     // Compare-and-set: só atualiza se o status ainda for o lido acima

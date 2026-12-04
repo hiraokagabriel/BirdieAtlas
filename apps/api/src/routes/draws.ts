@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify'
 import { db } from '../db/index.js'
-import { draws, matches, matchLiveStates, matchResultEvents, matchResults, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
+import { athleteAffiliations, draws, matches, matchLiveStates, matchResultEvents, matchResults, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
 import { eq, and, asc, desc, inArray, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COURTS } from '@birdie-atlas/validators'
 import { randomUUID } from 'crypto'
+import { separateGroups, separatePairs, separateSlots, type ClubMap } from '../domain/club-separation.js'
 import { buildMatchDefs, buildSlots, placeQualifierSlots, type MatchDef } from '../domain/bracket.js'
 import { buildRoundRobinMatchDefs, computeRoundRobinStandings } from '../domain/round-robin.js'
 import { buildDoubleEliminationDefs, planDoubleElimination } from '../domain/double-elimination.js'
@@ -19,7 +20,7 @@ import { awardTournamentPoints } from '../services/ranking-engine.js'
 import { selectRegistrations } from '../db/registrations.js'
 import { publicRegistrations } from './registrations.js'
 import { compareCategoriesForPublication } from '../domain/bracket-order.js'
-import { findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE } from '../services/match-result.js'
+import { findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE, type Executor } from '../services/match-result.js'
 import { loadCourtsState } from '../services/courts.js'
 import { selectOpenQualifierSlots } from '../db/qualifier-slots.js'
 import { syncQualifierSlots } from '../services/qualifier-slots.js'
@@ -46,12 +47,23 @@ type BuiltDraw =
 
 type DrawTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
+/** Clubes atuais (afiliação sem término) dos atletas de cada inscrição. */
+async function loadClubs(tx: DrawTx, regs: readonly { id: string; athleteId: string; athlete2Id: string | null }[]): Promise<ClubMap> {
+  const ids = [...new Set(regs.flatMap((r) => [r.athleteId, r.athlete2Id].filter((v): v is string => v !== null)))]
+  if (!ids.length) return new Map()
+  const rows = await tx.select({ athleteId: athleteAffiliations.athleteId, clubId: athleteAffiliations.clubId })
+    .from(athleteAffiliations).where(and(inArray(athleteAffiliations.athleteId, ids), isNull(athleteAffiliations.endedAt)))
+  const byAthlete = new Map<string, Set<string>>()
+  for (const row of rows) byAthlete.set(row.athleteId, (byAthlete.get(row.athleteId) ?? new Set()).add(row.clubId))
+  return new Map(regs.map((r) => [r.id, new Set([...(byAthlete.get(r.athleteId) ?? []), ...(r.athlete2Id ? byAthlete.get(r.athlete2Id) ?? [] : [])])]))
+}
+
 /** Monta as partidas conforme o formato da categoria (eliminação simples, todos contra todos ou fase de grupos). */
 async function buildCategoryMatchDefs(
   tx: DrawTx,
   drawId: string,
   categoryId: string,
-  confirmed: { id: string; seed: number | null }[],
+  confirmed: { id: string; seed: number | null; athleteId: string; athlete2Id: string | null }[],
   // Vagas de outra categoria: entram como inscritos sem cabeça e nunca recebem bye nem enfrentam outra vaga.
   openSlots: { id: string; seed: null }[],
   requested: {
@@ -61,6 +73,7 @@ async function buildCategoryMatchDefs(
     advancePerGroup?: number | undefined
     swissRounds?: number | undefined
     doubleEliminationReset?: boolean | undefined
+    separateClubs?: boolean | undefined
   },
 ): Promise<BuiltDraw> {
   // Trava a categoria: formato e padrão do sorteio não mudam (PATCH) nem ela some (DELETE) enquanto a chave é montada.
@@ -79,10 +92,13 @@ async function buildCategoryMatchDefs(
     doubleEliminationReset: requested.doubleEliminationReset ?? defaults.doubleEliminationReset,
   }
   const { mode } = options
+  // Separar o mesmo clube (padrão: sim): só os sem cabeça de chave trocam de lugar (no modo aleatório, todos).
+  const clubs: ClubMap = requested.separateClubs === false ? new Map() : await loadClubs(tx, confirmed)
+  const movable = new Set(confirmed.filter((r) => mode === 'random' || r.seed === null).map((r) => r.id))
   if (category?.drawType === 'group_then_elimination') {
     const planned = planGroups({ entries: confirmed.length, groupCount: options.groupCount, groupSize: options.groupSize, advancePerGroup: options.advancePerGroup })
     if (!planned.ok) return { ok: false, error: planned.error, code: 'INVALID_GROUP_CONFIG' }
-    const groups = distributeToGroups(confirmed, planned.plan.sizes, mode)
+    const groups = separateGroups(distributeToGroups(confirmed, planned.plan.sizes, mode), movable, clubs)
     // A eliminatória nasce no sorteio, com vagas vazias identificadas pela origem (grupo + colocação).
     const { slots, sameGroupFirstRound } = planGroupSlots(groups.map((_, i) => groupLetter(i)), planned.plan.advancePerGroup)
     const groupDefs = buildGroupMatchDefs(drawId, groups, planned.plan.knockoutRounds).map((d) => ({ ...d, slot1Source: null, slot2Source: null }))
@@ -107,7 +123,7 @@ async function buildCategoryMatchDefs(
     const planned = planSwiss({ entries: confirmed.length, rounds: options.swissRounds })
     if (!planned.ok) return { ok: false, error: planned.error, code: 'INVALID_SWISS_CONFIG' }
     // Só a rodada 1 existe; as seguintes saem de POST /draws/:drawId/swiss/next-round.
-    return { ok: true, defs: buildSwissRoundDefs(drawId, planned.rounds, 1, pairFirstRound(confirmed, mode)), config: { rounds: planned.rounds } }
+    return { ok: true, defs: buildSwissRoundDefs(drawId, planned.rounds, 1, separatePairs(pairFirstRound(confirmed, mode), movable, clubs)), config: { rounds: planned.rounds } }
   }
   if (category?.drawType === 'round_robin') {
     // Ordem de saída do círculo: sorteada; com cabeças de chave, elas ficam nas primeiras posições (por ordem).
@@ -116,11 +132,13 @@ async function buildCategoryMatchDefs(
       : [...confirmed].sort(() => Math.random() - 0.5)
     return { ok: true, defs: buildRoundRobinMatchDefs(drawId, ordered.map((r) => r.id)), config: null }
   }
-  const slots = placeQualifierSlots(
+  const placed = placeQualifierSlots(
     buildSlots([...confirmed, ...openSlots], mode),
     openSlots.map((s) => s.id),
     mode === 'seeded' ? confirmed.filter((r) => r.seed !== null).map((r) => r.id) : [],
   )
+  // Trocar dois inscritos comuns não muda quem enfrenta bye ou vaga de outra categoria.
+  const slots = placed && separateSlots(placed, movable, clubs)
   if (!slots) {
     return { ok: false, status: 422, error: 'Não há inscritos suficientes para que cada vaga de outra categoria tenha adversário.', code: 'QUALIFIER_SLOTS_UNPLACEABLE' }
   }
@@ -137,12 +155,34 @@ const generateDrawSchema = z.object({
   swissRounds: z.number().int().optional(),
   // Eliminação dupla: se a grande final tem reset (padrão: sim).
   doubleEliminationReset: z.boolean().optional(),
+  // Separa inscritos do mesmo clube (melhor esforço) em chave, grupos e 1ª rodada do suíço. Padrão: sim.
+  separateClubs: z.boolean().default(true),
 })
 
 const drawIdParams = z.object({ drawId: z.string().trim().min(1) })
 const categoryIdParams = z.object({ categoryId: z.string().trim().min(1) })
 const matchIdParams = z.object({ matchId: z.string().trim().min(1) })
 const tournamentIdParams = z.object({ tournamentId: z.string().trim().min(1) })
+
+/** Apaga as partidas da chave com resultados e placar ao vivo. Devolve as que estavam em andamento. */
+async function deleteDrawMatches(tx: Executor, drawId: string): Promise<string[]> {
+  const existing = await tx.select({ id: matches.id, status: matches.status }).from(matches).where(eq(matches.drawId, drawId))
+  const ids = existing.map((m) => m.id)
+  if (ids.length) {
+    await tx.delete(matchLiveStates).where(inArray(matchLiveStates.matchId, ids))
+    await tx.delete(matchResults).where(inArray(matchResults.matchId, ids))
+  }
+  await tx.delete(matches).where(eq(matches.drawId, drawId))
+  return existing.filter((m) => m.status === 'in_progress').map((m) => m.id)
+}
+
+/** Avisa o placar ao vivo que as partidas em andamento deixaram de existir. */
+async function announceCancelled(categoryId: string, matchIds: string[]): Promise<void> {
+  if (!matchIds.length) return
+  const [owner] = await db.select({ tournamentId: tournamentCategories.tournamentId })
+    .from(tournamentCategories).where(eq(tournamentCategories.id, categoryId))
+  if (owner) for (const id of matchIds) liveBus.publish(owner.tournamentId, { type: 'match-ended', matchId: id, reason: 'cancelled' })
+}
 
 export async function drawsRoutes(app: FastifyInstance) {
   app.get('/tournaments/categories/:categoryId/draws', async (request) => {
@@ -199,14 +239,7 @@ export async function drawsRoutes(app: FastifyInstance) {
       const built = await buildCategoryMatchDefs(tx, drawId, draw.categoryId, confirmed, openSlots, body)
       if (!built.ok) return built
       const matchDefs = built.defs
-      const existingMatches = await tx.select({ id: matches.id, status: matches.status }).from(matches).where(eq(matches.drawId, drawId))
-      const matchIds = existingMatches.map((m) => m.id)
-      liveMatchIds = existingMatches.filter((m) => m.status === 'in_progress').map((m) => m.id)
-      if (matchIds.length) {
-        await tx.delete(matchLiveStates).where(inArray(matchLiveStates.matchId, matchIds))
-        await tx.delete(matchResults).where(inArray(matchResults.matchId, matchIds))
-      }
-      await tx.delete(matches).where(eq(matches.drawId, drawId))
+      liveMatchIds = await deleteDrawMatches(tx, drawId)
       await tx.insert(matches).values(matchDefs)
       // Mudou a chave: se esta categoria é origem de vagas, as categorias destino seguem o novo estado.
       await syncQualifierSlots(tx, draw.categoryId)
@@ -220,13 +253,34 @@ export async function drawsRoutes(app: FastifyInstance) {
     if (!outcome.ok) return reply.status(outcome.status ?? 422).send({ error: outcome.error, code: outcome.code })
     const updated = outcome.row
 
-    if (liveMatchIds.length) {
-      const [owner] = await db.select({ tournamentId: tournamentCategories.tournamentId })
-        .from(tournamentCategories).where(eq(tournamentCategories.id, draw.categoryId))
-      if (owner) for (const id of liveMatchIds) liveBus.publish(owner.tournamentId, { type: 'match-ended', matchId: id, reason: 'cancelled' })
-    }
+    await announceCancelled(draw.categoryId, liveMatchIds)
 
     return reply.status(200).send({ draw: updated, matchCount: outcome.matchCount, mode, warnings: outcome.warnings })
+  })
+
+  // Apaga a chave da categoria (partidas, resultados e placar ao vivo) para gerar de novo do zero.
+  // Mesmas travas do ressorteio: chave publicada (despublique antes) e torneio encerrado ou cancelado.
+  app.delete('/draws/:drawId', async (request, reply) => {
+    const { drawId } = drawIdParams.parse(request.params)
+    const result = await db.transaction(async (tx) => {
+      const [draw] = await tx.select().from(draws).where(eq(draws.id, drawId)).for('update')
+      if (!draw) return { status: 404, body: { error: 'Chave não encontrada.', code: 'DRAW_NOT_FOUND' } } as const
+      if (draw.published) {
+        return { status: 409, body: { error: 'Despublique a chave antes de apagá-la.', code: 'DRAW_PUBLISHED' } } as const
+      }
+      const owner = await findOwnerTournament(tx, draw.id)
+      if (owner && isTournamentLocked(owner.status)) {
+        return { status: 409, body: { error: TOURNAMENT_LOCKED_MESSAGE, code: 'TOURNAMENT_LOCKED' } } as const
+      }
+      const liveIds = await deleteDrawMatches(tx, drawId)
+      await tx.delete(draws).where(eq(draws.id, drawId))
+      // Sem chave, as categorias destino das vagas desta categoria voltam ao estado aberto.
+      await syncQualifierSlots(tx, draw.categoryId)
+      return { status: 204, categoryId: draw.categoryId, liveIds } as const
+    })
+    if (result.status !== 204) return reply.status(result.status).send(result.body)
+    await announceCancelled(result.categoryId, result.liveIds)
+    return reply.status(204).send()
   })
 
   app.post('/draws/:drawId/migrate-next-match-id', async (request) => {

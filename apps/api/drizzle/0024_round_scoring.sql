@@ -1,0 +1,1 @@
+ALTER TABLE "tournament_categories" ADD COLUMN "round_scoring" jsonb;

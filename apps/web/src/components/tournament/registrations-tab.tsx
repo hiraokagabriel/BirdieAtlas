@@ -9,13 +9,14 @@ import type { Paginated } from '@birdie-atlas/types'
 import type { RegistrationResponse, RegistrationStatus, TournamentStatus } from '@birdie-atlas/validators'
 import { apiFetch } from '@/lib/api'
 import { ATHLETE_SEARCH_LIMIT, athleteOptionLabel, useAthleteSearch, type AthleteOption } from '@/hooks/use-athlete-search'
-import { UserPlus, Trash2, Check, X, RotateCcw, Pencil, UserCheck } from 'lucide-react'
+import { AlertTriangle, UserPlus, Trash2, Check, X, RotateCcw, Pencil, UserCheck } from 'lucide-react'
 import { CalendarClock, Trophy } from '@/components/icons/ba'
 import { ExportCsvButton } from '@/components/shared/export-csv-button'
 import { ErrorNotice } from '@/components/public/notices'
 import { EditRegistrationForm } from '@/components/tournament/edit-registration-form'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
 import { GuestListForm } from '@/components/tournament/guest-list-form'
+import { EditGuestDialog, type EditableGuest } from '@/components/tournament/edit-guest-dialog'
 import { Button } from '@/components/ui/button'
 import { ClipboardList } from 'lucide-react'
 
@@ -101,6 +102,7 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
   const [showGuests, setShowGuests] = useState(false)
   const [athlete1, setAthlete1] = useState<AthleteOption | null>(null)
   const [athlete2Id, setAthlete2Id] = useState('')
+  const [editingGuest, setEditingGuest] = useState<EditableGuest | null>(null)
   const [search, setSearch] = useState('')
   const athleteId = athlete1?.id ?? ''
   const [seed, setSeed] = useState('')
@@ -141,8 +143,8 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
   // Busca no servidor já filtrada pelo gênero permitido em cada slot
   const g1 = allowedGender1(discipline)
   const g2 = allowedGender2(discipline, athlete1?.gender ?? '')
-  const slot1 = useAthleteSearch(search, g1 === 'any' ? undefined : g1)
-  const slot2 = useAthleteSearch(search, g2 === 'any' ? undefined : g2)
+  const slot1 = useAthleteSearch(search, g1 === 'any' ? undefined : g1, { includeGuests: true })
+  const slot2 = useAthleteSearch(search, g2 === 'any' ? undefined : g2, { includeGuests: true })
 
   const athletesForSlot1 = slot1.athletes.filter((a) => !registeredAthleteIds.has(a.id))
   const athletesForSlot2 = slot2.athletes.filter(
@@ -319,7 +321,7 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
             <Field
               label="Buscar atleta"
               muted
-              hint={searchTruncated ? `Mostrando os ${ATHLETE_SEARCH_LIMIT} primeiros resultados. Refine a busca para encontrar outros atletas.` : undefined}
+              hint={searchTruncated ? `Mostrando os ${ATHLETE_SEARCH_LIMIT} primeiros resultados. Refine a busca para encontrar outros atletas.` : 'Com 3 letras ou mais, a busca também mostra os jogadores avulsos já inscritos em amistosos.'}
             >
               {(props) => (
                 <input
@@ -465,6 +467,31 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
                           <span className="text-muted-foreground"> / {matchesLink(reg.status, reg.athlete2Id, reg.athlete2Name)}{reg.athlete2Club && ` (${reg.athlete2Club})`}</span>
                         )}
                       </p>
+                      {(reg.athleteGenderMismatch || reg.athlete2GenderMismatch) && (
+                        <p className="mt-1 inline-flex items-center gap-1 rounded-sm bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">
+                          <AlertTriangle className="size-3" aria-hidden="true" />
+                          Gênero não confere com a categoria:{' '}
+                          {[reg.athleteGenderMismatch && reg.athleteName, reg.athlete2GenderMismatch && reg.athlete2Name].filter(Boolean).join(' e ')}
+                        </p>
+                      )}
+                      {friendly && (
+                        <div className="mt-1 flex flex-wrap gap-x-3">
+                          {([[reg.athleteId, reg.athleteName, reg.athleteGuest, reg.athleteGender], [reg.athlete2Id, reg.athlete2Name, reg.athlete2Guest, reg.athlete2Gender]] as const)
+                            .filter(([id, name, guest]) => id && name && guest)
+                            .map(([id, name, , gender]) => (
+                              <button
+                                key={id}
+                                type="button"
+                                onClick={() => setEditingGuest({ id: id!, name: name!, gender: gender! })}
+                                aria-label={`Editar jogador: ${name}`}
+                                className="inline-flex min-h-6 items-center gap-1 rounded-sm text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                              >
+                                <Pencil className="size-3" aria-hidden="true" />
+                                Editar jogador
+                              </button>
+                            ))}
+                        </div>
+                      )}
                     </div>
 
                     <span className={`text-xs px-2 py-0.5 rounded-sm shrink-0 ${badge.className}`}>{badge.label}</span>
@@ -607,6 +634,7 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
           </>
         )}
       </div>
+      <EditGuestDialog guest={editingGuest} onClose={() => setEditingGuest(null)} />
     </div>
   )
 }

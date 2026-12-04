@@ -1,12 +1,12 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
-import { utcOffsetMinutesFromIso, type AutoScheduleBody } from '@birdie-atlas/validators'
+import { estimateMatchMinutes, parseTimeOfDay, scoringOfMatch, utcOffsetMinutesFromIso, type AutoScheduleBody } from '@birdie-atlas/validators'
 import type { db } from '../db/index.js'
 import { athletes, draws, matches, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
 import { selectRegistrations } from '../db/registrations.js'
 import { qualifierLabels } from '../db/qualifier-slots.js'
 import { planSchedule, matchRoundLabel, type ScheduleMatch } from '../domain/schedule.js'
 
-// Agenda automática: propõe (dryRun) ou grava (dryRun: false) o horário estimado das partidas do
+// Agenda automática (usada pela rota e pelo gancho da eliminatória): propõe (dryRun) ou grava (dryRun: false) o horário estimado das partidas do
 // torneio. A quadra da proposta é só estimativa: a quadra de verdade vem ao chamar a partida (routes/courts.ts).
 // Como as rotas vizinhas de torneio (`/tournaments/:id/...`), o torneio não é filtrado por tenant:
 // a busca é só por id e `deletedAt`.
@@ -46,7 +46,7 @@ interface AutoSchedulePayload {
   warnings: string[]
 }
 
-export type AutoScheduleOutcome =
+export type Outcome =
   | { ok: true; payload: AutoSchedulePayload }
   | { ok: false; status: 404 | 409 | 422; error: string; code: string }
 
@@ -59,7 +59,7 @@ export interface AutoScheduleOptions {
   recordParams?: boolean
 }
 
-export async function runAutoSchedule(ex: Executor, tournamentId: string, body: AutoScheduleBody, options: AutoScheduleOptions): Promise<AutoScheduleOutcome> {
+export async function runAutoSchedule(ex: Executor, tournamentId: string, body: AutoScheduleBody, options: AutoScheduleOptions): Promise<Outcome> {
   const { lock, onlyDrawId, recordParams = true } = options
   const tournamentQuery = ex.select().from(tournaments)
     .where(and(eq(tournaments.id, tournamentId), isNull(tournaments.deletedAt)))
@@ -136,6 +136,38 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
     ],
   }))
 
+  const categoryById = new Map(categories.map((c) => [c.id, c]))
+  const categoryOfDraw = new Map(activeDraws.map((d) => [d.id, categoryById.get(d.categoryId)!]))
+  const stageOf = new Map(matchRows.map((m) => [m.id, m.stage]))
+  const isGroupMatch = (matchId: string) => stageOf.get(matchId) === 'group'
+
+  // Duração por fase: manual (`phaseMinutes`) ou estimada pela pontuação da fase (`estimateByScoring`).
+  const durationOf = (m: ScheduleMatch): number => {
+    const bucket = isGroupMatch(m.id) ? 'groups' : 'knockout'
+    const manual = body.phaseMinutes?.[bucket]
+    if (manual !== undefined) return manual
+    if (!body.estimateByScoring) return body.matchMinutes
+    const cat = categoryOfDraw.get(m.drawId)!
+    return estimateMatchMinutes(scoringOfMatch(
+      { pointsPerSet: cat.pointsPerSet, setPointCap: cat.setPointCap, setsToWin: cat.setsToWin }, cat.roundScoring, { stage: stageOf.get(m.id) ?? null, round: m.round }))
+  }
+
+  // Filtro por categoria e fase: só o escolhido é planejado; o resto fica como está.
+  const only = body.phase === 'all' && !body.categoryIds
+    ? undefined
+    : new Set(scheduleMatches.filter((m) =>
+      (!body.categoryIds || body.categoryIds.includes(categoryOfDraw.get(m.drawId)!.id)) &&
+      (body.phase === 'all' || (body.phase === 'groups') === isGroupMatch(m.id))).map((m) => m.id))
+
+  // Quadras: a categoria com quadras exclusivas usa só elas; as demais, as não reservadas por outras categorias.
+  const reserved = new Set(categories.flatMap((c) => c.courts ?? []))
+  const shared = Array.from({ length: body.courts }, (_, i) => i + 1).filter((c) => !reserved.has(c))
+  const courtsOf = (m: ScheduleMatch): number[] => {
+    const own = (categoryOfDraw.get(m.drawId)!.courts ?? []).filter((c) => c <= body.courts)
+    const list = own.length ? own : shared
+    return list.length ? list : Array.from({ length: body.courts }, (_, i) => i + 1)
+  }
+
   const result = planSchedule({
     matches: scheduleMatches,
     athletesByRegistrationId,
@@ -147,6 +179,10 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
     dayStartsAt: body.dayStartsAt,
     dayEndsAt: body.dayEndsAt,
     utcOffsetMinutes: utcOffsetMinutesFromIso(body.startAt),
+    durationOf,
+    breaks: body.breaks.map((b) => ({ startMin: parseTimeOfDay(b.start)!, endMin: parseTimeOfDay(b.end)! })),
+    courtsOf,
+    ...(only ? { only } : {}),
   })
 
   const categoryByDraw = new Map(activeDraws.map((d) => [d.id, categories.find((c) => c.id === d.categoryId)!]))
@@ -171,6 +207,7 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
   if (!body.dryRun) {
     // A agenda grava só o horário estimado; a quadra vem quando a mesa chama a partida (routes/courts.ts).
     const now = new Date()
+    // Chave do gancho: grava só as partidas dela (o plano considera o torneio inteiro).
     const written = onlyDrawId === undefined
       ? result.assignments
       : result.assignments.filter((a) => matchById.get(a.matchId)!.drawId === onlyDrawId)

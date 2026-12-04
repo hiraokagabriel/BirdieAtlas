@@ -9,7 +9,7 @@ import { GroupKnockoutDraw } from './group-knockout-draw'
 import { SwissDraw } from './swiss-draw'
 import { DoubleEliminationDraw } from './double-elimination-draw'
 import { MatchResultDialog } from './match-result-dialog'
-import type { ScoringRule } from '@birdie-atlas/validators'
+import { DEFAULT_SCORING, scoringOfMatch, type RoundScoring, type ScoringRule } from '@birdie-atlas/validators'
 
 type Category = { id: string; name: string; discipline: string }
 
@@ -33,12 +33,14 @@ type Props = {
   live?: ReadonlyMap<string, LiveMatch>
   /** Pontuação da categoria (diálogo de resultado). */
   scoring?: ScoringRule
+  /** Pontuação própria de fases da categoria (grupos ou rodada da chave). */
+  roundScoring?: RoundScoring | null
   /** Impressão de uma categoria só: chave de 64 vagas espelhada. */
   mirrorPrint?: boolean
 }
 
 /** Chave de uma categoria. No admin abre o diálogo de resultado; no público é só leitura. */
-export function BracketDraw({ matches, registrations, results, activeCategory, drawId, drawType, advancePerGroup, onKnockoutGenerated, onRoundGenerated, readonly = false, live, scoring, mirrorPrint = false }: Props) {
+export function BracketDraw({ matches, registrations, results, activeCategory, drawId, drawType, advancePerGroup, onKnockoutGenerated, onRoundGenerated, readonly = false, live, scoring, roundScoring, mirrorPrint = false }: Props) {
   const [selectedMatch, setSelectedMatch] = useState<BracketMatch | null>(null)
 
   const entries = indexEntries(registrations)
@@ -115,7 +117,7 @@ export function BracketDraw({ matches, registrations, results, activeCategory, d
           drawId={drawId}
           existingResults={selectedMatch ? setsOf(selectedMatch.id, results) : []}
           roundLabel={selectedMatch ? matchTitle(selectedMatch) : ''}
-          {...(scoring ? { scoring } : {})}
+          scoring={scoringOfMatch(scoring ?? DEFAULT_SCORING, roundScoring, { stage: selectedMatch?.stage ?? null, round: selectedMatch?.round ?? 0 })}
         />
       )}
     </>

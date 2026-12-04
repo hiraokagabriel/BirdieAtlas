@@ -10,6 +10,8 @@ export function parseTimeOfDay(value: string): number | null {
   return (h as number) * 60 + (m as number);
 }
 
+const minutes = z.number().int().min(5).max(240);
+
 /**
  * Corpo de `POST /tournaments/:id/schedule/auto`.
  *
@@ -26,9 +28,25 @@ export const autoScheduleBodySchema = z
     reschedule: z.boolean().default(false),
     dayStartsAt: z.string().regex(TIME_OF_DAY, "Use o formato HH:mm.").optional(),
     dayEndsAt: z.string().regex(TIME_OF_DAY, "Use o formato HH:mm.").optional(),
+    /** Duração por fase: ligado, cada partida dura `phaseMinutes` da sua fase ou a estimativa da pontuação dela. */
+    estimateByScoring: z.boolean().default(false),
+    phaseMinutes: z.object({ groups: minutes.optional(), knockout: minutes.optional() }).strict().optional(),
+    /** Pausas diárias (ex.: almoço): nenhuma partida atravessa uma pausa. */
+    breaks: z.array(z.object({
+      start: z.string().regex(TIME_OF_DAY, "Use o formato HH:mm."),
+      end: z.string().regex(TIME_OF_DAY, "Use o formato HH:mm."),
+    })).max(5).default([]),
+    /** Só planeja as partidas desta fase (`groups` = fase de grupos; `knockout` = o resto) e destas categorias. */
+    phase: z.enum(["all", "groups", "knockout"]).default("all"),
+    categoryIds: z.array(z.string().trim().min(1)).max(500).optional(),
     dryRun: z.boolean().default(true),
   })
   .superRefine((body, ctx) => {
+    body.breaks.forEach((b, i) => {
+      if ((parseTimeOfDay(b.end) as number) <= (parseTimeOfDay(b.start) as number)) {
+        ctx.addIssue({ code: "custom", path: ["breaks", i, "end"], message: "O fim da pausa deve ser depois do início." });
+      }
+    });
     if (body.dayStartsAt && body.dayEndsAt) {
       const start = parseTimeOfDay(body.dayStartsAt) as number;
       const end = parseTimeOfDay(body.dayEndsAt) as number;

@@ -76,7 +76,8 @@ test.describe('rankings no admin', () => {
 
   test('vincula um torneio encerrado, recalcula e mostra o campeão na classificação', async ({ page }) => {
     const tag = uniqueTag()
-    const prepared = await prepareTournament({ athleteCount: 4, level: 'international', name: `Torneio Rank ${tag}` })
+    // Data mais recente que a dos demais torneios dos testes: a lista de vinculáveis traz só os 100 mais recentes.
+    const prepared = await prepareTournament({ athleteCount: 4, level: 'international', name: `Torneio Rank ${tag}`, startDate: '2098-12-30', endDate: '2098-12-31' })
     await completeTournament(prepared)
     // award-points exige algum ranking com regra para o nível e liga o torneio a todos que tenham regra. Nível
     // internacional: nenhum outro spec usa regra desse nível, então o ranking público não é afetado.

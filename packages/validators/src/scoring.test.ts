@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SCORING, isFinishedSet, scoringLabel, scoringRuleSchema, setWinner, validateSets, type ScoringRule } from "./scoring.js";
+import { DEFAULT_SCORING, estimateMatchMinutes, isFinishedSet, roundScoringSchema, scoringLabel, scoringOfMatch, scoringRuleSchema, setWinner, validateSets, type ScoringRule } from "./scoring.js";
 
 const R15: ScoringRule = { pointsPerSet: 15, setPointCap: 21, setsToWin: 2 };
 const SUDDEN: ScoringRule = { pointsPerSet: 11, setPointCap: 11, setsToWin: 1 };
@@ -59,5 +59,39 @@ describe("scoringRuleSchema e rótulo", () => {
   it("rótulos", () => {
     expect(scoringLabel(DEFAULT_SCORING)).toBe("21 pontos, melhor de 3 (teto 30)");
     expect(scoringLabel(SUDDEN)).toBe("11 pontos, set único");
+  });
+});
+
+describe("pontuação por fase", () => {
+  const G: ScoringRule = { pointsPerSet: 21, setPointCap: 30, setsToWin: 1 };
+  const overrides = { groups: G, "2": SUDDEN };
+
+  it("grupos usam a chave groups; eliminatória, o número da rodada; sem chave segue a categoria", () => {
+    expect(scoringOfMatch(R15, overrides, { stage: "group", round: 5 })).toBe(G);
+    expect(scoringOfMatch(R15, overrides, { stage: "knockout", round: 2 })).toBe(SUDDEN);
+    expect(scoringOfMatch(R15, overrides, { stage: null, round: 2 })).toBe(SUDDEN);
+    expect(scoringOfMatch(R15, overrides, { stage: "knockout", round: 1 })).toBe(R15);
+  });
+
+  it("formatos sem fase configurável e categoria sem overrides seguem a categoria", () => {
+    expect(scoringOfMatch(R15, overrides, { stage: "swiss", round: 2 })).toBe(R15);
+    expect(scoringOfMatch(R15, overrides, { stage: "losers", round: 2 })).toBe(R15);
+    expect(scoringOfMatch(R15, null, { stage: "group", round: 5 })).toBe(R15);
+    expect(scoringOfMatch(R15, undefined, { stage: null, round: 1 })).toBe(R15);
+  });
+
+  it("valida chaves e regras", () => {
+    expect(roundScoringSchema.safeParse({ groups: G, "3": R15 }).success).toBe(true);
+    expect(roundScoringSchema.safeParse({ final: G }).success).toBe(false);
+    expect(roundScoringSchema.safeParse({ groups: { pointsPerSet: 21, setPointCap: 15, setsToWin: 1 } }).success).toBe(false);
+  });
+});
+
+describe("estimateMatchMinutes", () => {
+  it("estima pelos sets e pontos, em múltiplos de 5", () => {
+    expect(estimateMatchMinutes({ pointsPerSet: 21, setPointCap: 30, setsToWin: 1 })).toBe(25);
+    expect(estimateMatchMinutes(R15)).toBe(50);
+    expect(estimateMatchMinutes(DEFAULT_SCORING)).toBe(65);
+    expect(estimateMatchMinutes({ pointsPerSet: 11, setPointCap: 15, setsToWin: 3 })).toBe(60);
   });
 });

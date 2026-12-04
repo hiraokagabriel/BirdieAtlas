@@ -11,9 +11,20 @@ export interface AutoScheduleForm {
   dayStartsAt: string
   dayEndsAt: string
   reschedule: boolean
+  /** Duração estimada pela pontuação de cada fase (ver `estimateMatchMinutes`). */
+  estimate: boolean
+  /** Minutos por fase (vazio = estimativa ou duração padrão). */
+  groupsMinutes: string
+  knockoutMinutes: string
+  /** Pausa diária (ex.: almoço), "HH:mm"; vazio = sem pausa. */
+  breakStart: string
+  breakEnd: string
+  phase: 'all' | 'groups' | 'knockout'
+  /** Categorias a agendar; vazio = todas. */
+  categoryIds: string[]
 }
 
-export type AutoScheduleField = 'courts' | 'startAt' | 'matchMinutes' | 'restMinutes' | 'dayStartsAt' | 'dayEndsAt'
+export type AutoScheduleField = 'courts' | 'startAt' | 'matchMinutes' | 'restMinutes' | 'dayStartsAt' | 'dayEndsAt' | 'groupsMinutes' | 'knockoutMinutes' | 'breakStart' | 'breakEnd'
 export type AutoScheduleFormErrors = Partial<Record<AutoScheduleField, string>>
 
 export interface AutoScheduleRequest {
@@ -24,6 +35,11 @@ export interface AutoScheduleRequest {
   dayStartsAt?: string
   dayEndsAt?: string
   reschedule: boolean
+  estimateByScoring: boolean
+  phaseMinutes?: { groups?: number; knockout?: number }
+  breaks: { start: string; end: string }[]
+  phase: 'all' | 'groups' | 'knockout'
+  categoryIds?: string[]
   dryRun: boolean
 }
 
@@ -87,6 +103,19 @@ export function validateAutoScheduleForm(form: AutoScheduleForm): AutoScheduleFo
   if (starts && ends && !errors.dayStartsAt && !errors.dayEndsAt && ends <= starts) {
     errors.dayEndsAt = 'O fim do dia deve ser depois do início.'
   }
+  for (const [field, label] of [['groupsMinutes', 'a duração dos grupos'], ['knockoutMinutes', 'a duração da eliminatória']] as const) {
+    if (form[field].trim()) {
+      const error = checkInteger(form[field], 5, 240, label)
+      if (error) errors[field] = error
+    }
+  }
+  const pauseStart = form.breakStart.trim()
+  const pauseEnd = form.breakEnd.trim()
+  if (pauseStart || pauseEnd) {
+    if (!timeOfDay.test(pauseStart)) errors.breakStart = 'Informe o início da pausa (HH:mm).'
+    if (!timeOfDay.test(pauseEnd)) errors.breakEnd = 'Informe o fim da pausa (HH:mm).'
+    if (!errors.breakStart && !errors.breakEnd && pauseEnd <= pauseStart) errors.breakEnd = 'O fim da pausa deve ser depois do início.'
+  }
   return errors
 }
 
@@ -111,6 +140,16 @@ export function buildAutoScheduleRequest(form: AutoScheduleForm, dryRun: boolean
     ...(form.dayStartsAt.trim() ? { dayStartsAt: form.dayStartsAt.trim() } : {}),
     ...(form.dayEndsAt.trim() ? { dayEndsAt: form.dayEndsAt.trim() } : {}),
     reschedule: form.reschedule,
+    estimateByScoring: form.estimate,
+    ...(form.groupsMinutes.trim() || form.knockoutMinutes.trim()
+      ? { phaseMinutes: {
+        ...(form.groupsMinutes.trim() ? { groups: Number(form.groupsMinutes) } : {}),
+        ...(form.knockoutMinutes.trim() ? { knockout: Number(form.knockoutMinutes) } : {}),
+      } }
+      : {}),
+    breaks: form.breakStart.trim() ? [{ start: form.breakStart.trim(), end: form.breakEnd.trim() }] : [],
+    phase: form.phase,
+    ...(form.categoryIds.length ? { categoryIds: form.categoryIds } : {}),
     dryRun,
   }
 }

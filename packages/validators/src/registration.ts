@@ -75,6 +75,14 @@ export const registrationResponseSchema = z.object({
   /** Clube atual de cada atleta (null sem afiliação). */
   athleteClub: z.string().nullable(),
   athlete2Club: z.string().nullable(),
+  /** O gênero cadastrado do atleta não confere com o da categoria (comum após editar um avulso). */
+  athleteGenderMismatch: z.boolean(),
+  athlete2GenderMismatch: z.boolean(),
+  /** Jogador avulso (amistoso): pode ser editado dentro do torneio. */
+  athleteGender: z.enum(['M', 'F']).nullable(),
+  athlete2Gender: z.enum(['M', 'F']).nullable(),
+  athleteGuest: z.boolean(),
+  athlete2Guest: z.boolean(),
   seed: z.number().int().nullable(),
   status: registrationStatusSchema,
   notes: z.string().nullable(),
