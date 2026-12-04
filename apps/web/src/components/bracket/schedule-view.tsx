@@ -1,15 +1,26 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { Suspense, useId, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import { ScheduleDialog } from './schedule-dialog'
 import { AutoScheduleDialog } from './auto-schedule-dialog'
 import { Button } from '@/components/ui/button'
-import { Pencil, Wand2 } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
+import { ChoiceGroup } from '@/components/ui/choice-group'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ErrorNotice } from '@/components/public/notices'
+import { AlertTriangle, Pencil, Search, SlidersHorizontal, Wand2 } from 'lucide-react'
+import {
+  countActive, EMPTY_FILTERS, filterSchedule, filtersFromParams, filtersToParams, findConflicts, localDay, sanitizeFilters,
+  type ScheduleFilters, type ScheduleStatus,
+} from '@/lib/schedule-filters'
 import { CalendarClock } from '@/components/icons/ba'
-import { DISCIPLINE_PILL, disciplineShort } from '@/lib/discipline'
+import { DISCIPLINE_PILL, DISCIPLINE_PILL_ACTIVE, disciplineShort } from '@/lib/discipline'
+import { DISCIPLINE_LABELS, disciplineLabel } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 
 const statusLabel: Record<string, { label: string; dot: string }> = {
@@ -75,15 +86,48 @@ function getRoundLabel(round: number): string {
   return round === 1 ? 'Final' : round === 2 ? 'Semifinal' : round === 3 ? 'Quartas' : `Fase ${round}`
 }
 
-export function ScheduleView({ tournamentId, categories, readonly = false, defaultStartDate, playerHref }: Props) {
-  const [filterCategoryId, setFilterCategoryId] = useState<string>('all')
-  const [filterStatus, setFilterStatus] = useState<string>('all')
+const DISCIPLINES = Object.keys(DISCIPLINE_LABELS)
+const STATUS_OPTIONS: { value: ScheduleStatus; label: string }[] = [
+  { value: 'all', label: 'Todas' },
+  ...(['pending', 'in_progress', 'completed'] as const).map((value) => ({ value, label: statusLabel[value]!.label })),
+]
+const CHIP = 'inline-flex min-h-(--control-h) items-center gap-1.5 rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+const CHIP_IDLE = 'border-border bg-background text-foreground hover:bg-muted'
+const CHIP_ON = 'border-primary bg-primary text-primary-foreground'
+
+const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
+
+// useSearchParams exige Suspense (senão o build estático das páginas que embutem a agenda falha); o fallback só aparece até a hidratação.
+export function ScheduleView(props: Props) {
+  return (
+    <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+      <ScheduleViewInner {...props} />
+    </Suspense>
+  )
+}
+
+function ScheduleViewInner({ tournamentId, categories, readonly = false, defaultStartDate, playerHref }: Props) {
+  const searchParams = useSearchParams()
+  const panelId = useId()
+  const [filters, setFiltersState] = useState<ScheduleFilters>(() => filtersFromParams(searchParams, { readonly }))
+  const [panelOpen, setPanelOpen] = useState(false)
+  // Atualiza o estado na hora e a URL sem recarregar; as demais chaves da query ficam como estão.
+  const setFilters = (patch: Partial<ScheduleFilters>) => {
+    const next = { ...filters, ...patch }
+    setFiltersState(next)
+    const params = filtersToParams(next, new URLSearchParams(window.location.search))
+    // Com filtro ativo, o link tem de reabrir na Agenda (público e admin usam aba=agenda).
+    if (countActive(next) > 0) params.set('aba', 'agenda')
+    const qs = params.toString()
+    window.history.replaceState(null, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname)
+  }
+  const clearFilters = () => setFilters(EMPTY_FILTERS)
   const [selectedMatch, setSelectedMatch] = useState<(Match & { drawId: string; categoryId: string }) | null>(null)
   const [selectedP1, setSelectedP1] = useState('')
   const [selectedP2, setSelectedP2] = useState('')
   const [autoOpen, setAutoOpen] = useState(false)
 
-  const { data: allData } = useQuery({
+  const { data: allData, isPending, isError, error, refetch } = useQuery({
     // As categorias chegam depois do torneio: sem elas na chave, abrir a aba cedo demais deixava a lista vazia para sempre.
     queryKey: ['schedule-all', tournamentId, categories.map((c) => c.id)],
     queryFn: async () => {
@@ -102,20 +146,38 @@ export function ScheduleView({ tournamentId, categories, readonly = false, defau
     },
   })
 
-  // Flatten — inclui categoryId para satisfazer o tipo do selectedMatch
-  const flatMatches = (allData ?? []).flatMap(({ category, matches, registrations }) =>
-    matches.map((m) => ({ ...m, categoryId: category.id, category, registrations }))
-  )
+  // Flatten — inclui categoryId para satisfazer o tipo do selectedMatch; athletes alimenta busca e conflitos.
+  const flatMatches = useMemo(() => (allData ?? []).flatMap(({ category, matches, registrations }) =>
+    matches.map((m) => {
+      const athletes = [m.registration1Id, m.registration2Id].flatMap((rid) => {
+        const r = registrations.find((x) => x.id === rid)
+        if (!r || !r.athleteId) return []
+        return [{ id: r.athleteId, name: r.athleteName ?? '' }, ...(r.athlete2Id ? [{ id: r.athlete2Id, name: r.athlete2Name ?? '' }] : [])]
+      })
+      return { ...m, categoryId: category.id, discipline: category.discipline, athletes, category, registrations }
+    })
+  ), [allData])
 
-  const filtered = flatMatches
-    .filter((m) => filterCategoryId === 'all' || m.category.id === filterCategoryId)
-    .filter((m) => filterStatus === 'all' || m.status === filterStatus)
+  const conflictIds = useMemo(() => (readonly ? new Set<string>() : findConflicts(flatMatches)), [flatMatches, readonly])
+  const days = useMemo(() => [...new Set(flatMatches.flatMap((m) => (m.scheduledAt ? [localDay(m.scheduledAt)] : [])))].sort(), [flatMatches])
+  const courts = useMemo(() => [...new Set(flatMatches.flatMap((m) => (m.courtNumber ? [m.courtNumber] : [])))].sort((a, b) => a - b), [flatMatches])
+
+  // Valores da URL que não existem nos dados carregados são descartados (links velhos).
+  const effective = useMemo(
+    () => (allData ? sanitizeFilters(filters, { days, courts, categoryIds: categories.map((c) => c.id) }) : filters),
+    [allData, filters, days, courts, categories],
+  )
+  const tournamentDisciplines = DISCIPLINES.filter((d) => categories.some((c) => c.discipline === d))
+  const rangeError = effective.from && effective.to && effective.from > effective.to ? 'O horário inicial é maior que o final.' : undefined
+
+  const filtered = filterSchedule(flatMatches, effective)
     .sort((a, b) => {
       if (a.scheduledAt && b.scheduledAt) return new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
       if (a.scheduledAt) return -1
       if (b.scheduledAt) return 1
       return 0
     })
+  const active = countActive(effective)
 
   const grouped: Record<string, typeof filtered> = {}
   for (const m of filtered) {
@@ -127,41 +189,164 @@ export function ScheduleView({ tournamentId, categories, readonly = false, defau
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 flex-wrap">
-        <select
-          aria-label="Filtrar por categoria"
-          value={filterCategoryId}
-          onChange={(e) => setFilterCategoryId(e.target.value)}
-          className="h-(--control-h) min-w-0 max-w-full rounded-md border border-field-border bg-background px-3 text-sm"
-        >
-          <option value="all">Todas as categorias</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-48 flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              aria-label="Buscar atleta"
+              placeholder="Buscar atleta"
+              value={filters.q}
+              onChange={(e) => setFilters({ q: e.target.value })}
+              className="pl-8"
+            />
+          </div>
 
-        <select
-          aria-label="Filtrar por situação da partida"
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-          className="h-(--control-h) rounded-md border border-field-border bg-background px-3 text-sm"
-        >
-          <option value="all">Todos os status</option>
-          <option value="pending">Aguardando</option>
-          <option value="in_progress">Ao vivo</option>
-          <option value="completed">Encerradas</option>
-        </select>
+          <fieldset className="min-w-0">
+            <legend className="sr-only">Disciplina</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {tournamentDisciplines.map((d) => {
+                const on = effective.disciplines.includes(d)
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={disciplineLabel(d)}
+                    onClick={() => setFilters({ disciplines: toggle(effective.disciplines, d) })}
+                    className={cn(CHIP, 'px-2.5', on ? DISCIPLINE_PILL_ACTIVE[d] : DISCIPLINE_PILL[d])}
+                  >
+                    {disciplineShort(d)}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
 
-        {!readonly && (
-          <Button variant="outline" className="ml-auto" onClick={() => setAutoOpen(true)}>
-            <Wand2 className="w-4 h-4 mr-2" aria-hidden="true" />
-            Gerar agenda automática
-          </Button>
+          <button
+            type="button"
+            aria-expanded={panelOpen}
+            aria-controls={panelId}
+            onClick={() => setPanelOpen((v) => !v)}
+            className={cn(CHIP, CHIP_IDLE)}
+          >
+            <SlidersHorizontal className="size-4" aria-hidden="true" />
+            Filtros
+            {active > 0 && <span className="rounded-sm bg-primary px-1.5 text-xs text-primary-foreground">{active}</span>}
+          </button>
+
+          {!readonly && (
+            <Button variant="outline" className="ml-auto" onClick={() => setAutoOpen(true)}>
+              <Wand2 className="w-4 h-4 mr-2" aria-hidden="true" />
+              Gerar agenda automática
+            </Button>
+          )}
+        </div>
+
+        <fieldset className="min-w-0">
+          <legend className="sr-only">Atalhos</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {([
+              ['noTime', 'Sem horário'],
+              ['next2h', 'Próximas 2 h'],
+              ...(readonly ? [] : [['conflicts', 'Conflitos'] as const]),
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={effective[key]}
+                onClick={() => setFilters({ [key]: !effective[key] })}
+                className={cn(CHIP, effective[key] ? CHIP_ON : CHIP_IDLE)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {panelOpen && (
+          <div id={panelId} className="space-y-3 rounded-lg border border-border bg-card p-3">
+            <fieldset className="min-w-0">
+              <legend className="mb-1 text-xs font-medium">Categoria</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {categories.map((c) => {
+                  const on = effective.categories.includes(c.id)
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setFilters({ categories: toggle(effective.categories, c.id) })}
+                      className={cn(CHIP, on ? CHIP_ON : CHIP_IDLE)}
+                    >
+                      {c.name}
+                    </button>
+                  )
+                })}
+              </div>
+            </fieldset>
+
+            <ChoiceGroup
+              legend="Situação"
+              options={STATUS_OPTIONS}
+              value={effective.status}
+              onChange={(status) => setFilters({ status })}
+            />
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Field label="Dia">
+                {(c) => (
+                  <select {...c} value={effective.day} onChange={(e) => setFilters({ day: e.target.value })} className={FIELD_CONTROL_CLASS}>
+                    <option value="">Todos os dias</option>
+                    {days.map((d) => (
+                      <option key={d} value={d}>
+                        {new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <Field label="Horário de" error={rangeError}>
+                {(c) => <Input {...c} type="time" value={filters.from} onChange={(e) => setFilters({ from: e.target.value })} />}
+              </Field>
+              <Field label="Horário até">
+                {(c) => <Input {...c} type="time" value={filters.to} onChange={(e) => setFilters({ to: e.target.value })} />}
+              </Field>
+              <Field label="Quadra">
+                {(c) => (
+                  <select {...c} value={effective.court} onChange={(e) => setFilters({ court: e.target.value })} className={FIELD_CONTROL_CLASS}>
+                    <option value="">Todas as quadras</option>
+                    {courts.map((n) => <option key={n} value={String(n)}>Quadra {n}</option>)}
+                  </select>
+                )}
+              </Field>
+            </div>
+          </div>
         )}
+
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          {!isPending && !isError && <span aria-live="polite">{filtered.length} de {flatMatches.length} partidas</span>}
+          {active > 0 && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>Limpar filtros</Button>
+          )}
+        </div>
       </div>
 
-      {Object.entries(grouped).length === 0 ? (
+      {isPending ? (
+        <div className="space-y-2" role="status" aria-label="Carregando agenda">
+          <Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" />
+        </div>
+      ) : isError ? (
+        <div className="space-y-3">
+          <ErrorNotice>Não foi possível carregar a agenda: {error.message}</ErrorNotice>
+          <Button variant="outline" onClick={() => void refetch()}>Tentar de novo</Button>
+        </div>
+      ) : Object.entries(grouped).length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-12 text-center text-muted-foreground">
           <CalendarClock className="w-8 h-8 mx-auto mb-3 opacity-30" aria-hidden="true" />
-          <p className="font-medium">Nenhuma partida encontrada</p>
+          <p className="font-medium">{active > 0 ? 'Nenhuma partida com esses filtros' : 'Nenhuma partida encontrada'}</p>
+          {active > 0 && <Button variant="outline" className="mt-3" onClick={clearFilters}>Limpar filtros</Button>}
         </div>
       ) : (
         Object.entries(grouped).map(([dateLabel, dayMatches]) => (
@@ -203,6 +388,12 @@ export function ScheduleView({ tournamentId, categories, readonly = false, defau
                         {disciplineShort(match.category.discipline)}
                       </span>
                       <span className="min-w-0 break-words">{match.category.name} · {match.roundLabel ?? getRoundLabel(match.round)}</span>
+                      {conflictIds.has(match.id) && (
+                        <span className="inline-flex items-center gap-1 rounded-sm border border-destructive/40 px-1.5 font-semibold text-destructive">
+                          <AlertTriangle className="size-3" aria-hidden="true" />
+                          Possível conflito
+                        </span>
+                      )}
                     </p>
 
                     <div className="flex items-center gap-1.5 justify-self-end pt-0.5">
