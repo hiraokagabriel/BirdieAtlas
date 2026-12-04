@@ -8,9 +8,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2, X } from 'lucide-react'
 import { CalendarClock } from '@/components/icons/ba'
-import { adminAuthHeaders } from '@/lib/admin-token'
+import { apiFetch } from '@/lib/api'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
+/** Instante (ISO) no formato do campo datetime-local, na hora local do navegador. */
+function toLocalInput(iso: string): string {
+  const d = new Date(iso)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
 
 type Match = {
   id: string
@@ -36,28 +40,25 @@ export function ScheduleDialog({ match, open, onClose, player1Name, player2Name,
 
   useEffect(() => {
     if (open && match) {
-      setScheduledAt(match.scheduledAt ? new Date(match.scheduledAt).toISOString().slice(0, 16) : '')
+      setScheduledAt(match.scheduledAt ? toLocalInput(match.scheduledAt) : '')
       setCourtNumber(match.courtNumber ? String(match.courtNumber) : '')
     }
   }, [open, match])
 
   const { mutate, isPending, error } = useMutation({
-    mutationFn: async () => {
-      const res = await fetch(`${API_URL}/draws/matches/${match!.id}/schedule`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
-        body: JSON.stringify({
-          scheduledAt: scheduledAt || null,
-          courtNumber: courtNumber ? parseInt(courtNumber) : null,
-        }),
-      })
-      if (!res.ok) throw new Error('Erro ao agendar')
-      return res.json()
-    },
+    mutationFn: (body: { scheduledAt: string | null; courtNumber: number | null }) =>
+      apiFetch(`/draws/matches/${match!.id}/schedule`, { method: 'PATCH', json: body }),
     onSuccess: () => {
+      // A aba Agenda lê 'schedule-all'; o chaveamento lê 'matches'.
+      queryClient.invalidateQueries({ queryKey: ['schedule-all'] })
       queryClient.invalidateQueries({ queryKey: ['matches', drawId] })
       onClose()
     },
+  })
+  const save = () => mutate({
+    // O campo é hora local; a API guarda o instante (ISO com Z).
+    scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+    courtNumber: courtNumber ? parseInt(courtNumber, 10) : null,
   })
 
   const roundLabel = match?.roundLabel ? match.roundLabel
@@ -103,7 +104,8 @@ export function ScheduleDialog({ match, open, onClose, player1Name, player2Name,
 
         {match?.scheduledAt && (
           <button
-            onClick={() => { setScheduledAt(''); setCourtNumber('') }}
+            onClick={() => mutate({ scheduledAt: null, courtNumber: null })}
+            disabled={isPending}
             type="button"
             className="flex min-h-6 items-center gap-1.5 text-xs text-destructive underline-offset-2 hover:underline"
           >
@@ -119,7 +121,7 @@ export function ScheduleDialog({ match, open, onClose, player1Name, player2Name,
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isPending}>Cancelar</Button>
-          <Button onClick={() => mutate()} disabled={isPending}>
+          <Button onClick={save} disabled={isPending}>
             {isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />Salvando...</> : 'Confirmar'}
           </Button>
         </DialogFooter>
