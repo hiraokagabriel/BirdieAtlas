@@ -8,18 +8,19 @@
 
 ## Estado atual (03/12/2026)
 
-Tudo mesclado até #135; nenhum PR aberto; CI e Deploy verdes na `main`. Abaixo, só o que falta. O histórico está nas tabelas e no `git log`.
+Tudo mesclado até #146; abertos só #137 e #138 (landing L1 e L2, o #138 empilhado no #137); CI e Deploy verdes na `main`. Abaixo, só o que falta. O histórico está nas tabelas e no `git log`.
 
 - **Entregue desde o #129:** vagas de outra categoria (#135, migration `0022`, `API_CONTRACT_VERSION` 3) e reordenação das classes da grade de categorias (#134, migration `0023`, `PUT /tournaments/:id/categories/order`). Regras na especificação ("Configuração da categoria" e rota `/t/[slug]`). Falta conferir em produção uma vaga preenchida no telão e na impressão da chave.
+- **Home pública:** busca torneios por situação (`GET /tournaments?sort=asc|desc`, até 100 por situação) para um torneio em andamento antigo não sumir; "Ao vivo agora" mostra os mais novos primeiro (#146).
 - **Agenda por fase (requisição 3, parte B):** a agenda estima a duração pela pontuação da fase (ou por minutos manuais por fase), aceita pausas (almoço), filtro por fase e categoria e respeita quadras exclusivas da categoria. Sem migration. Regras em "Agenda automática".
-- **Pontuação por fase (requisição 3, parte A):** categoria com `roundScoring` (migration `0024`): grupos, oitavas, quartas, semifinal e final podem ter pontuação própria (ex.: grupos em set único de 21, eliminatória em melhor de 3 de 15); padrão segue a categoria. Resultado, ao vivo e diálogo usam a regra da fase. Parte B (agenda por fase, pausas, filtros) em seguida. Regras em "Configuração da categoria".
+- **Pontuação por fase (requisição 3, parte A):** categoria com `roundScoring` (migration `0024`): grupos, oitavas, quartas, semifinal e final podem ter pontuação própria (ex.: grupos em set único de 21, eliminatória em melhor de 3 de 15); padrão segue a categoria. Resultado, ao vivo e diálogo usam a regra da fase. Parte B entregue no #146. Regras em "Configuração da categoria".
 - **Sorteio separa o mesmo clube (requisição 2):** opção `separateClubs` (padrão ligada) em chave, grupos e 1ª rodada do suíço, melhor esforço; não vale para todos contra todos nem eliminação dupla. Sem migration. Regras em "Sorteio".
 - **Editar avulso no torneio (requisição 1, `docs/REQUISICOES.md`):** na aba Inscrições do amistoso, "Editar jogador" muda nome, ano e gênero do avulso para todos os torneios (`PUT /athletes/:id/guest`). Nome igual ao de outro avulso (mesma federação) ou de cadastrado pede confirmação com os dados dele e junta (`mergeIntoId`); "Juntar" agora aceita destino avulso. Gênero fora da categoria destaca a inscrição. Sem migration. Regras em "Avulsos".
 - **Inscrever avulso pela busca:** no "Inscrever", 3+ letras também acham os avulsos já inscritos (amistoso), para inscrevê-los em outra categoria.
 - **Voltar status do torneio:** a tela admin do torneio tem "Voltar para <status anterior>" (um passo, até rascunho; sem migration). Sair de em andamento com chave é recusado (`409 DRAWS_EXIST`; apague a chave antes); cancelado continua final. Regras em "Ciclo de vida" da especificação.
 - **Apagar chave**: `DELETE /draws/:drawId` e botão "Apagar chave" com diálogo na aba Chaveamento, para gerar a chave de novo do zero. Regras na especificação ("Chaves"); coberto por `apps/e2e/tests/draw-delete.spec.ts`.
 - **Importação consolidada com clube:** planilha `Mod/cat.` com clube sai como torneio oficial, criando clubes e filiando atletas novos; sem clube continua amistoso.
-- **Produção:** está no ar (Neon, Render, Vercel; [`docs/PRODUCAO.md`](docs/PRODUCAO.md)), e o workflow Deploy aplicou as migrations até `0023`. Faltam:
+- **Produção:** está no ar (Neon, Render, Vercel; [`docs/PRODUCAO.md`](docs/PRODUCAO.md)), e o workflow Deploy aplicou as migrations até `0024` (Deploy verde em `71e3a0b`). Faltam:
   - conferir os perfis em produção (lista em `/`, redirects para `/p/<perfil>`, PIN de admin do perfil padrão);
   - limpar os dados sintéticos de demonstração e recarregar o banco antes do uso real.
 - **Plano online** ([`docs/PLANO_ONLINE.md`](docs/PLANO_ONLINE.md)):
