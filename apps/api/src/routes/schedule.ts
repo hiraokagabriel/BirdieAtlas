@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify'
-import { autoScheduleBodySchema, utcOffsetMinutesFromIso } from '@birdie-atlas/validators'
+import { autoScheduleBodySchema, clearScheduleBodySchema, utcOffsetMinutesFromIso } from '@birdie-atlas/validators'
 import { db } from '../db/index.js'
 import { resolveDayWindowMinutes } from '../domain/schedule.js'
-import { runAutoSchedule } from '../services/schedule.js'
+import { clearSchedule, runAutoSchedule } from '../services/schedule.js'
 
 export async function scheduleRoutes(app: FastifyInstance) {
   // Autorização é do guard global: é um POST, então exige modo admin também na pré-visualização.
@@ -29,6 +29,16 @@ export async function scheduleRoutes(app: FastifyInstance) {
       ? await runAutoSchedule(db, id, body, { lock: false })
       : await db.transaction((tx) => runAutoSchedule(tx, id, body, { lock: true }))
 
+    if (!outcome.ok) return reply.status(outcome.status).send({ error: outcome.error, code: outcome.code })
+    return outcome.payload
+  })
+
+  // Remove horário e quadra de várias partidas de uma vez (seleção ou filtro da agenda). Só pendentes:
+  // ao vivo e encerradas ficam como estão e voltam em `skipped`. Escrita: o guard global exige admin.
+  app.post('/tournaments/:id/schedule/clear', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const body = clearScheduleBodySchema.parse(request.body)
+    const outcome = await db.transaction((tx) => clearSchedule(tx, id, body.matchIds))
     if (!outcome.ok) return reply.status(outcome.status).send({ error: outcome.error, code: outcome.code })
     return outcome.payload
   })

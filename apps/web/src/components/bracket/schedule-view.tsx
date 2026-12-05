@@ -7,13 +7,14 @@ import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import { ScheduleDialog } from './schedule-dialog'
 import { AutoScheduleDialog } from './auto-schedule-dialog'
+import { ClearScheduleDialog } from './clear-schedule-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
 import { ChoiceGroup } from '@/components/ui/choice-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorNotice } from '@/components/public/notices'
-import { AlertTriangle, Pencil, Search, SlidersHorizontal, Wand2 } from 'lucide-react'
+import { AlertTriangle, Pencil, Search, SlidersHorizontal, Trash2, Wand2 } from 'lucide-react'
 import {
   countActive, EMPTY_FILTERS, filterSchedule, filtersFromParams, filtersToParams, findConflicts, localDay, sanitizeFilters,
   type ScheduleFilters, type ScheduleStatus,
@@ -126,6 +127,8 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
   const [selectedP1, setSelectedP1] = useState('')
   const [selectedP2, setSelectedP2] = useState('')
   const [autoOpen, setAutoOpen] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [clearOpen, setClearOpen] = useState(false)
 
   const { data: allData, isPending, isError, error, refetch } = useQuery({
     // As categorias chegam depois do torneio: sem elas na chave, abrir a aba cedo demais deixava a lista vazia para sempre.
@@ -178,6 +181,15 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
       return 0
     })
   const active = countActive(effective)
+
+  // Só partida pendente com horário perde o horário; ao vivo e encerrada ficam de fora da seleção.
+  const removable = (m: { scheduledAt: string | null; status: string }) => !!m.scheduledAt && m.status === 'pending'
+  const removableFiltered = filtered.filter(removable)
+  const removableIds = useMemo(() => new Set(flatMatches.filter(removable).map((m) => m.id)), [flatMatches])
+  // Seleção some sozinha quando a partida deixa de ser removível (horário removido, partida iniciada).
+  const selectedIds = [...selected].filter((id) => removableIds.has(id))
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next })
 
   const grouped: Record<string, typeof filtered> = {}
   for (const m of filtered) {
@@ -325,6 +337,28 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
           </div>
         )}
 
+        {!readonly && (removableFiltered.length > 0 || selectedIds.length > 0) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelected(new Set(removableFiltered.map((m) => m.id)))}
+              disabled={removableFiltered.length === 0}
+            >
+              Selecionar {active > 0 ? 'as filtradas' : 'todas'} com horário ({removableFiltered.length})
+            </Button>
+            {selectedIds.length > 0 && (
+              <>
+                <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>Limpar seleção</Button>
+                <Button variant="destructive" size="sm" onClick={() => setClearOpen(true)}>
+                  <Trash2 className="size-4 mr-1.5" aria-hidden="true" />
+                  Remover horários ({selectedIds.length})
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           {/* role="status" (já é polite): um aria-live aqui impede o fundo dos diálogos de ficar inerte. */}
           {!isPending && !isError && <span role="status">{filtered.length} de {flatMatches.length} partidas</span>}
@@ -385,6 +419,17 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
                           <span className="sr-only">Sem horário</span>
                         </p>
                       )}
+                      {!readonly && removable(match) && (
+                        <label className="mt-1 inline-flex size-6 cursor-pointer items-center justify-center">
+                          <input
+                            type="checkbox"
+                            aria-label={`Selecionar para remover o horário: ${p1} contra ${p2}`}
+                            checked={selected.has(match.id)}
+                            onChange={() => toggleSelected(match.id)}
+                            className="size-4 accent-primary"
+                          />
+                        </label>
+                      )}
                     </div>
 
                     <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -441,6 +486,16 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
           defaultStartDate={defaultStartDate}
           open={autoOpen}
           onClose={() => setAutoOpen(false)}
+        />
+      )}
+
+      {!readonly && (
+        <ClearScheduleDialog
+          tournamentId={tournamentId}
+          matchIds={selectedIds}
+          open={clearOpen && selectedIds.length > 0}
+          onClose={() => setClearOpen(false)}
+          onDone={() => setSelected(new Set())}
         />
       )}
 
