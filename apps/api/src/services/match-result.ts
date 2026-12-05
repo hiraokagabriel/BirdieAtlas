@@ -7,6 +7,8 @@ import {
 import { openQualifierSlotIds } from '../db/qualifier-slots.js'
 import { getSlotForPosition } from '../domain/bracket.js'
 import { syncQualifierSlots } from './qualifier-slots.js'
+import { fillGroupSlots } from './knockout-slots.js'
+import { runAutoSchedule, startAtNotBefore } from './schedule.js'
 import { DEFAULT_SCORING, scoringOfMatch as scoringOfMatchRule, validateSets, type ScoringRule } from '@birdie-atlas/validators'
 
 // Resultado oficial de uma partida: grava os sets, faz o vencedor avançar e desfaz em cascata o que
@@ -76,8 +78,17 @@ export function isTournamentLocked(status: OwnerTournament['status']): boolean {
   return status === 'completed' || status === 'cancelled'
 }
 
+/** O que o fechamento do grupo fez na eliminatória: vagas preenchidas e, se houve, a agenda dessas vagas. */
+export interface KnockoutSlotsReport {
+  filled: string[]
+  /** Partidas agendadas da chave, com os parâmetros salvos da última agenda. */
+  scheduled?: number
+  /** O torneio nunca aplicou uma agenda automática, então não há parâmetros para reaproveitar. */
+  scheduleWarning?: 'SCHEDULE_PARAMS_MISSING'
+}
+
 export type SaveResultOutcome =
-  | { ok: true; match: MatchRow; results: (typeof matchResults.$inferSelect)[]; tournamentId: string | null; resetMatchIds: string[] }
+  | { ok: true; match: MatchRow; results: (typeof matchResults.$inferSelect)[]; tournamentId: string | null; resetMatchIds: string[]; knockoutSlots: KnockoutSlotsReport }
   | { ok: false; status: 400 | 404 | 409 | 422; error: string; code?: string }
 
 /**
@@ -105,13 +116,28 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
     await ex.select({ id: draws.id }).from(draws).where(eq(draws.id, match.drawId)).for('update')
   }
 
-  // Grupos + eliminatória: depois que a eliminatória existe, mudar um resultado dos grupos desatualizaria os classificados.
-  if (match.stage === 'group') {
-    const [knockout] = await ex.select({ id: matches.id }).from(matches)
-      .where(and(eq(matches.drawId, match.drawId), eq(matches.stage, 'knockout'))).limit(1)
-    if (knockout) {
+  // Grupos + eliminatória: depois que as vagas de um grupo foram preenchidas, mudar um resultado dele desatualizaria o classificado.
+  // Eliminatória legada (sem origem de vaga): qualquer resultado de grupo fica travado, como antes.
+  if (match.stage === 'group' && match.groupKey) {
+    const knockoutRows = await ex.select({
+      slot1Source: matches.slot1Source, slot2Source: matches.slot2Source,
+      registration1Id: matches.registration1Id, registration2Id: matches.registration2Id,
+    }).from(matches).where(and(eq(matches.drawId, match.drawId), eq(matches.stage, 'knockout')))
+    const legacy = knockoutRows.length > 0 && knockoutRows.every((k) => k.slot1Source === null && k.slot2Source === null)
+    const groupFilled = knockoutRows.some((k) =>
+      (k.slot1Source?.groupKey === match.groupKey && k.registration1Id !== null) ||
+      (k.slot2Source?.groupKey === match.groupKey && k.registration2Id !== null))
+    if (legacy) {
       return { ok: false, status: 409, error: 'A eliminatória já foi gerada. Refaça a chave para alterar resultados dos grupos.', code: 'GROUPS_LOCKED' }
     }
+    if (groupFilled) {
+      return { ok: false, status: 409, error: `As vagas do Grupo ${match.groupKey} já foram preenchidas na eliminatória. Refaça a chave para alterar resultados deste grupo.`, code: 'GROUPS_LOCKED' }
+    }
+  }
+
+  // Eliminatória de grupos: partida com um lado ainda à espera do fim do grupo não pode ser jogada.
+  if (match.stage === 'knockout' && ((match.registration1Id === null && match.slot1Source) || (match.registration2Id === null && match.slot2Source))) {
+    return { ok: false, status: 422, error: 'Esta partida ainda aguarda o fim de um grupo.', code: 'GROUP_SLOT_PENDING' }
   }
 
   // Suíço: depois que a rodada seguinte existe, mudar uma anterior desmancharia os pareamentos.
@@ -169,6 +195,25 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
   }
   if (match.stage === 'grand_final') await syncGrandFinalReset(ex, match, newWinner, resetMatchIds, undoneMatchIds)
 
+  // Grupo terminou com este resultado: o classificado de cada colocação entra na eliminatória (mesma transação).
+  const filled = match.stage === 'group' && match.groupKey ? await fillGroupSlots(ex, match.drawId, match.groupKey) : []
+  const knockoutSlots: KnockoutSlotsReport = { filled }
+  // Vagas novas entram na agenda salva do torneio, sem mexer no que já tem horário. Não grava os parâmetros: quem grava é a rota.
+  if (filled.length > 0 && owner) {
+    const [saved] = await ex.select({ params: tournaments.lastScheduleParams }).from(tournaments).where(eq(tournaments.id, owner.id))
+    if (saved?.params) {
+      const outcome = await runAutoSchedule(ex, owner.id, {
+        ...saved.params,
+        startAt: startAtNotBefore(saved.params.startAt, new Date()),
+        reschedule: false,
+        dryRun: false,
+      }, { lock: false, onlyDrawId: match.drawId, recordParams: false })
+      if (outcome.ok) knockoutSlots.scheduled = outcome.payload.assignments.filter((a) => a.drawId === match.drawId).length
+    } else {
+      knockoutSlots.scheduleWarning = 'SCHEDULE_PARAMS_MISSING'
+    }
+  }
+
   // Desfazer, corrigir ou encerrar muda o colocado da chave: as vagas de outras categorias acompanham, na mesma transação.
   const [owned] = await ex.select({ categoryId: draws.categoryId }).from(draws).where(eq(draws.id, match.drawId))
   if (owned) await syncQualifierSlots(ex, owned.categoryId)
@@ -186,7 +231,7 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
     resetMatchCount: undoneMatchIds.length,
   })
 
-  return { ok: true, match: { ...match, status: body.status }, results, tournamentId: owner?.id ?? null, resetMatchIds }
+  return { ok: true, match: { ...match, status: body.status }, results, tournamentId: owner?.id ?? null, resetMatchIds, knockoutSlots }
 }
 
 /** Eliminação simples: posição ímpar ocupa o slot 1 da partida seguinte, par o slot 2. */

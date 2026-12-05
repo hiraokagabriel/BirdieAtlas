@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto'
-import { buildMatchDefs, buildSlots, type MatchDef } from './bracket.js'
+import { buildMatchDefs, buildSlots, seedRankSlots, type MatchDef } from './bracket.js'
 import { swissProgress } from './swiss.js'
 import { computePlacements, type PlacementMatch, type PlacementSet } from './placements.js'
 import { buildRoundRobinMatchDefs, computeRoundRobinStandings, type RoundRobinRow } from './round-robin.js'
@@ -17,6 +17,8 @@ export const MAX_GROUPS = 26
 export interface GroupConfig {
   groupCount: number
   advancePerGroup: number
+  /** Pares da primeira fase da eliminatória com dois colegas do mesmo grupo (só gravado quando > 0). */
+  sameGroupFirstRound?: number
 }
 
 export interface GroupPlan extends GroupConfig {
@@ -191,6 +193,97 @@ export function pickQualifiers(standings: readonly GroupStandings[], advance: nu
   return out
 }
 
+export type SlotRef = { groupKey: string; rank: number; seed: number }
+
+/** Limite de combinações de ordens por rank; acima disso a escolha é gulosa. */
+const MAX_RANK_COMBINATIONS = 5000
+
+/** Ordens candidatas dos grupos num rank: direta, invertida e rotações da direta, sem repetir. */
+function rankOrderCandidates(groupCount: number): number[][] {
+  const direct = Array.from({ length: groupCount }, (_, i) => i)
+  const rotations = Array.from({ length: Math.max(0, groupCount - 1) }, (_, k) => [...direct.slice(k + 1), ...direct.slice(0, k + 1)])
+  const all = [direct, [...direct].reverse(), ...rotations]
+  return all.filter((order, i) => all.findIndex((other) => other.join() === order.join()) === i)
+}
+
+/** Cabeças nas posições da chave; `orders[r]` é a ordem dos grupos no rank r + 1. */
+function layoutSeeds(groupKeys: readonly string[], bracketSize: number, orders: readonly (readonly number[])[]): (SlotRef | null)[] {
+  const rankSlots = seedRankSlots(bracketSize)
+  const slots: (SlotRef | null)[] = new Array(bracketSize).fill(null)
+  orders.forEach((order, r) => {
+    order.forEach((groupIndex, k) => {
+      const seed = r * groupKeys.length + k + 1
+      slots[rankSlots[seed - 1]!] = { groupKey: groupKeys[groupIndex]!, rank: r + 1, seed }
+    })
+  })
+  return slots
+}
+
+/** Quantos pares da primeira fase têm dois colegas do mesmo grupo (byes não contam). */
+function sameGroupFirstRoundPairs(slots: readonly (SlotRef | null)[]): number {
+  const n = slots.length
+  let count = 0
+  for (let i = 0; i < n / 2; i++) {
+    const a = slots[i]
+    const b = slots[n - 1 - i]
+    if (a && b && a.groupKey === b.groupKey) count++
+  }
+  return count
+}
+
+/**
+ * Chave da eliminatória dos classificados de grupos: cabeças por rank (todos os 1º, depois os 2º...), byes nas
+ * melhores cabeças e, quando dá, nenhum colega de grupo na primeira fase. Rank 1 segue a ordem dos grupos; os
+ * demais ranks escolhem uma ordem, de forma determinística.
+ */
+export function planGroupSlots(groupKeys: string[], advance: number): { slots: (SlotRef | null)[]; sameGroupFirstRound: number } {
+  if (groupKeys.length === 0 || advance < 1) return { slots: [null, null], sameGroupFirstRound: 0 }
+  const bracketSize = Math.max(2, 2 ** Math.ceil(Math.log2(groupKeys.length * advance)))
+  const direct = groupKeys.map((_, i) => i)
+  const candidates = rankOrderCandidates(groupKeys.length)
+  const combinations = candidates.length ** (advance - 1)
+
+  let best: (SlotRef | null)[] = []
+  let bestConflicts = Infinity
+  const consider = (orders: readonly (readonly number[])[]): void => {
+    const slots = layoutSeeds(groupKeys, bracketSize, orders)
+    const conflicts = sameGroupFirstRoundPairs(slots)
+    if (conflicts < bestConflicts) {
+      best = slots
+      bestConflicts = conflicts
+    }
+  }
+
+  if (combinations <= MAX_RANK_COMBINATIONS) {
+    for (let t = 0; t < combinations && bestConflicts > 0; t++) {
+      const orders = [direct]
+      let rest = t
+      for (let r = 1; r < advance; r++) {
+        orders.push(candidates[rest % candidates.length]!)
+        rest = Math.floor(rest / candidates.length)
+      }
+      consider(orders)
+    }
+  } else {
+    // shortcut: busca gulosa acima de 5000 combinações, trocar por busca melhor se aparecer caso real
+    const orders = [direct]
+    for (let r = 1; r < advance; r++) {
+      let pick = candidates[0]!
+      let pickConflicts = Infinity
+      for (const candidate of candidates) {
+        const conflicts = sameGroupFirstRoundPairs(layoutSeeds(groupKeys, bracketSize, [...orders, candidate]))
+        if (conflicts < pickConflicts) {
+          pick = candidate
+          pickConflicts = conflicts
+        }
+      }
+      orders.push(pick)
+    }
+    consider(orders)
+  }
+  return { slots: best, sameGroupFirstRound: bestConflicts }
+}
+
 function firstRoundConflicts(defs: readonly MatchDef[], groupOf: ReadonlyMap<string, string>): number {
   const firstRound = Math.max(...defs.map((d) => d.round))
   return defs.filter((d) => {
@@ -216,9 +309,37 @@ export function buildKnockoutMatchDefs(drawId: string, qualifiers: readonly Qual
   return (best ?? buildMatchDefs(drawId, buildSlots(entries, 'seeded'))).map((d) => ({ ...d, stage: 'knockout' as const }))
 }
 
+export type SlotSource = { groupKey: string; rank: number } | null
+
+/**
+ * Definições da eliminatória das vagas de grupo. Cada vaga entra como token `slot:<grupo>:<rank>`: o `buildMatchDefs`
+ * marca os byes como walkover e propaga o token. Depois o token vira `null` e a origem fica em slot1Source/slot2Source.
+ */
+export function buildGroupKnockoutDefs(
+  drawId: string,
+  slots: readonly (SlotRef | null)[],
+): (MatchDef & { slot1Source: SlotSource; slot2Source: SlotSource })[] {
+  const sourceByToken = new Map<string, { groupKey: string; rank: number }>()
+  const tokens = slots.map((s) => {
+    if (!s) return null
+    const token = `slot:${s.groupKey}:${s.rank}`
+    sourceByToken.set(token, { groupKey: s.groupKey, rank: s.rank })
+    return token
+  })
+  const sourceOf = (token: string | null): SlotSource => (token === null ? null : (sourceByToken.get(token) ?? null))
+  return buildMatchDefs(drawId, tokens).map((d) => ({
+    ...d,
+    registration1Id: null,
+    registration2Id: null,
+    slot1Source: sourceOf(d.registration1Id),
+    slot2Source: sourceOf(d.registration2Id),
+    stage: 'knockout' as const,
+  }))
+}
+
 const FINISHED = ['completed', 'walkover', 'retired']
 
-function isPending(m: { status: string; registration1Id: string | null; registration2Id: string | null }): boolean {
+export function isPending(m: { status: string; registration1Id: string | null; registration2Id: string | null }): boolean {
   return !FINISHED.includes(m.status) && m.registration1Id !== null && m.registration2Id !== null
 }
 

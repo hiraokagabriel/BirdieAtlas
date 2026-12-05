@@ -126,7 +126,9 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     const { slug } = request.params as { slug: string }
     const [t] = await db.select().from(tournaments).where(and(eq(tournaments.slug, slug), eq(tournaments.tenantId, requestTenantId(request)), isNull(tournaments.deletedAt)))
     if (!t) return reply.status(404).send({ error: 'Tournament not found' })
-    return t
+    // Parâmetros internos da agenda automática: não vão para a resposta pública.
+    const publicTournament = { ...t, lastScheduleParams: undefined }
+    return publicTournament
   })
 
   /**
@@ -138,6 +140,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string }
     const [tournament] = await db.select().from(tournaments).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt)))
     if (!tournament) return reply.status(404).send({ error: 'Tournament not found' })
+    const publicTournament = { ...tournament, lastScheduleParams: undefined }
 
     const cats = await db.select().from(tournamentCategories)
       .where(and(eq(tournamentCategories.tournamentId, id), isNull(tournamentCategories.deletedAt)))
@@ -188,7 +191,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     }))
 
     return {
-      tournament,
+      tournament: publicTournament,
       categories: categorySummaries,
       stats: {
         totalCategories: cats.length,
@@ -203,7 +206,9 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string }
     const [t] = await db.select().from(tournaments).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt)))
     if (!t) return reply.status(404).send({ error: 'Tournament not found' })
-    return t
+    // Parâmetros internos da agenda automática: não vão para a resposta pública.
+    const publicTournament = { ...t, lastScheduleParams: undefined }
+    return publicTournament
   })
 
   app.get('/tournaments/:id/categories', async (request) => {

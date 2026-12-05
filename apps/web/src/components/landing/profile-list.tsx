@@ -1,46 +1,22 @@
-import type { Metadata } from 'next'
 import Link from 'next/link'
-import { unstable_rethrow } from 'next/navigation'
-import type { Paginated } from '@birdie-atlas/types'
 import { CreateProfileDialog } from '@/components/public/create-profile-dialog'
 import { EmptyNotice, ErrorNotice } from '@/components/public/notices'
 import { ROWS, ROW_LINK } from '@/components/public/rows'
-import { apiFetch } from '@/lib/api'
+import { LANDING_PROFILES_ID } from '@/components/landing/ids'
 import { profilePath } from '@/lib/profile'
-import type { Tenant } from '@/lib/public-data'
+import { TYPE_LABEL, loadTenantList } from '@/lib/public-data'
 import { cn } from '@/lib/utils'
 
-// Perfis mudam sem deploy; renderiza por requisição.
-export const dynamic = 'force-dynamic'
-
-export const metadata: Metadata = {
-  title: 'Escolha um perfil · BirdieAtlas',
-  description: 'Escolha a confederação, federação ou clube para acompanhar torneios, resultados e rankings.',
-}
-
-const TYPE_LABEL: Record<Tenant['type'], string> = {
-  confederation: 'Confederação',
-  federation: 'Federação',
-  club: 'Clube',
-  private: 'Privado',
-}
-
-async function loadTenants(): Promise<Tenant[] | null> {
-  try {
-    return (await apiFetch<Paginated<Tenant>>('/tenants?pageSize=100')).data
-  } catch (err) {
-    unstable_rethrow(err)
-    return null
-  }
-}
-
-export default async function ProfilesPage() {
-  const tenants = await loadTenants()
-
+/** Lista de perfis abaixo do cartão. L2 e L3 a movem para dentro do cartão (docs/PLANO_LANDING.md). */
+export async function ProfileList() {
+  const loaded = await loadTenantList()
+  const tenants = loaded.ok ? loaded.data : null
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <section aria-labelledby={`${LANDING_PROFILES_ID}-titulo`} className="mx-auto max-w-2xl scroll-mt-4 space-y-6 py-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl">Escolha um perfil</h1>
+        <h2 id={`${LANDING_PROFILES_ID}-titulo`} tabIndex={-1} className="text-3xl focus:outline-none">
+          Escolha um perfil
+        </h2>
         <CreateProfileDialog />
       </div>
       <p className="text-muted-foreground">Cada perfil é uma confederação, federação, clube ou organização com seus próprios torneios, atletas e rankings.</p>
@@ -60,6 +36,6 @@ export default async function ProfilesPage() {
           ))}
         </ul>
       )}
-    </div>
+    </section>
   )
 }

@@ -27,6 +27,7 @@ function bracket(drawId: string, slots: (string | null)[]): ScheduleMatch[] {
     nextMatchId: m.nextMatchId,
     scheduledAt: null,
     courtNumber: null,
+    awaitsGroupKeys: [],
   }))
 }
 
@@ -416,8 +417,8 @@ describe('planSchedule: janela diária', () => {
 
 describe('planSchedule: casos impossíveis e robustez', () => {
   it('cadeia inconsistente: dependente sem partida anterior agendada vai para unscheduled', () => {
-    const a: ScheduleMatch = { id: 'a', drawId: 'd', round: 1, position: 2, status: 'pending', registration1Id: 'r1', registration2Id: 'r2', nextMatchId: 'b', scheduledAt: null, courtNumber: null }
-    const b: ScheduleMatch = { id: 'b', drawId: 'd', round: 1, position: 1, status: 'pending', registration1Id: 'r3', registration2Id: 'r4', nextMatchId: 'a', scheduledAt: null, courtNumber: null }
+    const a: ScheduleMatch = { id: 'a', drawId: 'd', round: 1, position: 2, status: 'pending', registration1Id: 'r1', registration2Id: 'r2', nextMatchId: 'b', awaitsGroupKeys: [], scheduledAt: null, courtNumber: null }
+    const b: ScheduleMatch = { id: 'b', drawId: 'd', round: 1, position: 1, status: 'pending', registration1Id: 'r3', registration2Id: 'r4', nextMatchId: 'a', awaitsGroupKeys: [], scheduledAt: null, courtNumber: null }
     const r = plan({ matches: [a, b] })
     expect(r.unscheduled.map((u) => u.reason)).toContain(REASON_DEPENDENCY)
   })
@@ -540,5 +541,75 @@ describe('planSchedule: duração por partida, pausas, quadras e filtro', () => 
     const r = plan({ matches: [...a, ...b], dayStartsAt: '09:00', dayEndsAt: '09:45', durationOf: (m) => (m.drawId === 'a' ? 60 : 30) })
     expect(r.unscheduled).toEqual([{ matchId: a[0]!.id, reason: REASON_WINDOW }])
     expect(r.assignments).toHaveLength(1)
+  })
+})
+
+describe('planSchedule: vagas de grupo na eliminatória', () => {
+  const knockoutMatch = (over: Partial<ScheduleMatch>): ScheduleMatch => ({
+    id: 'k1', drawId: 'd1', round: 1, position: 1, status: 'pending', stage: 'knockout',
+    registration1Id: null, registration2Id: null, nextMatchId: null, awaitsGroupKeys: [],
+    scheduledAt: null, courtNumber: null, ...over,
+  })
+
+  const groupMatch = (over: Partial<ScheduleMatch>): ScheduleMatch => ({
+    id: 'g1', drawId: 'd1', round: 5, position: 1, status: 'pending', stage: 'group', groupKey: 'A',
+    registration1Id: 'r1', registration2Id: 'r2', nextMatchId: null, awaitsGroupKeys: [],
+    scheduledAt: null, courtNumber: null, ...over,
+  })
+
+  it('vaga de grupo não é bye: fica depois do último jogo do grupo somado ao descanso', () => {
+    const g1 = groupMatch({ id: 'g1', scheduledAt: at('09:00') })
+    const g2 = groupMatch({ id: 'g2', position: 2, scheduledAt: at('10:00') })
+    const k = knockoutMatch({ awaitsGroupKeys: ['A'] })
+    const r = plan({ matches: [g1, g2, k], matchMinutes: 40, restMinutes: 10 })
+    expect(r.unscheduled).toEqual([])
+    expect(hhmm(slotOf(r, 'k1')!.scheduledAt)).toBe('10:50')
+  })
+
+  it('o horário sai mesmo com o grupo ainda não jogado: entra depois dos jogos planejados do grupo', () => {
+    const g1 = groupMatch({ id: 'g1' })
+    const g2 = groupMatch({ id: 'g2', position: 2 })
+    const k = knockoutMatch({ awaitsGroupKeys: ['A'] })
+    const r = plan({ matches: [g1, g2, k], matchMinutes: 40, restMinutes: 10 })
+    const lastGroupEnd = Math.max(...[g1, g2].map((g) => slotOf(r, g.id)!.scheduledAt.getTime())) + 50 * 60_000
+    expect(slotOf(r, 'k1')!.scheduledAt.getTime()).toBeGreaterThanOrEqual(lastGroupEnd)
+  })
+
+  it('grupo já encerrado sem horário não atrasa a eliminatória', () => {
+    const g1 = groupMatch({ id: 'g1', status: 'completed' })
+    const k = knockoutMatch({ awaitsGroupKeys: ['A'] })
+    const r = plan({ matches: [g1, k], matchMinutes: 40, restMinutes: 10 })
+    expect(hhmm(slotOf(r, 'k1')!.scheduledAt)).toBe('09:00')
+  })
+
+  it('bye walkover com um lado de origem continua bye: não é agendada nem recebe motivo', () => {
+    const m = knockoutMatch({ registration1Id: 'r1', status: 'walkover', awaitsGroupKeys: ['A'] })
+    const r = plan({ matches: [m] })
+    expect(r.assignments).toEqual([])
+    expect(r.unscheduled).toEqual([])
+  })
+
+  it('partida já preenchida (dois inscritos, sem origem pendente) é agendada normalmente', () => {
+    const m = knockoutMatch({ registration1Id: 'r1', registration2Id: 'r2' })
+    const r = plan({ matches: [m] })
+    expect(slotOf(r, 'k1')).toBeDefined()
+    expect(r.unscheduled).toEqual([])
+  })
+})
+
+describe('chave de grupos + eliminatória na mesma chave', () => {
+  it('partida de eliminatória sem nenhum inscrito (bye contra bye) não é agendada, mesmo com rodadas de grupo acima', () => {
+    const knockout = bracket('d1', ['r1', 'r2', null, 'r3', 'r4', null, 'r5', 'r6']).map((m) => ({ ...m, stage: 'knockout' as const }))
+    const group: ScheduleMatch = {
+      id: 'g1', drawId: 'd1', round: 5, position: 1, status: 'pending', stage: 'group',
+      registration1Id: 'g_a', registration2Id: 'g_b', nextMatchId: null, awaitsGroupKeys: [], scheduledAt: null, courtNumber: null,
+    }
+    const ms = [...knockout, group]
+    const bye = knockout.find((m) => m.round === 3 && m.position === 3)!
+    expect(bye.registration1Id).toBeNull()
+    expect(bye.registration2Id).toBeNull()
+    const r = plan({ matches: ms, athletesByRegistrationId: athletes({ r1: ['a1'], r2: ['a2'], r3: ['a3'], r4: ['a4'], r5: ['a5'], r6: ['a6'], g_a: ['x'], g_b: ['y'] }) })
+    expect(slotOf(r, bye.id)).toBeUndefined()
+    expect(slotOf(r, group.id)).toBeDefined()
   })
 })

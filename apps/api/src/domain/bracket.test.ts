@@ -94,3 +94,31 @@ describe("placeQualifierSlots", () => {
     expect(placeQualifierSlots(["q1", "q2", "q3", "a"], ["q1", "q2", "q3"], [])).toBeNull();
   });
 });
+
+describe("seeded first phase", () => {
+  const seeded = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}`, seed: i + 1 }));
+  const firstPhase = (n: number, entries: { id: string; seed: number | null }[]) => {
+    const defs = buildMatchDefs("d1", buildSlots(entries, "seeded"));
+    const round = Math.log2(Math.pow(2, Math.ceil(Math.log2(n))));
+    return defs.filter((m) => m.round === round);
+  };
+
+  it("não põe cabeça 1 contra cabeça 2 nem 3 contra 4 na primeira fase", () => {
+    for (let i = 0; i < 50; i++) {
+      const pairs = firstPhase(6, seeded(6)).map((m) => [m.registration1Id, m.registration2Id].sort().join(" "));
+      expect(pairs).not.toContain("s1 s2");
+      expect(pairs).not.toContain("s3 s4");
+    }
+  });
+
+  it("nunca deixa uma partida da primeira fase sem nenhum inscrito (bye contra bye)", () => {
+    for (let n = 2; n <= 33; n++) {
+      for (let i = 0; i < 20; i++) {
+        const entries = Array.from({ length: n }, (_, j) => ({ id: `r${j + 1}`, seed: j < Math.min(n, 8) ? j + 1 : null }));
+        for (const m of firstPhase(n, entries)) {
+          expect(m.registration1Id !== null || m.registration2Id !== null, `n=${n}`).toBe(true);
+        }
+      }
+    }
+  });
+});

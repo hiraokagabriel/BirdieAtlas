@@ -372,6 +372,9 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
                           <p className="font-heading text-lg font-bold leading-tight tabular-nums">
                             {new Date(match.scheduledAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                           </p>
+                          {(match.registration1Id === null || match.registration2Id === null) && (
+                            <p className="text-xs text-muted-foreground">Previsto</p>
+                          )}
                           {match.courtNumber && (
                             <p className="text-xs text-muted-foreground">Quadra {match.courtNumber}</p>
                           )}

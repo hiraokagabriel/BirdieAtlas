@@ -14,7 +14,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
-import type { CategoryDrawConfig, RoundScoring } from '@birdie-atlas/validators'
+import type { AutoScheduleBody, CategoryDrawConfig, RoundScoring } from '@birdie-atlas/validators'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -209,6 +209,8 @@ export const tournaments = pgTable('tournaments', {
   // Quadras disponíveis no torneio (1..court_count), para chamar partidas. Nulo: não configurado.
   courtCount: integer('court_count'),
   pointsAwarded: boolean('points_awarded').notNull().default(false),
+  // Parâmetros da última agenda automática aplicada, reutilizados ao agendar vagas preenchidas da eliminatória.
+  lastScheduleParams: jsonb('last_schedule_params').$type<Omit<AutoScheduleBody, 'dryRun' | 'reschedule'>>(),
   ...softDelete,
   ...timestamps,
 }, (table) => [
@@ -318,6 +320,9 @@ export const matches = pgTable('matches', {
   loserNextMatchId: text('loser_next_match_id'),
   loserNextSlot: integer('loser_next_slot'),
   stage: text('stage'),
+  // Eliminatória de grupos: origem da vaga vinda de grupo (letra + colocação) enquanto o lado está vazio.
+  slot1Source: jsonb('slot1_source').$type<{ groupKey: string; rank: number }>(),
+  slot2Source: jsonb('slot2_source').$type<{ groupKey: string; rank: number }>(),
   ...timestamps,
 })
 

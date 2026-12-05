@@ -305,6 +305,8 @@ Colunas por rodada (rótulo em caption maiúscula), confrontos em caixas de 8 px
 ### Movimento
 150 a 250 ms com ease-out exponencial, só para comunicar estado (hover, abrir, salvar, chegada de placar). Sem animação de entrada de página. `prefers-reduced-motion` zera tudo (regra já em `globals.css`).
 
+Exceção: a landing page (`/`) usa animações de entrada e de demonstração com Motion, até 400 ms cada (a flutuação do cartão é contínua e sutil), sempre desligadas com `prefers-reduced-motion`. Nenhuma outra página ganha animação de entrada.
+
 ## Do's and Don'ts
 
 ### Do:

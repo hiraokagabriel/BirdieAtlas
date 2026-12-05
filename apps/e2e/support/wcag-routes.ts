@@ -19,14 +19,44 @@ const heading = (page: Page, name: string | RegExp, level?: number) =>
 
 const openTab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true }).click()
 
+/** Caminho "Sou atleta" da landing page (docs/PLANO_LANDING.md, 5.2), um caso por estado do cartão. */
+function landingAthleteCases(): PageCase[] {
+  const open = (p: Page) => p.getByRole('button', { name: 'Sou atleta · quero ver resultados' }).click({ force: true })
+  const searchField = (p: Page) => expect(p.getByLabel('Buscar atleta ou código')).toBeVisible()
+  const submit = async (p: Page, text: string, done: () => Promise<void>) => {
+    await p.getByLabel('Buscar atleta ou código').fill(text)
+    // Enter em vez de clique: a flutuação do cartão (A2) deixa o botão "instável" para o Playwright.
+    await p.getByLabel('Buscar atleta ou código').press('Enter')
+    await done()
+  }
+  const state = (name: string, setup: (p: Page) => Promise<unknown>, ready: (p: Page) => Promise<void>): PageCase => ({
+    name: `landing page (atleta: ${name})`,
+    path: () => '/',
+    ready: async (p) => {
+      await setup(p)
+      await open(p)
+      await searchField(p)
+      await ready(p)
+    },
+  })
+  return [
+    state('carregado', async () => undefined, (p) => expect(p.locator('#cartao ul a').first()).toBeVisible()),
+    // Os perfis vêm do servidor; os estados abaixo são os da busca, que roda no navegador.
+    state('busca carregando', (p) => p.route(/\/athletes\/search/, () => new Promise(() => undefined)), (p) => submit(p, 'Zzqxwv', () => expect(p.getByRole('button', { name: 'Buscar', exact: true })).toBeDisabled())),
+    state('busca com erro', (p) => p.route(/\/athletes\/search/, (route) => route.fulfill({ status: 422, json: { error: 'Termo inválido.' } })), (p) => submit(p, 'Zzqxwv', () => expect(p.locator('#cartao').getByRole('alert')).toHaveText('Termo inválido.'))),
+    state('busca sem resultado', (p) => p.route(/\/athletes\/search/, (route) => route.fulfill({ json: { data: [], pagination: { page: 1, pageSize: 6, total: 0, totalPages: 0 } } })), (p) => submit(p, 'Zzqxwv', () => expect(p.getByText('Nenhum atleta encontrado. Confira a grafia')).toBeVisible())),
+  ]
+}
+
 export function publicPages(data: () => WcagData): PageCase[] {
   return [
   {
-    name: 'lista de perfis',
+    name: 'landing page (estado inicial)',
     path: () => '/',
     ready: async (p) => {
-      await heading(p, 'Escolha um perfil', 1)
-      await expect(p.getByRole('link', { name: /Federação|fpb/i }).first()).toBeVisible()
+      await heading(p, 'Badminton do sorteio ao pódio', 1)
+      await expect(p.getByRole('button', { name: 'Sou atleta · quero ver resultados' })).toBeVisible()
+      await expect(p.getByRole('link', { name: 'Acesso para membros BirdieAtlas' })).toBeVisible()
     },
   },
   {
@@ -127,6 +157,7 @@ export function publicPages(data: () => WcagData): PageCase[] {
       await expect(p.getByRole('heading', { level: 1 })).toBeVisible()
     },
   },
+  ...landingAthleteCases(),
   ]
 }
 
