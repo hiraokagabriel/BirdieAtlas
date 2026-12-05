@@ -335,7 +335,6 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
                 className="size-4 rounded accent-primary"
                 checked={form.advanced}
                 onChange={(e) => update('advanced', e.target.checked)}
-                aria-controls="auto-schedule-advanced-panel"
                 disabled={busy || applied !== null}
               />
               <Label htmlFor="auto-schedule-advanced" className="font-normal">
