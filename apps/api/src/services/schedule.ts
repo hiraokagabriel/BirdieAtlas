@@ -254,3 +254,36 @@ export function startAtNotBefore(startAt: string, now: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${local}${offset < 0 ? '-' : '+'}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
 }
+
+export type ClearOutcome =
+  | { ok: true; payload: { cleared: number; skipped: number } }
+  | { ok: false; status: 404 | 409; error: string; code: string }
+
+/**
+ * Remove horário e quadra das partidas pendentes pedidas. Id de outro torneio, inexistente ou de partida
+ * ao vivo/encerrada não é alterado e conta em `skipped`. Trava o torneio, como a agenda automática.
+ */
+export async function clearSchedule(ex: Executor, tournamentId: string, matchIds: readonly string[]): Promise<ClearOutcome> {
+  const [tournament] = await ex.select().from(tournaments)
+    .where(and(eq(tournaments.id, tournamentId), isNull(tournaments.deletedAt)))
+    .for('update')
+  if (!tournament) return { ok: false, status: 404, error: 'Tournament not found', code: 'TOURNAMENT_NOT_FOUND' }
+  if (tournament.status === 'completed' || tournament.status === 'cancelled') {
+    return { ok: false, status: 409, code: 'TOURNAMENT_LOCKED', error: tournament.status === 'completed'
+      ? 'O torneio está encerrado. Reabra-o para alterar a agenda.'
+      : 'O torneio está cancelado e não aceita alterações na agenda.' }
+  }
+
+  const unique = [...new Set(matchIds)]
+  const owned = await ex.select({ id: matches.id }).from(matches)
+    .innerJoin(draws, eq(draws.id, matches.drawId))
+    .innerJoin(tournamentCategories, eq(tournamentCategories.id, draws.categoryId))
+    .where(and(inArray(matches.id, unique), eq(tournamentCategories.tournamentId, tournamentId)))
+  const cleared = owned.length
+    ? await ex.update(matches)
+      .set({ scheduledAt: null, courtNumber: null, updatedAt: new Date() })
+      .where(and(inArray(matches.id, owned.map((m) => m.id)), eq(matches.status, 'pending')))
+      .returning({ id: matches.id })
+    : []
+  return { ok: true, payload: { cleared: cleared.length, skipped: unique.length - cleared.length } }
+}

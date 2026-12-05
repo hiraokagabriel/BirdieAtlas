@@ -147,3 +147,37 @@ test('"Remover agendamento" apaga horário e quadra e a agenda atualiza', async 
   await expect(page.getByText('Sem horário definido')).toBeVisible()
   expect((await listMatches(own.draw.id))[0]!.scheduledAt).toBeNull()
 })
+
+test('remove em lote os horários da categoria filtrada e preserva as outras', async ({ page }) => {
+  // Torneio próprio: duas categorias com uma partida cada (2 atletas), as duas agendadas.
+  const own = await createTournament({ status: 'in_progress', name: `Lote agenda ${uniqueTag()}` })
+  const catX = await createCategory(own.id, { name: 'Lote X', discipline: 'MS' })
+  const catY = await createCategory(own.id, { name: 'Lote Y', discipline: 'MS' })
+  const men = await createAthletes(4, { gender: 'M', prefix: 'Lote' })
+  await registerApproved(catX.id, [men[0]!, men[1]!])
+  await registerApproved(catY.id, [men[2]!, men[3]!])
+  const drawX = await generateDraw(catX.id)
+  const drawY = await generateDraw(catY.id)
+  for (const d of [drawX, drawY]) await publishDraw(d.id)
+  await scheduleMatch((await listMatches(drawX.id))[0]!.id, null, at('09:00'))
+  await scheduleMatch((await listMatches(drawY.id))[0]!.id, null, at('10:00'))
+
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${own.id}`)
+  await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
+  await expect(page.getByText('2 de 2 partidas')).toBeVisible()
+
+  await page.getByRole('button', { name: /^Filtros/ }).click()
+  await page.getByRole('button', { name: 'Lote X', exact: true }).click()
+  await expect(page.getByText('1 de 2 partidas')).toBeVisible()
+  await page.getByRole('button', { name: /^Selecionar as filtradas com horário \(1\)/ }).click()
+  await page.getByRole('button', { name: 'Remover horários (1)' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Remover horários' })
+  await expectNoViolations(page, 'diálogo de remover horários')
+  await dialog.getByRole('button', { name: 'Remover 1 horário' }).click()
+  await expect(dialog).toBeHidden()
+
+  expect((await listMatches(drawX.id))[0]!.scheduledAt).toBeNull()
+  expect((await listMatches(drawY.id))[0]!.scheduledAt).not.toBeNull()
+  // Sem seleção, a barra de remoção some.
+  await expect(page.getByRole('button', { name: /^Remover horários/ })).toBeHidden()
+})

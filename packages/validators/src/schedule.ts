@@ -68,3 +68,12 @@ export function utcOffsetMinutesFromIso(iso: string): number {
   const sign = match[1] === "-" ? -1 : 1;
   return sign * (Number(match[2]) * 60 + Number(match[3]));
 }
+
+/** Teto de partidas por chamada de remoção em lote: cobre um torneio grande com folga. */
+export const CLEAR_SCHEDULE_MAX_MATCHES = 2000;
+
+export const clearScheduleBodySchema = z.object({
+  matchIds: z.array(z.string().uuid()).min(1).max(CLEAR_SCHEDULE_MAX_MATCHES),
+});
+
+export type ClearScheduleBody = z.infer<typeof clearScheduleBodySchema>;
