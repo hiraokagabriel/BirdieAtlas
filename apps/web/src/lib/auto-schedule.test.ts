@@ -8,7 +8,7 @@ import {
   type AutoScheduleForm,
 } from './auto-schedule'
 
-const form: AutoScheduleForm = { courts: '2', startAt: '2026-10-24T09:00', matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [] }
+const form: AutoScheduleForm = { courts: '2', startAt: '2026-10-24T09:00', matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {} }
 
 function assignment(id: string, scheduledAt: string, courtNumber: number): AutoScheduleAssignment {
   return {
@@ -116,5 +116,21 @@ describe('opções de agenda por fase', () => {
     expect(validateAutoScheduleForm({ ...form, breakStart: '12:00' }).breakEnd).toBeDefined()
     expect(validateAutoScheduleForm({ ...form, breakStart: '13:00', breakEnd: '12:00' }).breakEnd).toBeDefined()
     expect(validateAutoScheduleForm({ ...form, breakStart: '12:00', breakEnd: '13:00' })).toEqual({})
+  })
+})
+
+describe('início por rodada (modo avançado)', () => {
+  const rounds = { c1: ['08:30', '', '09:15'], c2: ['', ''] }
+
+  it('sem modo avançado não envia roundStarts', () => {
+    expect(buildAutoScheduleRequest({ ...form, roundStarts: rounds }, true)).not.toHaveProperty('roundStarts')
+  })
+
+  it('no modo avançado envia só categorias com horário, vazio vira null', () => {
+    expect(buildAutoScheduleRequest({ ...form, advanced: true, roundStarts: rounds }, true).roundStarts).toEqual({ c1: ['08:30', null, '09:15'] })
+  })
+
+  it('respeita as categorias escolhidas', () => {
+    expect(buildAutoScheduleRequest({ ...form, advanced: true, categoryIds: ['c2'], roundStarts: rounds }, true)).not.toHaveProperty('roundStarts')
   })
 })

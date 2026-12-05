@@ -4,7 +4,7 @@ import type { db } from '../db/index.js'
 import { athletes, draws, matches, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
 import { selectRegistrations } from '../db/registrations.js'
 import { qualifierLabels } from '../db/qualifier-slots.js'
-import { planSchedule, matchRoundLabel, type ScheduleMatch } from '../domain/schedule.js'
+import { planSchedule, matchRoundLabel, roundOrdinals, type ScheduleMatch } from '../domain/schedule.js'
 
 // Agenda automática (usada pela rota e pelo gancho da eliminatória): propõe (dryRun) ou grava (dryRun: false) o horário estimado das partidas do
 // torneio. A quadra da proposta é só estimativa: a quadra de verdade vem ao chamar a partida (routes/courts.ts).
@@ -168,6 +168,15 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
     return list.length ? list : Array.from({ length: body.courts }, (_, i) => i + 1)
   }
 
+  // Modo avançado: início por rodada e categoria, no dia de `startAt` (fuso do próprio `startAt`).
+  const ordinalOf = roundOrdinals(scheduleMatches)
+  const startOffsetMs = utcOffsetMinutesFromIso(body.startAt) * 60_000
+  const startDayMs = Math.floor((new Date(body.startAt).getTime() + startOffsetMs) / 86_400_000) * 86_400_000 - startOffsetMs
+  const notBefore = (m: ScheduleMatch): number | undefined => {
+    const time = body.roundStarts[categoryOfDraw.get(m.drawId)!.id]?.[(ordinalOf.get(m.id) ?? 1) - 1]
+    return time ? startDayMs + parseTimeOfDay(time)! * 60_000 : undefined
+  }
+
   const result = planSchedule({
     matches: scheduleMatches,
     athletesByRegistrationId,
@@ -182,6 +191,7 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
     durationOf,
     breaks: body.breaks.map((b) => ({ startMin: parseTimeOfDay(b.start)!, endMin: parseTimeOfDay(b.end)! })),
     courtsOf,
+    notBefore,
     ...(only ? { only } : {}),
   })
 

@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { PROFILE_PATH } from '../support/env.js'
+import { expectNoViolations } from '../support/axe.js'
 import { api } from '../support/api.js'
 import { createAthletes, createCategory, createTournament, generateDraw, registerApproved, type Category } from '../support/factories.js'
 
@@ -69,4 +71,37 @@ test('API recusa pausa invertida e fase desconhecida', async () => {
   const { tournament } = await setup()
   await expect(plan(tournament.id, { breaks: [{ start: '13:00', end: '12:00' }] })).rejects.toThrow()
   await expect(plan(tournament.id, { phase: 'finais' })).rejects.toThrow()
+})
+
+test('modo avançado: início por rodada e por categoria vale como horário mínimo', async () => {
+  const { tournament, groups, other } = await setup()
+  // Grupo de 4: 3 rodadas de grupos (ordem 1 a 3) + a final da eliminatória (ordem 4). A outra categoria não é afetada.
+  const p = await plan(tournament.id, {
+    estimateByScoring: false,
+    courts: 2,
+    roundStarts: { [groups.id]: ['11:00', '13:00', null, '18:00'] },
+  })
+  const local = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3_600_000).toISOString().slice(11, 16)
+  const mine = p.assignments.filter((a) => a.categoryId === groups.id)
+  const round = (label: string) => mine.filter((a) => a.roundLabel.endsWith(label)).map((a) => local(a.scheduledAt))
+  expect(round('Rodada 1').every((t) => t >= '11:00')).toBe(true)
+  expect(round('Rodada 2').length).toBeGreaterThan(0)
+  expect(round('Rodada 2').every((t) => t >= '13:00')).toBe(true)
+  expect(mine.filter((a) => a.roundLabel === 'Final').map((a) => local(a.scheduledAt)).every((t) => t >= '18:00')).toBe(true)
+  // A categoria sem roundStarts continua sendo agendada.
+  expect(p.assignments.some((a) => a.categoryId === other.id)).toBe(true)
+  // Formato inválido é recusado.
+  await expect(plan(tournament.id, { roundStarts: { [groups.id]: ['9h'] } })).rejects.toThrow()
+})
+
+test('modo avançado na agenda: uma linha por rodada e sem violações de acessibilidade', async ({ page }) => {
+  const { tournament } = await setup()
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
+  await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
+  await page.getByRole('button', { name: 'Gerar agenda automática' }).click()
+  const dialog = page.getByRole('dialog', { name: /Gerar agenda automática/ })
+  await dialog.getByLabel(/Modo avançado/).check()
+  await expect(dialog.getByLabel(/^Rodada 1 · /).first()).toBeVisible()
+  await expect(dialog.getByLabel(/^Rodada 4 · Final$/)).toBeVisible()
+  await expectNoViolations(page, 'agenda automática, modo avançado')
 })
