@@ -29,13 +29,15 @@ type Props = {
   defaultStartDate?: string
   open: boolean
   onClose: () => void
+  /** Rótulos das rodadas de cada categoria, na ordem de jogo (posição 0 = rodada 1). Alimenta o modo avançado. */
+  roundsByCategory?: Record<string, string[]>
 }
 
 function initialForm(defaultStartDate?: string): AutoScheduleForm {
   const day = defaultStartDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultStartDate) ? defaultStartDate : null
   const today = new Date()
   const fallback = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: true, groupsMinutes: '', knockoutMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [] }
+  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: true, groupsMinutes: '', knockoutMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {} }
 }
 
 function matchLabel(a: { participant1: string | null; participant2: string | null }): string {
@@ -56,7 +58,7 @@ function PreviewCell({ assignment }: { assignment: AutoScheduleAssignment | unde
   )
 }
 
-export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClose }: Props) {
+export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClose, roundsByCategory = {} }: Props) {
   const queryClient = useQueryClient()
   const [form, setForm] = useState<AutoScheduleForm>(() => initialForm(defaultStartDate))
   const [errors, setErrors] = useState<AutoScheduleFormErrors>({})
@@ -324,6 +326,59 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
             <Label htmlFor="auto-schedule-reschedule" className="font-normal">
               Reagendar partidas já agendadas (as em andamento e as encerradas nunca mudam)
             </Label>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4 space-y-3 rounded-lg border border-border p-3">
+            <div className="flex items-center gap-2">
+              <input
+                id="auto-schedule-advanced"
+                type="checkbox"
+                className="size-4 rounded accent-primary"
+                checked={form.advanced}
+                onChange={(e) => update('advanced', e.target.checked)}
+                disabled={busy || applied !== null}
+              />
+              <Label htmlFor="auto-schedule-advanced" className="font-normal">
+                Modo avançado: definir o início de cada rodada, por categoria
+              </Label>
+            </div>
+            {form.advanced && (
+              <div id="auto-schedule-advanced-panel" className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  A rodada começa no horário informado, no dia do início da agenda. Deixe em branco para seguir a ordem normal. O horário é um mínimo: a partida pode sair depois se faltar quadra, descanso ou o fim da rodada anterior.
+                </p>
+                {categories
+                  .filter((c) => form.categoryIds.length === 0 || form.categoryIds.includes(c.id))
+                  .map((c) => {
+                    const labels = roundsByCategory[c.id] ?? []
+                    return (
+                      <fieldset key={c.id} className="min-w-0" disabled={busy || applied !== null}>
+                        <legend className="mb-1 text-sm font-medium">{c.name}</legend>
+                        {labels.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">Sem chave gerada.</p>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                            {labels.map((label, i) => (
+                              <div key={i} className="space-y-1">
+                                <Label htmlFor={`round-start-${c.id}-${i}`} className="text-xs font-normal">Rodada {i + 1} · {label}</Label>
+                                <Input
+                                  id={`round-start-${c.id}-${i}`}
+                                  type="time"
+                                  value={form.roundStarts[c.id]?.[i] ?? ''}
+                                  onChange={(e) => {
+                                    const times = Array.from({ length: labels.length }, (_, k) => form.roundStarts[c.id]?.[k] ?? '')
+                                    times[i] = e.target.value
+                                    update('roundStarts', { ...form.roundStarts, [c.id]: times })
+                                  }}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </fieldset>
+                    )
+                  })}
+              </div>
+            )}
           </div>
           <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
         </form>

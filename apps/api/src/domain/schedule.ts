@@ -60,6 +60,28 @@ export interface PlanScheduleInput {
   courtsOf?: (match: ScheduleMatch) => readonly number[]
   /** Só estas partidas são planejadas; as demais ficam como estão (as já agendadas seguem como obstáculo). */
   only?: ReadonlySet<string>
+  /** Instante mínimo de início de uma partida (início da rodada, no modo avançado). `undefined`: sem exigência. */
+  notBefore?: (match: ScheduleMatch) => number | undefined
+}
+
+/**
+ * Ordem de jogo de cada rodada de uma chave, de 1 em diante: a rodada de número mais alto é jogada primeiro
+ * (em todos os formatos: grupos, suíço, todos contra todos e eliminatória). Devolve `matchId -> ordem`.
+ */
+export function roundOrdinals(matches: readonly { id: string; drawId: string; round: number }[]): Map<string, number> {
+  const roundsByDraw = new Map<string, Set<number>>()
+  for (const m of matches) {
+    const set = roundsByDraw.get(m.drawId) ?? new Set<number>()
+    set.add(m.round)
+    roundsByDraw.set(m.drawId, set)
+  }
+  const out = new Map<string, number>()
+  for (const m of matches) {
+    let above = 0
+    for (const r of roundsByDraw.get(m.drawId) ?? []) if (r > m.round) above++
+    out.set(m.id, above + 1)
+  }
+  return out
 }
 
 export interface ScheduleAssignment {
@@ -363,7 +385,7 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
       unscheduled.push({ matchId: m.id, reason: REASON_WINDOW })
       continue
     }
-    let lowerBound = startAtMs
+    let lowerBound = Math.max(startAtMs, input.notBefore?.(m) ?? startAtMs)
     let blocked = false
     // Vaga de grupo: a partida sai depois do último jogo do grupo somado ao descanso. Não bloqueia pelo
     // resultado: o horário é estimado. Grupo encerrado sem horário não impõe nada.

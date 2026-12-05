@@ -22,6 +22,10 @@ export interface AutoScheduleForm {
   phase: 'all' | 'groups' | 'knockout'
   /** Categorias a agendar; vazio = todas. */
   categoryIds: string[]
+  /** Modo avançado: só com ele ligado `roundStarts` vai para a API. */
+  advanced: boolean
+  /** Início de cada rodada por categoria ("HH:mm", vazio = sem exigência); posição 0 = rodada 1 (a primeira jogada). */
+  roundStarts: Record<string, string[]>
 }
 
 export type AutoScheduleField = 'courts' | 'startAt' | 'matchMinutes' | 'restMinutes' | 'dayStartsAt' | 'dayEndsAt' | 'groupsMinutes' | 'knockoutMinutes' | 'breakStart' | 'breakEnd'
@@ -40,6 +44,7 @@ export interface AutoScheduleRequest {
   breaks: { start: string; end: string }[]
   phase: 'all' | 'groups' | 'knockout'
   categoryIds?: string[]
+  roundStarts?: Record<string, (string | null)[]>
   dryRun: boolean
 }
 
@@ -130,6 +135,16 @@ export function toOffsetIso(local: string, offsetMinutes?: number): string {
   return `${withSeconds}${sign}${hh}:${mm}`
 }
 
+/** Início por rodada só no modo avançado, só das categorias escolhidas (ou todas) e só com algum horário preenchido. */
+function roundStartsOf(form: AutoScheduleForm): { roundStarts?: Record<string, (string | null)[]> } {
+  if (!form.advanced) return {}
+  const entries = Object.entries(form.roundStarts)
+    .filter(([id]) => form.categoryIds.length === 0 || form.categoryIds.includes(id))
+    .map(([id, times]) => [id, times.map((t) => t.trim() || null)] as const)
+    .filter(([, times]) => times.some((t) => t !== null))
+  return entries.length ? { roundStarts: Object.fromEntries(entries) } : {}
+}
+
 /** Só chame com um formulário sem erros de `validateAutoScheduleForm`. */
 export function buildAutoScheduleRequest(form: AutoScheduleForm, dryRun: boolean): AutoScheduleRequest {
   return {
@@ -150,6 +165,7 @@ export function buildAutoScheduleRequest(form: AutoScheduleForm, dryRun: boolean
     breaks: form.breakStart.trim() ? [{ start: form.breakStart.trim(), end: form.breakEnd.trim() }] : [],
     phase: form.phase,
     ...(form.categoryIds.length ? { categoryIds: form.categoryIds } : {}),
+    ...roundStartsOf(form),
     dryRun,
   }
 }

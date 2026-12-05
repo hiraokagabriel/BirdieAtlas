@@ -5,6 +5,7 @@ import {
   REASON_DEPENDENCY,
   REASON_WINDOW,
   roundLabel,
+  roundOrdinals,
   type PlanScheduleInput,
   type ScheduleMatch,
   type ScheduleResult,
@@ -611,5 +612,39 @@ describe('chave de grupos + eliminatória na mesma chave', () => {
     const r = plan({ matches: ms, athletesByRegistrationId: athletes({ r1: ['a1'], r2: ['a2'], r3: ['a3'], r4: ['a4'], r5: ['a5'], r6: ['a6'], g_a: ['x'], g_b: ['y'] }) })
     expect(slotOf(r, bye.id)).toBeUndefined()
     expect(slotOf(r, group.id)).toBeDefined()
+  })
+})
+
+describe('início por rodada (modo avançado)', () => {
+  const ms = bracket('d', ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8'])
+  const ord = roundOrdinals(ms)
+
+  it('roundOrdinals: a rodada de número mais alto é a 1ª a ser jogada', () => {
+    expect(ms.filter((m) => m.round === 3).every((m) => ord.get(m.id) === 1)).toBe(true)
+    expect(ms.filter((m) => m.round === 2).every((m) => ord.get(m.id) === 2)).toBe(true)
+    expect(ord.get(ms.find((m) => m.round === 1)!.id)).toBe(3)
+  })
+
+  it('roundOrdinals: chaves diferentes contam separado', () => {
+    const other = bracket('e', ['r1', 'r2'])
+    expect(roundOrdinals([...ms, ...other]).get(other[0]!.id)).toBe(1)
+  })
+
+  it('nenhuma partida da rodada começa antes do horário pedido, mesmo com quadra livre', () => {
+    const starts: Record<number, number> = { 1: at('10:00').getTime(), 2: at('12:00').getTime(), 3: at('15:00').getTime() }
+    const r = plan({ matches: ms, courts: 4, notBefore: (m) => starts[ord.get(m.id)!] })
+    for (const m of ms) expect(slotOf(r, m.id)!.scheduledAt.getTime()).toBeGreaterThanOrEqual(starts[ord.get(m.id)!]!)
+    expect(hhmm(slotOf(r, find(ms, 3, 1).id)!.scheduledAt)).toBe('10:00')
+    expect(hhmm(slotOf(r, ms.find((m) => m.round === 1)!.id)!.scheduledAt)).toBe('15:00')
+  })
+
+  it('o início pedido não adianta a partida que depende da anterior', () => {
+    const r = plan({ matches: ms, courts: 4, notBefore: (m) => (ord.get(m.id) === 2 ? at('09:00').getTime() : undefined) })
+    // quartas às 09:00 (30 min): a semifinal só pode começar às 09:30, apesar do início pedido 09:00.
+    expect(hhmm(slotOf(r, find(ms, 2, 1).id)!.scheduledAt)).toBe('09:30')
+  })
+
+  it('sem notBefore o resultado é o mesmo de antes', () => {
+    expect(plan({ matches: ms, courts: 2 })).toEqual(plan({ matches: ms, courts: 2, notBefore: () => undefined }))
   })
 })

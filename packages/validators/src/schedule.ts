@@ -39,6 +39,12 @@ export const autoScheduleBodySchema = z
     /** Só planeja as partidas desta fase (`groups` = fase de grupos; `knockout` = o resto) e destas categorias. */
     phase: z.enum(["all", "groups", "knockout"]).default("all"),
     categoryIds: z.array(z.string().trim().min(1)).max(500).optional(),
+    /**
+     * Modo avançado: início de cada rodada, por categoria. A lista segue a ordem de jogo (posição 0 = rodada 1, a
+     * primeira jogada); "HH:mm" no dia de `startAt` (e no fuso dele), `null` = sem exigência. A partida nunca
+     * começa antes do início da sua rodada, mas pode começar depois (quadras, descanso, rodada anterior).
+     */
+    roundStarts: z.record(z.string().trim().min(1), z.array(z.string().regex(TIME_OF_DAY, "Use o formato HH:mm.").nullable()).max(64)).default({}),
     dryRun: z.boolean().default(true),
   })
   .superRefine((body, ctx) => {

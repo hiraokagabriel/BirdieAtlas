@@ -161,6 +161,13 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
     })
   ), [allData])
 
+  // Rodadas de cada categoria na ordem de jogo (número mais alto primeiro), para o modo avançado da agenda automática.
+  const roundsByCategory = useMemo(() => Object.fromEntries((allData ?? []).map(({ category, matches }) => {
+    const byRound = new Map<number, string>()
+    for (const m of matches) if (!byRound.has(m.round)) byRound.set(m.round, (m.roundLabel ?? getRoundLabel(m.round)).replace(/^Grupo \S+ · /, ''))
+    return [category.id, [...byRound.entries()].sort((a, b) => b[0] - a[0]).map(([, label]) => label)]
+  })), [allData])
+
   const conflictIds = useMemo(() => (readonly ? new Set<string>() : findConflicts(flatMatches)), [flatMatches, readonly])
   const days = useMemo(() => [...new Set(flatMatches.flatMap((m) => (m.scheduledAt ? [localDay(m.scheduledAt)] : [])))].sort(), [flatMatches])
   const courts = useMemo(() => [...new Set(flatMatches.flatMap((m) => (m.courtNumber ? [m.courtNumber] : [])))].sort((a, b) => a - b), [flatMatches])
@@ -484,6 +491,7 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
         <AutoScheduleDialog
           tournamentId={tournamentId}
           defaultStartDate={defaultStartDate}
+          roundsByCategory={roundsByCategory}
           open={autoOpen}
           onClose={() => setAutoOpen(false)}
         />
