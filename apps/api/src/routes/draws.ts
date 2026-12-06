@@ -486,7 +486,7 @@ export async function drawsRoutes(app: FastifyInstance) {
       if (blocked) return reply.status(blocked.status).send({ error: blocked.error, code: blocked.code })
     }
     const [updated] = await db.update(matches)
-      .set({ scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null, courtNumber: body.courtNumber, updatedAt: new Date() })
+      .set({ scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null, courtNumber: body.courtNumber, plannedCourt: null, updatedAt: new Date() })
       .where(eq(matches.id, matchId)).returning()
     // Quadra mudou com a partida ao vivo: o painel público acompanha.
     if (updated && updated.status === 'in_progress') {

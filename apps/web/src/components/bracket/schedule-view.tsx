@@ -37,7 +37,7 @@ type Category = { id: string; name: string; discipline: string }
 type Match = {
   id: string; drawId: string; round: number; roundLabel?: string | null; position: number; status: string
   registration1Id: string | null; registration2Id: string | null
-  scheduledAt: string | null; courtNumber: number | null; nextMatchId: string | null
+  scheduledAt: string | null; courtNumber: number | null; plannedCourt?: number | null; nextMatchId: string | null
 }
 type Registration = {
   id: string; athleteId: string | null; athlete2Id: string | null; seed: number | null
@@ -157,7 +157,8 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
         if (!r || !r.athleteId) return []
         return [{ id: r.athleteId, name: r.athleteName ?? '' }, ...(r.athlete2Id ? [{ id: r.athlete2Id, name: r.athlete2Name ?? '' }] : [])]
       })
-      return { ...m, categoryId: category.id, discipline: category.discipline, athletes, category, registrations }
+      // Quadra chamada ou, na falta dela, a prevista pela agenda automática.
+      return { ...m, courtNumber: m.courtNumber ?? m.plannedCourt ?? null, categoryId: category.id, discipline: category.discipline, athletes, category, registrations }
     })
   ), [allData])
 

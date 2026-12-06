@@ -43,6 +43,25 @@ test('duração estimada pela pontuação da fase, manual por fase e padrão', a
   expect(gaps(await plan(tournament.id, only))).toEqual([40, 40, 40, 40, 40])
 })
 
+test('duração própria de semifinal e final (a final vale para o 3º lugar), o resto usa a duração da partida', async () => {
+  const { tournament, other } = await setup()
+  const only = { categoryIds: [other.id], phase: 'knockout' }
+  // 4 inscritos: 2 semifinais, final e 3º lugar, numa quadra só.
+  expect(gaps(await plan(tournament.id, { ...only, phaseMinutes: { semifinal: 20, final: 30 } }))).toEqual([20, 20, 30])
+  expect(gaps(await plan(tournament.id, { ...only, phaseMinutes: { knockout: 25, final: 30 } }))).toEqual([25, 25, 30])
+  expect(gaps(await plan(tournament.id, only))).toEqual([40, 40, 40])
+})
+
+test('aplicar grava a quadra prevista (plannedCourt) sem chamar a partida', async () => {
+  const { tournament, other } = await setup()
+  await api.post(`/tournaments/${tournament.id}/schedule/auto`, { ...base, courts: 2, categoryIds: [other.id], dryRun: false })
+  const [draw] = await api.get<{ id: string }[]>(`/tournaments/categories/${other.id}/draws`)
+  const list = await api.get<{ scheduledAt: string | null; courtNumber: number | null; plannedCourt: number | null }[]>(`/draws/${draw!.id}/matches`)
+  const scheduled = list.filter((m) => m.scheduledAt)
+  expect(scheduled.length).toBeGreaterThan(0)
+  expect(scheduled.every((m) => m.courtNumber === null && (m.plannedCourt === 1 || m.plannedCourt === 2))).toBe(true)
+})
+
 test('pausa: nenhuma partida atravessa o almoço', async () => {
   const { tournament, groups } = await setup()
   const p = await plan(tournament.id, { categoryIds: [groups.id], phase: 'groups', estimateByScoring: true, breaks: [{ start: '11:40', end: '13:00' }] })

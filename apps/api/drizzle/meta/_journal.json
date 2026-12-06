@@ -183,6 +183,13 @@
       "when": 1796425991362,
       "tag": "0025_bright_screwball",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796526383400,
+      "tag": "0026_bitter_the_stranger",
+      "breakpoints": true
     }
   ]
 }

@@ -37,7 +37,7 @@ function initialForm(defaultStartDate?: string): AutoScheduleForm {
   const day = defaultStartDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultStartDate) ? defaultStartDate : null
   const today = new Date()
   const fallback = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: true, groupsMinutes: '', knockoutMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {} }
+  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', semifinalMinutes: '', finalMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {} }
 }
 
 function matchLabel(a: { participant1: string | null; participant2: string | null }): string {
@@ -259,18 +259,29 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
               disabled={busy || applied !== null}
             />
             <Label htmlFor="auto-schedule-estimate" className="font-normal">
-              Estimar a duração pela pontuação de cada fase (ex.: 1 set de 21 dura menos que melhor de 3 de 15)
+              Estimar pela pontuação onde a fase não tem duração própria (ignora a duração da partida)
             </Label>
           </div>
+          <p className="sm:col-span-2 lg:col-span-4 text-sm font-medium">Duração por fase (min). Vazio: usa a duração da partida acima.</p>
           <div className="space-y-1.5">
-            <Label htmlFor="auto-schedule-groups-minutes">Grupos (min, opcional)</Label>
-            <Input id="auto-schedule-groups-minutes" type="number" inputMode="numeric" min={5} max={240} value={form.groupsMinutes} onChange={(e) => update('groupsMinutes', e.target.value)} {...fieldProps('groupsMinutes')} />
+            <Label htmlFor="auto-schedule-groups-minutes">Grupos</Label>
+            <Input id="auto-schedule-groups-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes} value={form.groupsMinutes} onChange={(e) => update('groupsMinutes', e.target.value)} {...fieldProps('groupsMinutes')} />
             {fieldError('groupsMinutes')}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="auto-schedule-knockout-minutes">Eliminatória (min, opcional)</Label>
-            <Input id="auto-schedule-knockout-minutes" type="number" inputMode="numeric" min={5} max={240} value={form.knockoutMinutes} onChange={(e) => update('knockoutMinutes', e.target.value)} {...fieldProps('knockoutMinutes')} />
+            <Label htmlFor="auto-schedule-knockout-minutes">Eliminatória (oitavas, quartas...)</Label>
+            <Input id="auto-schedule-knockout-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes} value={form.knockoutMinutes} onChange={(e) => update('knockoutMinutes', e.target.value)} {...fieldProps('knockoutMinutes')} />
             {fieldError('knockoutMinutes')}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="auto-schedule-semifinal-minutes">Semifinal</Label>
+            <Input id="auto-schedule-semifinal-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes} value={form.semifinalMinutes} onChange={(e) => update('semifinalMinutes', e.target.value)} {...fieldProps('semifinalMinutes')} />
+            {fieldError('semifinalMinutes')}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="auto-schedule-final-minutes">Final e 3º lugar</Label>
+            <Input id="auto-schedule-final-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes} value={form.finalMinutes} onChange={(e) => update('finalMinutes', e.target.value)} {...fieldProps('finalMinutes')} />
+            {fieldError('finalMinutes')}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="auto-schedule-break-start">Pausa, início (opcional)</Label>
