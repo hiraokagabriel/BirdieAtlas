@@ -36,7 +36,7 @@ export type AutoScheduleFormErrors = Partial<Record<AutoScheduleField, string>>
 export interface AutoScheduleRequest {
   courts: number
   startAt: string
-  matchMinutes: number
+  matchMinutes?: number
   restMinutes: number
   dayStartsAt?: string
   dayEndsAt?: string
@@ -96,7 +96,7 @@ export function validateAutoScheduleForm(form: AutoScheduleForm): AutoScheduleFo
   const errors: AutoScheduleFormErrors = {}
   const courts = checkInteger(form.courts, 1, 32, 'o número de quadras')
   if (courts) errors.courts = courts
-  const match = checkInteger(form.matchMinutes, 5, 240, 'a duração da partida')
+  const match = form.matchMinutes.trim() ? checkInteger(form.matchMinutes, 5, 240, 'a duração da partida') : undefined
   if (match) errors.matchMinutes = match
   const rest = checkInteger(form.restMinutes, 0, 240, 'o descanso')
   if (rest) errors.restMinutes = rest
@@ -152,7 +152,7 @@ export function buildAutoScheduleRequest(form: AutoScheduleForm, dryRun: boolean
   return {
     courts: Number(form.courts),
     startAt: toOffsetIso(form.startAt),
-    matchMinutes: Number(form.matchMinutes),
+    ...(form.matchMinutes.trim() ? { matchMinutes: Number(form.matchMinutes) } : {}),
     restMinutes: Number(form.restMinutes),
     ...(form.dayStartsAt.trim() ? { dayStartsAt: form.dayStartsAt.trim() } : {}),
     ...(form.dayEndsAt.trim() ? { dayEndsAt: form.dayEndsAt.trim() } : {}),
