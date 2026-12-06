@@ -172,6 +172,20 @@ export function MatchResultDialog({
     },
   })
 
+  const { mutate: cancelResult, isPending: isCancelling } = useMutation({
+    mutationFn: () => apiFetch(`/draws/matches/${match!.id}/result`, { method: 'DELETE' }),
+    onMutate: () => setSubmitError(null),
+    onError: (err: Error) => setSubmitError(err.message),
+    onSuccess: () => {
+      // Partidas seguintes podem ter perdido um lado na cascata: recarrega a chave inteira.
+      queryClient.invalidateQueries({ queryKey: ['matches', drawId] })
+      queryClient.invalidateQueries({ queryKey: ['results', drawId] })
+      queryClient.invalidateQueries({ queryKey: ['all-draws-status'] })
+      if (match) queryClient.invalidateQueries({ queryKey: ['result-history', match.id] })
+      handleClose()
+    },
+  })
+
   function handleClose() {
     setGames(emptyGames(totalSets))
     setResultType('completed')
@@ -355,7 +369,18 @@ export function MatchResultDialog({
             <kbd className="rounded-sm border border-border bg-muted px-1.5 font-sans text-xs font-semibold">Tab</kbd> próximo campo ·{' '}
             <kbd className="rounded-sm border border-border bg-muted px-1.5 font-sans text-xs font-semibold">Enter</kbd> salva
           </p>
-          <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>Cancelar</Button>
+          {isEdit && (
+            <Button
+              type="button"
+              variant="outline"
+              className="border-destructive/40 text-destructive"
+              disabled={isPending || isCancelling}
+              onClick={() => { if (window.confirm('Cancelar o resultado desta partida? As partidas seguintes que dependem dele também voltam a pendente.')) cancelResult() }}
+            >
+              {isCancelling ? 'Cancelando...' : 'Cancelar resultado'}
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={handleClose} disabled={isPending || isCancelling}>Cancelar</Button>
           <Button type="submit" disabled={isPending}>
             {isPending
               ? <><Loader2 className="size-4 animate-spin" aria-hidden="true" />Salvando...</>

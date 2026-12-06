@@ -512,6 +512,18 @@ export async function drawsRoutes(app: FastifyInstance) {
     return { match: saved.match, results: saved.results }
   })
 
+  // Cancela o resultado: a partida volta a pendente e a cascata desfaz o que dependia dele (mesmas travas da gravação).
+  app.delete('/draws/matches/:matchId/result', async (request, reply) => {
+    const { matchId } = matchIdParams.parse(request.params)
+    const saved = await db.transaction((tx) => saveMatchResult(tx, matchId, null, 'dialog'))
+    if (!saved.ok) return reply.status(saved.status).send({ error: saved.error, ...(saved.code ? { code: saved.code } : {}) })
+    if (saved.tournamentId) {
+      liveBus.publish(saved.tournamentId, { type: 'match-ended', matchId, reason: 'cancelled' })
+      for (const resetId of saved.resetMatchIds) liveBus.publish(saved.tournamentId, { type: 'match-ended', matchId: resetId, reason: 'cancelled' })
+    }
+    return { match: saved.match, resetMatchIds: saved.resetMatchIds }
+  })
+
   // Histórico de gravações do resultado (admin, ADMIN_ONLY_READS), da mais recente para a mais antiga.
   app.get('/draws/matches/:matchId/result-history', async (request, reply) => {
     const { matchId } = matchIdParams.parse(request.params)
