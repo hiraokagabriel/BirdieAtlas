@@ -16,6 +16,8 @@ export interface AutoScheduleForm {
   /** Minutos por fase (vazio = estimativa ou duração padrão). */
   groupsMinutes: string
   knockoutMinutes: string
+  semifinalMinutes: string
+  finalMinutes: string
   /** Pausa diária (ex.: almoço), "HH:mm"; vazio = sem pausa. */
   breakStart: string
   breakEnd: string
@@ -28,7 +30,7 @@ export interface AutoScheduleForm {
   roundStarts: Record<string, string[]>
 }
 
-export type AutoScheduleField = 'courts' | 'startAt' | 'matchMinutes' | 'restMinutes' | 'dayStartsAt' | 'dayEndsAt' | 'groupsMinutes' | 'knockoutMinutes' | 'breakStart' | 'breakEnd'
+export type AutoScheduleField = 'courts' | 'startAt' | 'matchMinutes' | 'restMinutes' | 'dayStartsAt' | 'dayEndsAt' | 'groupsMinutes' | 'knockoutMinutes' | 'semifinalMinutes' | 'finalMinutes' | 'breakStart' | 'breakEnd'
 export type AutoScheduleFormErrors = Partial<Record<AutoScheduleField, string>>
 
 export interface AutoScheduleRequest {
@@ -40,7 +42,7 @@ export interface AutoScheduleRequest {
   dayEndsAt?: string
   reschedule: boolean
   estimateByScoring: boolean
-  phaseMinutes?: { groups?: number; knockout?: number }
+  phaseMinutes?: { groups?: number; knockout?: number; semifinal?: number; final?: number }
   breaks: { start: string; end: string }[]
   phase: 'all' | 'groups' | 'knockout'
   categoryIds?: string[]
@@ -108,7 +110,7 @@ export function validateAutoScheduleForm(form: AutoScheduleForm): AutoScheduleFo
   if (starts && ends && !errors.dayStartsAt && !errors.dayEndsAt && ends <= starts) {
     errors.dayEndsAt = 'O fim do dia deve ser depois do início.'
   }
-  for (const [field, label] of [['groupsMinutes', 'a duração dos grupos'], ['knockoutMinutes', 'a duração da eliminatória']] as const) {
+  for (const [field, label] of [['groupsMinutes', 'a duração dos grupos'], ['knockoutMinutes', 'a duração da eliminatória'], ['semifinalMinutes', 'a duração da semifinal'], ['finalMinutes', 'a duração da final']] as const) {
     if (form[field].trim()) {
       const error = checkInteger(form[field], 5, 240, label)
       if (error) errors[field] = error
@@ -156,12 +158,7 @@ export function buildAutoScheduleRequest(form: AutoScheduleForm, dryRun: boolean
     ...(form.dayEndsAt.trim() ? { dayEndsAt: form.dayEndsAt.trim() } : {}),
     reschedule: form.reschedule,
     estimateByScoring: form.estimate,
-    ...(form.groupsMinutes.trim() || form.knockoutMinutes.trim()
-      ? { phaseMinutes: {
-        ...(form.groupsMinutes.trim() ? { groups: Number(form.groupsMinutes) } : {}),
-        ...(form.knockoutMinutes.trim() ? { knockout: Number(form.knockoutMinutes) } : {}),
-      } }
-      : {}),
+    ...phaseMinutesOf(form),
     breaks: form.breakStart.trim() ? [{ start: form.breakStart.trim(), end: form.breakEnd.trim() }] : [],
     phase: form.phase,
     ...(form.categoryIds.length ? { categoryIds: form.categoryIds } : {}),
@@ -214,4 +211,11 @@ export function groupAssignmentsByDay(assignments: AutoScheduleAssignment[], tim
   }
   for (const day of days.values()) day.courts.sort((x, y) => x - y)
   return [...days.values()]
+}
+
+const PHASE_FIELDS = [['groupsMinutes', 'groups'], ['knockoutMinutes', 'knockout'], ['semifinalMinutes', 'semifinal'], ['finalMinutes', 'final']] as const
+
+function phaseMinutesOf(form: AutoScheduleForm): Pick<AutoScheduleRequest, 'phaseMinutes'> {
+  const entries = PHASE_FIELDS.filter(([field]) => form[field].trim()).map(([field, key]) => [key, Number(form[field])] as const)
+  return entries.length ? { phaseMinutes: Object.fromEntries(entries) } : {}
 }

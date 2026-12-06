@@ -30,7 +30,7 @@ export const autoScheduleBodySchema = z
     dayEndsAt: z.string().regex(TIME_OF_DAY, "Use o formato HH:mm.").optional(),
     /** Duração por fase: ligado, cada partida dura `phaseMinutes` da sua fase ou a estimativa da pontuação dela. */
     estimateByScoring: z.boolean().default(false),
-    phaseMinutes: z.object({ groups: minutes.optional(), knockout: minutes.optional() }).strict().optional(),
+    phaseMinutes: z.object({ groups: minutes.optional(), knockout: minutes.optional(), semifinal: minutes.optional(), final: minutes.optional() }).strict().optional(),
     /** Pausas diárias (ex.: almoço): nenhuma partida atravessa uma pausa. */
     breaks: z.array(z.object({
       start: z.string().regex(TIME_OF_DAY, "Use o formato HH:mm."),

@@ -127,7 +127,7 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
     nextMatchId: m.nextMatchId,
     loserNextMatchId: m.loserNextMatchId,
     scheduledAt: m.scheduledAt,
-    courtNumber: m.courtNumber,
+    courtNumber: m.courtNumber ?? m.plannedCourt,
     groupKey: m.groupKey,
     // Lados vazios com origem de grupo: a vaga da eliminatória ainda não tem atleta.
     awaitsGroupKeys: [
@@ -141,10 +141,23 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
   const stageOf = new Map(matchRows.map((m) => [m.id, m.stage]))
   const isGroupMatch = (matchId: string) => stageOf.get(matchId) === 'group'
 
+  // Fases com duração própria, da mais específica à mais geral: final (e 3º lugar), semifinal, eliminatória, grupos.
+  // Final e semifinal só valem em chave de eliminação (sem rótulo próprio como "Rodada 3" do todos contra todos).
+  const labelOf = new Map(matchRows.map((m) => [m.id, m.roundLabel]))
+  const phaseBucketsOf = (m: ScheduleMatch): ('groups' | 'knockout' | 'semifinal' | 'final')[] => {
+    if (isGroupMatch(m.id)) return ['groups']
+    const stage = stageOf.get(m.id) ?? null
+    if (stage === 'third_place') return ['final', 'knockout']
+    if ((stage === null || stage === 'knockout') && labelOf.get(m.id) == null) {
+      if (m.round === 1) return ['final', 'knockout']
+      if (m.round === 2) return ['semifinal', 'knockout']
+    }
+    return ['knockout']
+  }
+
   // Duração por fase: manual (`phaseMinutes`) ou estimada pela pontuação da fase (`estimateByScoring`).
   const durationOf = (m: ScheduleMatch): number => {
-    const bucket = isGroupMatch(m.id) ? 'groups' : 'knockout'
-    const manual = body.phaseMinutes?.[bucket]
+    const manual = phaseBucketsOf(m).map((b) => body.phaseMinutes?.[b]).find((v) => v !== undefined)
     if (manual !== undefined) return manual
     if (!body.estimateByScoring) return body.matchMinutes
     const cat = categoryOfDraw.get(m.drawId)!
@@ -223,7 +236,7 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
       : result.assignments.filter((a) => matchById.get(a.matchId)!.drawId === onlyDrawId)
     for (const a of written) {
       await ex.update(matches)
-        .set({ scheduledAt: a.scheduledAt, updatedAt: now })
+        .set({ scheduledAt: a.scheduledAt, plannedCourt: a.courtNumber, updatedAt: now })
         .where(eq(matches.id, a.matchId))
     }
     if (recordParams) {
@@ -291,7 +304,7 @@ export async function clearSchedule(ex: Executor, tournamentId: string, matchIds
     .where(and(inArray(matches.id, unique), eq(tournamentCategories.tournamentId, tournamentId)))
   const cleared = owned.length
     ? await ex.update(matches)
-      .set({ scheduledAt: null, courtNumber: null, updatedAt: new Date() })
+      .set({ scheduledAt: null, courtNumber: null, plannedCourt: null, updatedAt: new Date() })
       .where(and(inArray(matches.id, owned.map((m) => m.id)), eq(matches.status, 'pending')))
       .returning({ id: matches.id })
     : []

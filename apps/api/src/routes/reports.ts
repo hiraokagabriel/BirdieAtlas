@@ -103,7 +103,7 @@ export async function reportsRoutes(app: FastifyInstance) {
 
     const rows = sortScheduleForReport(scheduled).map((m) => [
       formatReportDateTime(m.scheduledAt),
-      m.courtNumber,
+      m.courtNumber ?? m.plannedCourt,
       categoryByDraw.get(m.drawId) ?? '',
       matchRoundLabel(m),
       m.registration1Id ? (sideName.get(m.registration1Id) ?? '') : '',

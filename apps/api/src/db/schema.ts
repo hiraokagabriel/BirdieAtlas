@@ -311,6 +311,8 @@ export const matches = pgTable('matches', {
   status: matchStatusEnum('status').notNull().default('pending'),
   scheduledAt: timestamp('scheduled_at'),
   courtNumber: integer('court_number'),
+  // Quadra prevista pela agenda automática (estimativa); `court_number` só vem quando a mesa chama a partida.
+  plannedCourt: integer('planned_court'),
   // Rótulo da fase quando não é o padrão de eliminação simples (ex.: "Rodada 3" no todos contra todos).
   roundLabel: text('round_label'),
   // Grupos + eliminatória: letra do grupo e fase da partida ('group' | 'knockout'). Nulos nos outros formatos.
