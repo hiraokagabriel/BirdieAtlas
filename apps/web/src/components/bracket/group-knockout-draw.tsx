@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { Swords } from '@/components/icons/ba'
 import { ErrorNotice, EmptyNotice } from '@/components/public/notices'
 import { ApiError, apiFetch } from '@/lib/api'
-import { describeSlot, indexEntries, isFinishedStatus, slotLabel, type BracketEntry, type BracketMatch, type SetScore } from '@/lib/bracket'
+import { describeSlot, indexEntries, slotLabel, type BracketEntry, type BracketMatch, type SetScore } from '@/lib/bracket'
 import type { LiveMatch } from '@/lib/live'
 import { BracketTree } from './bracket-tree'
 import { MatchRounds } from './match-rounds'
@@ -42,7 +42,6 @@ export function GroupKnockoutDraw({
   const groupMatches = matches.filter((m) => m.stage === 'group')
   const knockoutMatches = matches.filter((m) => m.stage === 'knockout' || m.stage === 'third_place')
   const groupKeys = [...new Set(groupMatches.map((m) => m.groupKey ?? ''))].filter(Boolean).sort()
-  const groupsDone = groupMatches.length > 0 && groupMatches.every((m) => isFinishedStatus(m.status))
   const canGenerate = !!onKnockoutGenerated && knockoutMatches.length === 0
 
   async function generateKnockout() {
@@ -108,9 +107,8 @@ export function GroupKnockoutDraw({
         ) : canGenerate ? (
           <div className="space-y-3 rounded-xl border border-dashed border-border p-6">
             <p className="text-sm text-muted-foreground">
-              {groupsDone
-                ? 'Todos os grupos terminaram. Gere a eliminatória com os classificados.'
-                : 'A eliminatória é gerada quando todas as partidas dos grupos tiverem resultado.'}
+              Esta chave foi sorteada antes de a eliminatória nascer com o sorteio. Gere as vagas agora: os grupos e os
+              resultados ficam como estão e cada vaga é preenchida quando o grupo termina.
             </p>
             {generateError && (
               <p role="alert" className="text-sm text-destructive">{generateError}</p>
@@ -118,7 +116,7 @@ export function GroupKnockoutDraw({
             <button
               type="button"
               onClick={generateKnockout}
-              disabled={!groupsDone || generating}
+              disabled={generating}
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
               {generating ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Swords className="size-4" aria-hidden="true" />}

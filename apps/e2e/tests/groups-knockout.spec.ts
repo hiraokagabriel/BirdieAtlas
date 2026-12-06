@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { PROFILE_PATH } from '../support/env.js'
 import { api, apiCall } from '../support/api.js'
+import { stripKnockout } from '../support/legacy-draw.js'
 import { expectNoViolations } from '../support/axe.js'
 import { settle, THEMES, useTheme } from '../support/wcag-page.js'
 import {
@@ -114,6 +115,38 @@ test.describe('grupos + eliminatória (API)', () => {
     const regs = await api.get<{ finalPlacement: number | null }[]>(`/tournaments/categories/${p.category.id}/registrations`)
     // Campeão, vice, 3º e 4º (disputa de 3º lugar, 8 inscritos) e quatro eliminados nos grupos (5º: como quem cai nas quartas de uma chave de 8).
     expect(regs.map((r) => r.finalPlacement).sort()).toEqual([1, 2, 3, 4, 5, 5, 5, 5])
+  })
+
+  test('chave antiga sem eliminatória: gera as vagas sem refazer e preenche as dos grupos já terminados', async () => {
+    const p = await prepared()
+    const groupMatches = (await matchesOf(p.draw.id)).filter((m) => m.stage === 'group')
+    // Só o grupo A termina antes de a eliminatória existir.
+    for (const m of groupMatches.filter((x) => x.groupKey === 'A')) {
+      await api.post(`/draws/matches/${m.id}/result`, { status: 'completed', sets: [{ setNumber: 1, score1: 21, score2: 0 }, { setNumber: 2, score1: 21, score2: 0 }] })
+    }
+    await stripKnockout(p.draw.id)
+    expect((await matchesOf(p.draw.id)).some((m) => m.stage === 'knockout')).toBe(false)
+
+    const res = await api.post<{ matchCount: number; filledMatches: number }>(`/draws/${p.draw.id}/knockout`)
+    expect(res.matchCount).toBe(4) // 2 semifinais, final e disputa de 3º lugar (8 inscritos)
+    expect(res.filledMatches).toBe(2)
+
+    const standings = await api.get<GroupStandings>(`/draws/${p.draw.id}/standings`)
+    const topA = standings.groups.find((g) => g.key === 'A')!.rows.slice(0, 2).map((r) => r.registrationId)
+    const all = await matchesOf(p.draw.id)
+    const inSemis = all.filter((m) => m.stage === 'knockout' && m.round === 2).flatMap((m) => [m.registration1Id, m.registration2Id]).filter(Boolean)
+    expect(new Set(inSemis)).toEqual(new Set(topA))
+    // Os grupos seguem como estavam e a chave não pode ser gerada duas vezes.
+    expect(all.filter((m) => m.stage === 'group')).toHaveLength(12)
+    const again = await apiCall<{ code: string }>('POST', `/draws/${p.draw.id}/knockout`)
+    expect(again.body.code).toBe('KNOCKOUT_ALREADY_GENERATED')
+
+    // Terminando o grupo B, o resto da eliminatória se preenche como numa chave nova.
+    for (const m of groupMatches.filter((x) => x.groupKey === 'B')) {
+      await api.post(`/draws/matches/${m.id}/result`, { status: 'completed', sets: [{ setNumber: 1, score1: 21, score2: 0 }, { setNumber: 2, score1: 21, score2: 0 }] })
+    }
+    const done = (await matchesOf(p.draw.id)).filter((m) => m.stage === 'knockout' && m.round === 2)
+    expect(done.every((m) => m.registration1Id && m.registration2Id)).toBe(true)
   })
 
   test('refazer a chave apaga a eliminatória e permite nova configuração', async () => {
