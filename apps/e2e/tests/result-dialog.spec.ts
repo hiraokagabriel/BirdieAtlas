@@ -37,3 +37,24 @@ test('lança uma partida de 3 sets com Enter e mostra o vencedor antes de salvar
   const results = await Promise.all(semis.map((m) => api.get<{ setNumber: number }[]>(`/draws/matches/${m.id}/result`)))
   expect(results.map((r) => r.length)).toContain(3)
 })
+
+test('cancela o resultado pelo diálogo: a partida volta a pendente e a final perde o finalista', async ({ page }) => {
+  const [semi] = prepared.matches.filter((m) => m.round === 2)
+  await api.post(`/draws/matches/${semi!.id}/result`, { status: 'completed', sets: [{ setNumber: 1, score1: 21, score2: 10 }, { setNumber: 2, score1: 21, score2: 10 }] })
+  const final = () => api.get<{ id: string; round: number; registration1Id: string | null; registration2Id: string | null }[]>(`/draws/${semi!.drawId}/matches`)
+    .then((all) => all.find((m) => m.round === 1)!)
+  const filled = await final()
+  expect(filled.registration1Id ?? filled.registration2Id).not.toBeNull()
+
+  await page.goto(`${PROFILE_PATH}/admin/tournaments/${prepared.tournament.id}`)
+  await page.getByRole('tab', { name: 'Chaveamento' }).click()
+  await page.getByRole('button', { name: /vencedor.*Abrir resultado/ }).first().click()
+  const dialog = page.getByRole('dialog', { name: 'Editar resultado' })
+  page.once('dialog', (d) => void d.accept())
+  await dialog.getByRole('button', { name: 'Cancelar resultado' }).click()
+  await expect(dialog).toBeHidden()
+
+  const after = await final()
+  expect(after.registration1Id ?? after.registration2Id).toBeNull()
+  expect(await api.get<unknown[]>(`/draws/matches/${semi!.id}/result`)).toHaveLength(0)
+})

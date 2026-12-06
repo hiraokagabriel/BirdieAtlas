@@ -95,7 +95,8 @@ export type SaveResultOutcome =
  * Grava o resultado. Deve rodar numa transação: trava a linha da partida (`FOR UPDATE`), então
  * resultado, placar ao vivo e início/fim de partida da mesma partida se serializam.
  */
-export async function saveMatchResult(ex: Executor, matchId: string, body: ResultInput, source: ResultSource): Promise<SaveResultOutcome> {
+/** `body` nulo cancela o resultado: a partida volta a pendente e a cascata desfaz o que dependia dele. */
+export async function saveMatchResult(ex: Executor, matchId: string, body: ResultInput | null, source: ResultSource): Promise<SaveResultOutcome> {
   const [match] = await ex.select().from(matches).where(eq(matches.id, matchId)).for('update')
   if (!match) return { ok: false, status: 404, error: 'Match not found' }
 
@@ -150,22 +151,23 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
   }
 
   // Resultado normal segue a pontuação da categoria (W.O. e desistência têm parciais livres).
-  if (body.status === 'completed') {
+  if (body?.status === 'completed') {
     const invalid = validateSets([...body.sets].sort((a, b) => a.setNumber - b.setNumber), await scoringOfMatch(ex, match))
     if (invalid) return { ok: false, status: 422, error: invalid, code: 'INVALID_SCORE' }
   }
 
-  const newWinner = getWinnerSlot(body.sets)
-  if (!newWinner) return { ok: false, status: 400, error: 'Cannot determine winner from sets' }
+  const newWinner = body ? getWinnerSlot(body.sets) : null
+  if (body && !newWinner) return { ok: false, status: 400, error: 'Cannot determine winner from sets' }
   const newWinnerRegId = newWinner === 1 ? match.registration1Id : match.registration2Id
 
   const newLoserRegId = newWinner === 1 ? match.registration2Id : match.registration1Id
 
   const prevResults = await ex.select().from(matchResults).where(eq(matchResults.matchId, matchId))
+  if (!body && !prevResults.length) return { ok: false, status: 409, error: 'Esta partida não tem resultado para cancelar.', code: 'NO_RESULT' }
   const prevWinner = prevResults.length ? getWinnerSlot(prevResults) : null
   const prevWinnerRegId = prevWinner === 1 ? match.registration1Id : match.registration2Id
   const prevLoserRegId = prevWinner === 1 ? match.registration2Id : match.registration1Id
-  const winnerChanged = prevResults.length > 0 && prevWinnerRegId !== newWinnerRegId
+  const winnerChanged = prevResults.length > 0 && (!body || prevWinnerRegId !== newWinnerRegId)
 
   const resetMatchIds: string[] = []
   // Só as partidas que de fato perderam resultado ou placar ao vivo (as demais só tiveram um slot limpo).
@@ -180,20 +182,26 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
   // Um resultado oficial substitui qualquer placar provisório da partida.
   await ex.delete(matchLiveStates).where(eq(matchLiveStates.matchId, matchId))
 
-  await ex.update(matches).set({ status: body.status, updatedAt: new Date() }).where(eq(matches.id, matchId))
-  const results = await ex.insert(matchResults).values(
-    body.sets.map((s) => ({ id: randomUUID(), matchId, setNumber: s.setNumber, score1: s.score1, score2: s.score2 })),
-  ).returning()
+  const status = body?.status ?? 'pending'
+  await ex.update(matches).set({ status, updatedAt: new Date() }).where(eq(matches.id, matchId))
+  const results = body
+    ? await ex.insert(matchResults).values(
+      body.sets.map((s) => ({ id: randomUUID(), matchId, setNumber: s.setNumber, score1: s.score1, score2: s.score2 })),
+    ).returning()
+    : []
 
-  if (match.nextMatchId) {
+  if (match.nextMatchId && body) {
     // `nextSlot` guardado (eliminação dupla); sem ele, vale a regra da eliminação simples (posição ímpar = slot 1).
     const column = slotColumn(match.nextSlot, legacySlotOf(match.position))
     await ex.update(matches).set({ [column]: newWinnerRegId, updatedAt: new Date() }).where(eq(matches.id, match.nextMatchId))
   }
-  if (match.loserNextMatchId && newLoserRegId) {
+  if (match.loserNextMatchId && newLoserRegId && body) {
     await ex.update(matches).set({ [slotColumn(match.loserNextSlot, 1)]: newLoserRegId, updatedAt: new Date() }).where(eq(matches.id, match.loserNextMatchId))
   }
-  if (match.stage === 'grand_final') await syncGrandFinalReset(ex, match, newWinner, resetMatchIds, undoneMatchIds)
+  if (match.stage === 'grand_final') {
+    if (newWinner) await syncGrandFinalReset(ex, match, newWinner, resetMatchIds, undoneMatchIds)
+    else await clearResetMatch(ex, match.drawId, resetMatchIds, undoneMatchIds)
+  }
 
   // Grupo terminou com este resultado: o classificado de cada colocação entra na eliminatória (mesma transação).
   const filled = match.stage === 'group' && match.groupKey ? await fillGroupSlots(ex, match.drawId, match.groupKey) : []
@@ -226,12 +234,12 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
     courtNumber: match.courtNumber,
     previousStatus: match.status,
     previousSets: setsOf(prevResults),
-    nextStatus: body.status,
-    nextSets: setsOf(body.sets),
+    nextStatus: status,
+    nextSets: body ? setsOf(body.sets) : [],
     resetMatchCount: undoneMatchIds.length,
   })
 
-  return { ok: true, match: { ...match, status: body.status }, results, tournamentId: owner?.id ?? null, resetMatchIds, knockoutSlots }
+  return { ok: true, match: { ...match, status }, results, tournamentId: owner?.id ?? null, resetMatchIds, knockoutSlots }
 }
 
 /** Eliminação simples: posição ímpar ocupa o slot 1 da partida seguinte, par o slot 2. */

@@ -132,7 +132,7 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
     const dialog = page.getByRole('dialog', { name: 'Lançar resultado' })
     await dialog.getByRole('button', { name: 'Confirmar resultado' }).click()
     await expect(dialog.getByText('Preencha o placar dos sets.')).toBeVisible()
-    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
     await expect(dialog).toBeHidden()
 
     // Semifinais: o lado de cima vence as duas.
@@ -202,7 +202,7 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
     const alert = dialog.getByRole('alert')
     await expect(alert).toHaveText('O torneio está encerrado. Reabra-o para alterar resultados.')
     await expect(dialog).toBeVisible() // o diálogo continua aberto, com o erro
-    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
     await expect(dialog).toBeHidden()
 
     // Mesma regra direto na API, com o código do contrato.
