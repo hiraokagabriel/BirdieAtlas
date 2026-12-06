@@ -200,7 +200,7 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
             {fieldError('startAt')}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="auto-schedule-duration">Duração da partida (min)</Label>
+            <Label htmlFor="auto-schedule-duration">Duração da partida (min, opcional)</Label>
             <Input
               id="auto-schedule-duration"
               type="number"
@@ -262,25 +262,25 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
               Estimar pela pontuação onde a fase não tem duração própria (ignora a duração da partida)
             </Label>
           </div>
-          <p className="sm:col-span-2 lg:col-span-4 text-sm font-medium">Duração por fase (min). Vazio: usa a duração da partida acima.</p>
+          <p className="sm:col-span-2 lg:col-span-4 text-sm font-medium">Duração por fase (min). A duração por fase vale sempre acima da duração da partida; vazio usa a duração da partida.</p>
           <div className="space-y-1.5">
             <Label htmlFor="auto-schedule-groups-minutes">Grupos</Label>
-            <Input id="auto-schedule-groups-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes} value={form.groupsMinutes} onChange={(e) => update('groupsMinutes', e.target.value)} {...fieldProps('groupsMinutes')} />
+            <Input id="auto-schedule-groups-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes || '40'} value={form.groupsMinutes} onChange={(e) => update('groupsMinutes', e.target.value)} {...fieldProps('groupsMinutes')} />
             {fieldError('groupsMinutes')}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="auto-schedule-knockout-minutes">Eliminatória (oitavas, quartas...)</Label>
-            <Input id="auto-schedule-knockout-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes} value={form.knockoutMinutes} onChange={(e) => update('knockoutMinutes', e.target.value)} {...fieldProps('knockoutMinutes')} />
+            <Input id="auto-schedule-knockout-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes || '40'} value={form.knockoutMinutes} onChange={(e) => update('knockoutMinutes', e.target.value)} {...fieldProps('knockoutMinutes')} />
             {fieldError('knockoutMinutes')}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="auto-schedule-semifinal-minutes">Semifinal</Label>
-            <Input id="auto-schedule-semifinal-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes} value={form.semifinalMinutes} onChange={(e) => update('semifinalMinutes', e.target.value)} {...fieldProps('semifinalMinutes')} />
+            <Input id="auto-schedule-semifinal-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes || '40'} value={form.semifinalMinutes} onChange={(e) => update('semifinalMinutes', e.target.value)} {...fieldProps('semifinalMinutes')} />
             {fieldError('semifinalMinutes')}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="auto-schedule-final-minutes">Final e 3º lugar</Label>
-            <Input id="auto-schedule-final-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes} value={form.finalMinutes} onChange={(e) => update('finalMinutes', e.target.value)} {...fieldProps('finalMinutes')} />
+            <Input id="auto-schedule-final-minutes" type="number" inputMode="numeric" min={5} max={240} placeholder={form.matchMinutes || '40'} value={form.finalMinutes} onChange={(e) => update('finalMinutes', e.target.value)} {...fieldProps('finalMinutes')} />
             {fieldError('finalMinutes')}
           </div>
           <div className="space-y-1.5">

@@ -23,7 +23,8 @@ export const autoScheduleBodySchema = z
   .object({
     courts: z.number().int().min(1).max(MAX_COURTS),
     startAt: z.string().datetime({ offset: true }),
-    matchMinutes: z.number().int().min(5).max(240),
+    /** Duração padrão das partidas sem `phaseMinutes` próprio. Opcional (40). */
+    matchMinutes: z.number().int().min(5).max(240).default(40),
     restMinutes: z.number().int().min(0).max(240),
     reschedule: z.boolean().default(false),
     dayStartsAt: z.string().regex(TIME_OF_DAY, "Use o formato HH:mm.").optional(),

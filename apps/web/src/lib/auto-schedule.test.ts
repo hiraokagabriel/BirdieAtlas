@@ -23,6 +23,8 @@ describe('validateAutoScheduleForm', () => {
   })
 
   it('aceita os limites', () => {
+    expect(validateAutoScheduleForm({ ...form, matchMinutes: '' })).toEqual({})
+    expect(buildAutoScheduleRequest({ ...form, matchMinutes: '' }, true)).not.toHaveProperty('matchMinutes')
     expect(validateAutoScheduleForm({ ...form, courts: '32', matchMinutes: '5', restMinutes: '0' })).toEqual({})
     expect(validateAutoScheduleForm({ ...form, courts: '1', matchMinutes: '240', restMinutes: '240' })).toEqual({})
   })

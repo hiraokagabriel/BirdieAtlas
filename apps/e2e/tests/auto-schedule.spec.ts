@@ -56,7 +56,7 @@ test('pré-visualiza sem gravar, aplica e a agenda respeita atletas e quadras', 
   await page.getByRole('button', { name: 'Gerar agenda automática' }).click()
   const dialog = page.getByRole('dialog', { name: 'Gerar agenda automática' })
   await expect(dialog.getByLabel('Quadras')).toHaveValue('2')
-  await expect(dialog.getByLabel('Duração da partida (min)')).toHaveValue(String(MATCH_MINUTES))
+  await expect(dialog.getByLabel('Duração da partida (min, opcional)')).toHaveValue(String(MATCH_MINUTES))
   await expect(dialog.getByLabel('Descanso entre partidas (min)')).toHaveValue(String(REST_MINUTES))
   await expect(dialog.getByRole('button', { name: 'Aplicar agenda' })).toBeDisabled() // sem pré-visualização ainda
 
