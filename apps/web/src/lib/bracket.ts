@@ -62,6 +62,8 @@ export type BracketRound = { round: number; title: string; matches: BracketMatch
 export function buildRounds(matches: readonly BracketMatch[]): BracketRound[] {
   const byRound = new Map<number, BracketMatch[]>()
   for (const match of matches) {
+    // A disputa de 3º lugar joga na rodada da final, mas não é coluna da árvore.
+    if (match.stage === 'third_place') continue
     const list = byRound.get(match.round)
     if (list) list.push(match)
     else byRound.set(match.round, [match])
@@ -109,7 +111,7 @@ export type Podium = { champion: string; runnerUp: string | null }
 
 /** Campeão e vice a partir da final encerrada; `null` enquanto a final não tem vencedor. */
 export function computePodium(matches: readonly BracketMatch[], results: readonly SetScore[]): Podium | null {
-  const final = matches.find((m) => m.round === 1)
+  const final = matches.find((m) => m.round === 1 && m.stage !== 'third_place')
   if (!final) return null
   const maxRound = Math.max(...matches.map((m) => m.round))
   const winner = effectiveWinner(final, setsOf(final.id, results), isByeMatch(final, maxRound))

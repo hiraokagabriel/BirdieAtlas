@@ -16,7 +16,7 @@ export type MatchDef = {
   roundLabel?: string | null
   /** Grupos + eliminatória: letra do grupo e fase da partida. */
   groupKey?: string | null
-  stage?: 'group' | 'knockout' | 'swiss' | 'winners' | 'losers' | 'grand_final' | 'grand_final_reset' | null
+  stage?: 'group' | 'knockout' | 'swiss' | 'winners' | 'losers' | 'grand_final' | 'grand_final_reset' | 'third_place' | null
   /** Eliminação dupla: slot (1 ou 2) que o vencedor ocupa em `nextMatchId`; e para onde cai o perdedor. */
   nextSlot?: number | null
   loserNextMatchId?: string | null
@@ -119,7 +119,18 @@ export function placeQualifierSlots(
   return out
 }
 
-export function buildMatchDefs(drawId: string, slots: (string | null)[]): MatchDef[] {
+/** Rótulo da disputa de 3º lugar (partida com `stage: 'third_place'`, na rodada da final). */
+export const THIRD_PLACE_LABEL = 'Disputa de 3º lugar'
+
+/**
+ * Padrão BWF: chave de 4 a 8 inscritos tem disputa de 3º lugar; de 9 em diante os dois semifinalistas derrotados
+ * ficam empatados em 3º. Menos de 4 não tem semifinal completa.
+ */
+export function hasThirdPlaceMatch(entryCount: number): boolean {
+  return entryCount >= 4 && entryCount <= 8
+}
+
+export function buildMatchDefs(drawId: string, slots: (string | null)[], options: { thirdPlace?: boolean } = {}): MatchDef[] {
   const bracketSize = slots.length
   const numRounds   = Math.log2(bracketSize)
 
@@ -167,6 +178,20 @@ export function buildMatchDefs(drawId: string, slots: (string | null)[]): MatchD
         }
       }
     }
+  }
+
+  // Disputa de 3º lugar: joga na rodada da final entre os perdedores das duas semifinais. Entra depois da
+  // propagação dos byes, para não interferir nela. Só com semifinais reais (chave de 4 vagas ou mais).
+  if (options.thirdPlace && numRounds >= 2) {
+    const bronze: MatchDef = {
+      id: randomUUID(), drawId, round: 1, position: 2, registration1Id: null, registration2Id: null, nextMatchId: null,
+      status: 'pending', roundLabel: THIRD_PLACE_LABEL, stage: 'third_place',
+    }
+    for (const semi of matchDefs.filter((m) => m.round === 2)) {
+      semi.loserNextMatchId = bronze.id
+      semi.loserNextSlot = semi.position
+    }
+    matchDefs.push(bronze)
   }
 
   return matchDefs

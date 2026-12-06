@@ -114,7 +114,8 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
     await expect(page.getByTitle('Despublique a chave antes de ressortear')).toBeVisible()
 
     const matches = await listMatches((await api.get<{ id: string }[]>(`/tournaments/categories/${category.id}/draws`))[0]?.id ?? '')
-    expect(matches).toHaveLength(3)
+    // 2 semifinais, a final e a disputa de 3º lugar (4 atletas, padrão BWF).
+    expect(matches).toHaveLength(4)
   })
 
   test('lança os resultados pelo diálogo até aparecer o campeão', async ({ page }) => {
@@ -141,9 +142,12 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
     await enterNextResult(page)
     await expect(bracket.getByRole('button', { name: /vencedor.*Abrir resultado/ })).toHaveCount(2)
 
-    // Final: agora as duas vagas têm atleta.
-    await expect(pending).toHaveCount(1)
+    // Final e disputa de 3º lugar (4 atletas): agora as duas têm os dois lados.
+    await expect(pending).toHaveCount(2)
     await expect(page.getByText(/^Campeão$/)).toHaveCount(0)
+    await enterNextResult(page)
+    await expect(page.getByRole('dialog')).toBeHidden()
+    await expect(pending).toHaveCount(1)
     await enterNextResult(page)
     await expect(page.getByRole('dialog')).toBeHidden()
 
@@ -169,9 +173,9 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
     await expect(page.getByRole('main').getByText('Encerrado', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Reabrir campeonato' })).toBeVisible()
 
-    // finalPlacement gravado: 1º, 2º e os dois semifinalistas em 3º.
+    // finalPlacement gravado: 1º, 2º e 3º e 4º (disputa de 3º lugar).
     const afterFinalize = await placements()
-    expect([...afterFinalize.values()].sort()).toEqual([1, 2, 3, 3])
+    expect([...afterFinalize.values()].sort()).toEqual([1, 2, 3, 4])
     const championId = [...afterFinalize.entries()].find(([, p]) => p === 1)?.[0]
     const champion = athletes.find((a) => a.id === championId)
     expect(champion).toBeDefined()
@@ -250,7 +254,7 @@ test.describe.serial('ciclo de vida do torneio no admin', () => {
     const after = await placements()
     expect(after.get(oldRunnerUpId ?? '')).toBe(1)
     expect(after.get(oldChampionId ?? '')).toBe(2)
-    expect([...after.values()].sort()).toEqual([1, 2, 3, 3])
+    expect([...after.values()].sort()).toEqual([1, 2, 3, 4])
   })
 })
 

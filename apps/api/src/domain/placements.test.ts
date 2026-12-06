@@ -72,3 +72,27 @@ describe('computePlacements', () => {
     expect(p.has('A')).toBe(false)
   })
 })
+
+describe('computePlacements: disputa de 3º lugar', () => {
+  const bronze = (r1: string | null, r2: string | null): PlacementMatch => ({ id: 'b', round: 1, registration1Id: r1, registration2Id: r2, stage: 'third_place' })
+
+  it('vencedor da disputa é 3º, perdedor 4º, e a final segue 1º e 2º', () => {
+    const matches = [m('s1', 2, 'A', 'B'), m('s2', 2, 'C', 'D'), m('f', 1, 'A', 'C'), bronze('B', 'D')]
+    const sets = new Map<string, PlacementSet[]>([['s1', win1], ['s2', win1], ['f', win1], ['b', win2]])
+    const p = computePlacements(matches, sets)
+    expect([p.get('A'), p.get('C'), p.get('D'), p.get('B')]).toEqual([1, 2, 3, 4])
+  })
+
+  it('a ordem das partidas não muda o resultado (a disputa vale mais que o empate da semifinal)', () => {
+    const matches = [bronze('B', 'D'), m('f', 1, 'A', 'C'), m('s2', 2, 'C', 'D'), m('s1', 2, 'A', 'B')]
+    const sets = new Map<string, PlacementSet[]>([['s1', win1], ['s2', win1], ['f', win1], ['b', win1]])
+    const p = computePlacements(matches, sets)
+    expect([p.get('B'), p.get('D')]).toEqual([3, 4])
+  })
+
+  it('disputa ainda sem resultado: os dois ficam em 3º, como no empate', () => {
+    const matches = [m('s1', 2, 'A', 'B'), m('s2', 2, 'C', 'D'), m('f', 1, 'A', 'C'), bronze('B', 'D')]
+    const p = computePlacements(matches, new Map([['s1', win1], ['s2', win1], ['f', win1]]))
+    expect([p.get('B'), p.get('D')]).toEqual([3, 3])
+  })
+})

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { MAX_COURTS } from '@birdie-atlas/validators'
 import { randomUUID } from 'crypto'
 import { separateGroups, separatePairs, separateSlots, type ClubMap } from '../domain/club-separation.js'
-import { buildMatchDefs, buildSlots, placeQualifierSlots, type MatchDef } from '../domain/bracket.js'
+import { buildMatchDefs, buildSlots, hasThirdPlaceMatch, placeQualifierSlots, type MatchDef } from '../domain/bracket.js'
 import { buildRoundRobinMatchDefs, computeRoundRobinStandings } from '../domain/round-robin.js'
 import { buildDoubleEliminationDefs, planDoubleElimination } from '../domain/double-elimination.js'
 import {
@@ -104,7 +104,7 @@ async function buildCategoryMatchDefs(
     const groupDefs = buildGroupMatchDefs(drawId, groups, planned.plan.knockoutRounds).map((d) => ({ ...d, slot1Source: null, slot2Source: null }))
     return {
       ok: true,
-      defs: [...groupDefs, ...buildGroupKnockoutDefs(drawId, slots)],
+      defs: [...groupDefs, ...buildGroupKnockoutDefs(drawId, slots, { thirdPlace: hasThirdPlaceMatch(confirmed.length) })],
       config: {
         groupCount: planned.plan.groupCount,
         advancePerGroup: planned.plan.advancePerGroup,
@@ -142,7 +142,7 @@ async function buildCategoryMatchDefs(
   if (!slots) {
     return { ok: false, status: 422, error: 'Não há inscritos suficientes para que cada vaga de outra categoria tenha adversário.', code: 'QUALIFIER_SLOTS_UNPLACEABLE' }
   }
-  return { ok: true, defs: buildMatchDefs(drawId, slots), config: null }
+  return { ok: true, defs: buildMatchDefs(drawId, slots, { thirdPlace: hasThirdPlaceMatch(confirmed.length + openSlots.length) }), config: null }
 }
 
 const generateDrawSchema = z.object({

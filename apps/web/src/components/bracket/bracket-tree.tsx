@@ -121,7 +121,7 @@ export function BracketSkeleton() {
 }
 
 export function BracketTree({
-  matches,
+  matches: allMatches,
   entries,
   results,
   categoryName,
@@ -130,8 +130,11 @@ export function BracketTree({
   live,
   mirrorPrint = false,
 }: BracketTreeProps) {
-  if (matches.length === 0) return <EmptyNotice>Chave ainda não sorteada.</EmptyNotice>
+  if (allMatches.length === 0) return <EmptyNotice>Chave ainda não sorteada.</EmptyNotice>
 
+  // A disputa de 3º lugar joga na rodada da final, mas não é uma coluna da árvore: aparece abaixo dela.
+  const matches = allMatches.filter((m) => m.stage !== 'third_place')
+  const thirdPlace = allMatches.find((m) => m.stage === 'third_place')
   const rounds = buildRounds(matches)
   const maxRound = rounds[0].round
   // A última rodada (a final) não tem conector; na eliminação simples é a rodada 1.
@@ -186,6 +189,26 @@ export function BracketTree({
                   </li>
                 ))}
               </ol>
+              {/* Disputa de 3º lugar: sob a final, na mesma coluna (e na mesma página de impressão). */}
+              {thirdPlace && round === lastRound && (
+                <div className="pb-2">
+                  <h4 className="py-2 text-center font-heading text-xs uppercase tracking-wider text-muted-foreground">Disputa de 3º lugar</h4>
+                  <ol>
+                    <li>
+                      <MatchCard
+                        match={thirdPlace}
+                        title="Disputa de 3º lugar"
+                        maxRound={maxRound}
+                        entries={entryMap}
+                        sets={setsOf(thirdPlace.id, results)}
+                        onSelect={onSelectMatch}
+                        linkAthletes={linkAthletes}
+                        live={live?.get(thirdPlace.id)}
+                      />
+                    </li>
+                  </ol>
+                </div>
+              )}
             </section>
           ))}
         </div>

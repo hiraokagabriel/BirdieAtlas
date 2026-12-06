@@ -103,7 +103,7 @@ test.describe('operador no celular e público em tempo real', () => {
     await expect(liveNow.getByText('Nenhuma partida ao vivo no momento.')).toBeVisible({ timeout: 8_000 })
     await expect(publicPage.getByRole('group', { name: new RegExp(`^Semifinal, partida 1: .*vencedor ${player1}$`) })).toBeVisible()
     await expect(publicPage.getByRole('group', { name: new RegExp(`^Final, partida 1: ${player1} contra a definir$`) })).toBeVisible()
-    await expect(publicPage.getByText('1 / 3 (33%)')).toBeVisible()
+    await expect(publicPage.getByText('1 / 4 (25%)')).toBeVisible()
 
     // Tudo chegou pelo stream: houve uma conexão EventSource e nenhum polling de /live/matches.
     expect(requests.some((r) => r.type === 'eventsource' && r.url.endsWith(`/tournaments/${prepared.tournament.id}/live`))).toBe(true)

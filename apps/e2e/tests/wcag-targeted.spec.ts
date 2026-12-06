@@ -162,7 +162,7 @@ test.describe('estrutura de cada página', () => {
     expect(rounds, 'rodadas na ordem do DOM').toEqual(['Quartas de final', 'Semifinal', 'Final'])
     const matches = bracket.getByRole('group')
     const count = await matches.count()
-    expect(count).toBe(7)
+    expect(count).toBe(8) // 4 quartas, 2 semifinais, a final e a disputa de 3º lugar
     for (let i = 0; i < count; i++) {
       const name = (await matches.nth(i).getAttribute('aria-label')) ?? ''
       expect(name, 'partida sem nome completo').toMatch(/ x | contra |BYE|definir/i)

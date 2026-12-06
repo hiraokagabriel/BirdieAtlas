@@ -50,7 +50,8 @@ function resolveWinnerLoser(
 
 /**
  * Colocação por inscrição: vencedor da final = 1º; perdedor da rodada `r` = 2º na final e
- * `2^(r-1) + 1` nas demais (3º nas semifinais, 5º nas quartas, 9º nas oitavas).
+ * `2^(r-1) + 1` nas demais (3º nas semifinais, 5º nas quartas, 9º nas oitavas). Com disputa de 3º lugar
+ * (`stage: 'third_place'`), o vencedor dela é 3º e o perdedor 4º.
  */
 export function computePlacements(
   matches: PlacementMatch[],
@@ -59,13 +60,20 @@ export function computePlacements(
   // O chamador é responsável por só chamar com todas as partidas da chave encerradas.
   const placementByReg = new Map<string, number>()
 
-  for (const match of matches) {
+  // A disputa de 3º lugar decide 3º e 4º e vale mais que o empate das semifinais: entra por último.
+  const ordered = [...matches.filter((m) => m.stage !== 'third_place'), ...matches.filter((m) => m.stage === 'third_place')]
+  for (const match of ordered) {
     if (match.registration1Id === null && match.registration2Id === null) continue
 
     const result = resolveWinnerLoser(match, setsByMatchId.get(match.id) ?? [])
     if (!result) continue
 
     const { winnerRegId, loserRegId } = result
+    if (match.stage === 'third_place') {
+      placementByReg.set(winnerRegId, 3)
+      if (loserRegId) placementByReg.set(loserRegId, 4)
+      continue
+    }
     const loserPlacement = match.round === 1 ? 2 : Math.pow(2, match.round - 1) + 1
     if (loserRegId) placementByReg.set(loserRegId, loserPlacement)
     if (match.round === 1) placementByReg.set(winnerRegId, 1)

@@ -25,10 +25,11 @@ test.describe('relatórios CSV', () => {
   test('resultados: uma linha por partida, com placar e vencedor', async ({ request }) => {
     const lines = await csvLines(request, `/tournaments/${done.tournament.id}/results/export.csv`)
     expect(lines[0]).toBe('Categoria;Fase;Partida;Lado 1;Lado 2;Placar;Vencedor;Situação;Quadra')
-    // 4 atletas: 2 semifinais + final.
-    expect(lines).toHaveLength(1 + 3)
+    // 4 atletas: 2 semifinais, a final e a disputa de 3º lugar.
+    expect(lines).toHaveLength(1 + 4)
     expect(lines[1]).toContain(';Semifinal;')
-    expect(lines[3]).toContain(';Final;')
+    expect(lines.some((l) => l.includes(';Final;'))).toBe(true)
+    expect(lines.some((l) => l.includes(';Disputa de 3º lugar;'))).toBe(true)
     expect(lines.slice(1).every((l) => l.split(';')[5] !== '')).toBe(true)
   })
 

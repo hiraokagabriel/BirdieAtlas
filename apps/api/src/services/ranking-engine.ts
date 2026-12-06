@@ -163,7 +163,9 @@ async function recalculateRankingNow(rankingId: string) {
         if (!a1) continue
         if (!isGenderCompatible(ranking.discipline, a1.gender, a2?.gender)) continue
 
-        const pts = Math.round(resolvePoints(rules, effectiveLevel, ranking.discipline, placement) * tournamentMultiplier)
+        // Padrão BWF: os dois semifinalistas derrotados pontuam como 3º, mesmo com disputa de 3º lugar (que só desempata a medalha).
+        const pointsPlacement = placement === 4 && (category.drawType === 'single_elimination' || category.drawType === 'group_then_elimination') ? 3 : placement
+        const pts = Math.round(resolvePoints(rules, effectiveLevel, ranking.discipline, pointsPlacement) * tournamentMultiplier)
 
         if (isDoubles && !a2) continue
         const codes = isDoubles ? [a1.publicCode, a2!.publicCode] : [a1.publicCode]

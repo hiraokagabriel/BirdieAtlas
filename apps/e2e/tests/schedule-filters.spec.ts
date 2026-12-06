@@ -9,8 +9,8 @@ import {
 // Filtros da aba Agenda (busca, disciplina, horário, contador, URL, conflito). Regra pura em
 // apps/web/src/lib/schedule-filters.ts. Horários em America/Sao_Paulo (o mesmo fuso do navegador do E2E).
 //
-// Dados: SM A (4 atletas: 2 semifinais + final), SM B (José e outro: 1 partida) e SF (2 atletas: 1 partida).
-// José joga a semifinal do SM A às 10:00 e o SM B às 10:15: conflito. Total: 5 partidas.
+// Dados: SM A (4 atletas: 2 semifinais, final e disputa de 3º lugar), SM B (José e outro: 1 partida) e SF (2 atletas: 1 partida).
+// José joga a semifinal do SM A às 10:00 e o SM B às 10:15: conflito. Total: 6 partidas.
 
 const DAY = '2098-03-10'
 const at = (hm: string) => `${DAY}T${hm}:00-03:00`
@@ -55,7 +55,7 @@ test.beforeAll(async () => {
 async function openAgenda(page: Page, query = ''): Promise<void> {
   await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}${query}`)
   await page.getByRole('tab', { name: 'Agenda', exact: true }).click()
-  await expect(page.getByText('5 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('6 de 6 partidas')).toBeVisible()
 }
 
 const rows = (page: Page) => page.getByRole('button', { name: /^Agendar partida:/ })
@@ -63,7 +63,7 @@ const rows = (page: Page) => page.getByRole('button', { name: /^Agendar partida:
 test('a busca por nome ignora acentos e caixa', async ({ page }) => {
   await openAgenda(page)
   await page.getByRole('searchbox', { name: 'Buscar atleta' }).fill(jose.slice(0, jose.indexOf(' Ávila') + 6).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase())
-  await expect(page.getByText('2 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('2 de 6 partidas')).toBeVisible()
   await expect(rows(page)).toHaveCount(2)
   await expect(page.getByRole('button', { name: /^Agendar partida:.*José Ávila/ })).toHaveCount(2)
 })
@@ -73,13 +73,13 @@ test('o botão de disciplina filtra as partidas', async ({ page }) => {
   const sf = page.getByRole('button', { name: 'Simples feminino', exact: true })
   await sf.click()
   await expect(sf).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText('1 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('1 de 6 partidas')).toBeVisible()
   await expect(rows(page)).toHaveCount(1)
   await expect(page.getByText('SF Unica · ').first()).toBeVisible()
 
   await sf.click()
   await page.getByRole('button', { name: 'Simples masculino', exact: true }).click()
-  await expect(page.getByText('4 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('5 de 6 partidas')).toBeVisible()
 })
 
 test('horário de/até, contador, limpar filtros e estado vazio', async ({ page }) => {
@@ -87,16 +87,16 @@ test('horário de/até, contador, limpar filtros e estado vazio', async ({ page 
   await page.getByRole('button', { name: /^Filtros/ }).click()
   await page.getByLabel('Horário de').fill('13:00')
   await page.getByLabel('Horário até').fill('15:00')
-  await expect(page.getByText('1 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('1 de 6 partidas')).toBeVisible()
   await expect(rows(page)).toHaveCount(1)
 
   await page.getByLabel('Horário de').fill('20:00')
   await page.getByLabel('Horário até').fill('21:00')
-  await expect(page.getByText('0 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('0 de 6 partidas')).toBeVisible()
   await expect(page.getByText('Nenhuma partida com esses filtros')).toBeVisible()
 
   await page.getByRole('button', { name: 'Limpar filtros' }).first().click()
-  await expect(page.getByText('5 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('6 de 6 partidas')).toBeVisible()
   await expect(page.getByText('Nenhuma partida com esses filtros')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Limpar filtros' })).toHaveCount(0)
   await expect(page.getByLabel('Horário de')).toHaveValue('')
@@ -105,14 +105,14 @@ test('horário de/até, contador, limpar filtros e estado vazio', async ({ page 
 test('os filtros ficam na URL e sobrevivem a recarregar a página', async ({ page }) => {
   await openAgenda(page)
   await page.getByRole('button', { name: 'Simples feminino', exact: true }).click()
-  await expect(page.getByText('1 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('1 de 6 partidas')).toBeVisible()
   await expect(page).toHaveURL(/[?&]disc=WS/)
 
   await expect(page).toHaveURL(/[?&]aba=agenda/)
   await page.reload()
   // O link reabre direto na Agenda, sem clicar na aba.
   await expect(page.getByRole('tab', { name: 'Agenda', exact: true })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByText('1 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('1 de 6 partidas')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Simples feminino', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -121,7 +121,7 @@ test('o selo Possível conflito marca o mesmo atleta em duas partidas a menos de
   // As duas partidas do José (10:00 e 10:15) levam o selo; as demais não.
   await expect(page.getByText('Possível conflito', { exact: true })).toHaveCount(2)
   await page.getByRole('button', { name: 'Conflitos', exact: true }).click()
-  await expect(page.getByText('2 de 5 partidas')).toBeVisible()
+  await expect(page.getByText('2 de 6 partidas')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Agendar partida:.*José Ávila/ })).toHaveCount(2)
 })
 
