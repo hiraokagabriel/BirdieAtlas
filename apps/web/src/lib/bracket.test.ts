@@ -149,3 +149,19 @@ describe('matchAriaLabel', () => {
     expect(matchAriaLabel('Oitavas de final', 3, { kind: 'bye' }, b, 2, true)).toBe('Oitavas de final, partida 3: Bia avança por BYE')
   })
 })
+
+describe('disputa de 3º lugar na chave', () => {
+  const bronze = m('b', 1, 2, { stage: 'third_place', roundLabel: 'Disputa de 3º lugar', registration1Id: 'B', registration2Id: 'D' })
+  const tree = [bronze, m('s1', 2, 1), m('s2', 2, 2), m('f', 1, 1, { registration1Id: 'A', registration2Id: 'C', status: 'completed' })]
+
+  it('buildRounds não cria coluna para a disputa e a final mantém o título', () => {
+    const rounds = buildRounds(tree)
+    expect(rounds.map((r) => r.title)).toEqual(['Semifinal', 'Final'])
+    expect(rounds[1]!.matches.map((x) => x.id)).toEqual(['f'])
+  })
+
+  it('computePodium usa a final, não a disputa de 3º lugar', () => {
+    const sets: SetScore[] = [{ matchId: 'f', setNumber: 1, score1: 21, score2: 10 }, { matchId: 'f', setNumber: 2, score1: 21, score2: 10 }]
+    expect(computePodium(tree, sets)).toEqual({ champion: 'A', runnerUp: 'C' })
+  })
+})

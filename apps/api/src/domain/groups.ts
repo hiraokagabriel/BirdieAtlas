@@ -318,6 +318,7 @@ export type SlotSource = { groupKey: string; rank: number } | null
 export function buildGroupKnockoutDefs(
   drawId: string,
   slots: readonly (SlotRef | null)[],
+  options: { thirdPlace?: boolean } = {},
 ): (MatchDef & { slot1Source: SlotSource; slot2Source: SlotSource })[] {
   const sourceByToken = new Map<string, { groupKey: string; rank: number }>()
   const tokens = slots.map((s) => {
@@ -327,13 +328,13 @@ export function buildGroupKnockoutDefs(
     return token
   })
   const sourceOf = (token: string | null): SlotSource => (token === null ? null : (sourceByToken.get(token) ?? null))
-  return buildMatchDefs(drawId, tokens).map((d) => ({
+  return buildMatchDefs(drawId, tokens, options).map((d) => ({
     ...d,
     registration1Id: null,
     registration2Id: null,
     slot1Source: sourceOf(d.registration1Id),
     slot2Source: sourceOf(d.registration2Id),
-    stage: 'knockout' as const,
+    stage: d.stage === 'third_place' ? ('third_place' as const) : ('knockout' as const),
   }))
 }
 
@@ -373,7 +374,7 @@ export function computeGroupKnockoutPlacements(
   matches: readonly (PlacementMatch & { stage?: string | null })[],
   setsByMatchId: Map<string, PlacementSet[]>,
 ): Map<string, number> {
-  const knockout = matches.filter((m) => m.stage === 'knockout')
+  const knockout = matches.filter((m) => m.stage === 'knockout' || m.stage === 'third_place')
   const placements = computePlacements(knockout, setsByMatchId)
   const inKnockout = new Set(knockout.flatMap((m) => [m.registration1Id, m.registration2Id]).filter((v): v is string => v !== null))
   const bracketSize = knockout.length ? 2 ** Math.max(...knockout.map((m) => m.round)) : 0

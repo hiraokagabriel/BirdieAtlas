@@ -77,7 +77,7 @@ const bracketOf = async (tournamentId: string, categoryId: string): Promise<Brac
   return all.find((b) => b.category.id === categoryId)?.registrations ?? []
 }
 const slotsOf = (tournamentId: string) => api.get<SlotView[]>(`/tournaments/${tournamentId}/qualifier-slots`)
-const final = (matches: Match[]) => matches.find((m) => m.round === 1)!
+const final = (matches: Match[]) => matches.find((m) => m.round === 1 && m.stage !== 'third_place')!
 const involving = (matches: Match[], regId: string) => matches.find((m) => m.registration1Id === regId || m.registration2Id === regId)!
 const sets = (list: readonly { score1: number; score2: number }[]) => list.map((s, i) => ({ setNumber: i + 1, ...s }))
 const code = (body: unknown) => (body as { code?: string }).code
@@ -131,7 +131,8 @@ test.describe('vagas de outra categoria (API)', () => {
     const opponentId = before.registration1Id === viceSlot.registrationId ? before.registration2Id : before.registration1Id
     expect(opponentId).not.toBeNull()
 
-    await recordResult(originFinal.id)
+    // A origem só termina com a disputa de 3º lugar jogada (4 a 8 inscritos): joga a final e a disputa.
+    await playWholeDraw(s.originDraw.id)
 
     const after = await listMatches(draw.id)
     expect(after.some((m) => m.registration1Id === viceSlot.registrationId || m.registration2Id === viceSlot.registrationId)).toBe(false)

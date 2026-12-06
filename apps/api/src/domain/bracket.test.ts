@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMatchDefs, buildSlots, placeQualifierSlots } from "./bracket.js";
+import { buildMatchDefs, buildSlots, hasThirdPlaceMatch, placeQualifierSlots } from "./bracket.js";
 
 const regs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, seed: null }));
 
@@ -120,5 +120,38 @@ describe("seeded first phase", () => {
         }
       }
     }
+  });
+});
+
+describe("disputa de 3º lugar", () => {
+  it("regra BWF: de 4 a 8 inscritos tem disputa; menos de 4 e de 9 em diante não", () => {
+    expect([3, 4, 8, 9].map(hasThirdPlaceMatch)).toEqual([false, true, true, false]);
+  });
+
+  it("sem a opção, a chave é a mesma de antes", () => {
+    expect(buildMatchDefs("d", ["a", "b", "c", "d"]).some((m) => m.stage === "third_place")).toBe(false);
+  });
+
+  it("com a opção: uma partida na rodada da final, alimentada pelos perdedores das duas semifinais", () => {
+    const defs = buildMatchDefs("d", ["a", "b", "c", "d"], { thirdPlace: true });
+    const bronze = defs.filter((m) => m.stage === "third_place");
+    expect(bronze).toHaveLength(1);
+    expect(bronze[0]).toMatchObject({ round: 1, position: 2, roundLabel: "Disputa de 3º lugar", nextMatchId: null, status: "pending" });
+    const semis = defs.filter((m) => m.round === 2);
+    expect(semis.map((s) => s.loserNextMatchId)).toEqual([bronze[0]!.id, bronze[0]!.id]);
+    expect(semis.map((s) => s.loserNextSlot)).toEqual([1, 2]);
+    // A final continua única e ninguém aponta para a disputa como "próxima" do vencedor.
+    expect(defs.filter((m) => m.round === 1 && m.stage !== "third_place")).toHaveLength(1);
+    expect(defs.some((m) => m.nextMatchId === bronze[0]!.id)).toBe(false);
+  });
+
+  it("chave de 8 vagas com 5 inscritos (byes): a disputa sai da semifinal real", () => {
+    const defs = buildMatchDefs("d", ["a", "b", "c", "d", "e", null, null, null], { thirdPlace: true });
+    expect(defs.filter((m) => m.stage === "third_place")).toHaveLength(1);
+    expect(defs.filter((m) => m.round === 2).every((s) => s.loserNextMatchId !== null)).toBe(true);
+  });
+
+  it("chave de 2 vagas não tem disputa", () => {
+    expect(buildMatchDefs("d", ["a", "b"], { thirdPlace: true }).some((m) => m.stage === "third_place")).toBe(false);
   });
 });

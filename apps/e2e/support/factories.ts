@@ -69,6 +69,8 @@ export interface Match {
   registration1Id: string | null
   registration2Id: string | null
   nextMatchId: string | null
+  /** Fase: 'third_place' é a disputa de 3º lugar (rodada da final). */
+  stage?: string | null
   scheduledAt: string | null
   courtNumber: number | null
 }

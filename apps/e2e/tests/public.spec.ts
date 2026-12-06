@@ -301,14 +301,14 @@ test.describe('torneio público encerrado', () => {
     await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     await expect(page.getByRole('heading', { level: 1, name: prepared.tournament.name })).toBeVisible()
     await expect(page.getByText('Encerrado', { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('3 / 3 (100%)')).toBeVisible()
+    await expect(page.getByText('4 / 4 (100%)')).toBeVisible()
 
     const bracket = page.getByRole('region', { name: 'Chave de Simples Masculino' })
     await expect(bracket).toBeVisible()
     await expect(bracket.getByRole('region', { name: 'Semifinal', exact: true })).toBeVisible()
     await expect(bracket.getByRole('region', { name: 'Final', exact: true })).toBeVisible()
     // 2 semifinais + final.
-    await expect(bracket.getByRole('group')).toHaveCount(3)
+    await expect(bracket.getByRole('group')).toHaveCount(4) // 2 semifinais, a final e a disputa de 3º lugar
 
     const final = bracket.getByRole('group', { name: new RegExp(`^Final, partida 1: .*vencedor ${champion.name}$`) })
     await expect(final).toBeVisible()

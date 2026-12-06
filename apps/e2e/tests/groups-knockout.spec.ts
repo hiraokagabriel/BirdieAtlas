@@ -112,8 +112,8 @@ test.describe('grupos + eliminatória (API)', () => {
     await playWholeDraw(p.draw.id)
     await finalizeTournament(p.tournament.id)
     const regs = await api.get<{ finalPlacement: number | null }[]>(`/tournaments/categories/${p.category.id}/registrations`)
-    // Campeão, vice, dois semifinalistas (3º) e quatro eliminados nos grupos (5º: como quem cai nas quartas de uma chave de 8).
-    expect(regs.map((r) => r.finalPlacement).sort()).toEqual([1, 2, 3, 3, 5, 5, 5, 5])
+    // Campeão, vice, 3º e 4º (disputa de 3º lugar, 8 inscritos) e quatro eliminados nos grupos (5º: como quem cai nas quartas de uma chave de 8).
+    expect(regs.map((r) => r.finalPlacement).sort()).toEqual([1, 2, 3, 4, 5, 5, 5, 5])
   })
 
   test('refazer a chave apaga a eliminatória e permite nova configuração', async () => {
@@ -121,7 +121,7 @@ test.describe('grupos + eliminatória (API)', () => {
     await playWholeDraw(p.draw.id)
     await api.post(`/draws/${p.draw.id}/unpublish`) // chave publicada não é ressorteada
     const res = await api.post<{ matchCount: number }>(`/draws/${p.draw.id}/redraw`, { mode: 'random', groupCount: 4, advancePerGroup: 1 })
-    expect(res.matchCount).toBe(7) // 4 grupos de 2 (4 partidas) + eliminatória com 4 classificados (3 partidas)
+    expect(res.matchCount).toBe(8) // 4 grupos de 2 (4 partidas) + eliminatória com 4 classificados (3 partidas + disputa de 3º lugar)
     const after = await matchesOf(p.draw.id)
     expect(after.filter((m) => m.stage === 'group').every((m) => m.status === 'pending')).toBe(true)
   })

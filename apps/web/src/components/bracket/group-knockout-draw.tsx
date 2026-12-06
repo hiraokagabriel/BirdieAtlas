@@ -40,7 +40,7 @@ export function GroupKnockoutDraw({
   if (matches.length === 0) return <EmptyNotice>Nenhuma partida nesta chave.</EmptyNotice>
 
   const groupMatches = matches.filter((m) => m.stage === 'group')
-  const knockoutMatches = matches.filter((m) => m.stage === 'knockout')
+  const knockoutMatches = matches.filter((m) => m.stage === 'knockout' || m.stage === 'third_place')
   const groupKeys = [...new Set(groupMatches.map((m) => m.groupKey ?? ''))].filter(Boolean).sort()
   const groupsDone = groupMatches.length > 0 && groupMatches.every((m) => isFinishedStatus(m.status))
   const canGenerate = !!onKnockoutGenerated && knockoutMatches.length === 0

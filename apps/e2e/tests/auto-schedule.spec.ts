@@ -14,7 +14,7 @@ const MINUTE = 60_000
 let prepared: PreparedTournament
 
 test.beforeAll(async () => {
-  // 8 atletas: 4 quartas, 2 semifinais e a final (7 partidas).
+  // 8 atletas: 4 quartas, 2 semifinais, a final e a disputa de 3º lugar (8 partidas).
   prepared = await prepareTournament({ athleteCount: 8, name: `Agenda E2E ${Date.now().toString(36)}` })
 })
 
@@ -62,7 +62,7 @@ test('pré-visualiza sem gravar, aplica e a agenda respeita atletas e quadras', 
 
   // Pré-visualização: mostra a proposta por quadra e não grava nada.
   await dialog.getByRole('button', { name: 'Pré-visualizar' }).click()
-  await expect(dialog.getByText(/7 partidas planejadas/)).toBeVisible()
+  await expect(dialog.getByText(/8 partidas planejadas/)).toBeVisible()
   await expect(dialog.getByRole('columnheader', { name: 'Quadra 1' }).first()).toBeVisible()
   await expect(dialog.getByRole('columnheader', { name: 'Quadra 2' }).first()).toBeVisible()
   await expect(dialog.getByText('Quartas de final').first()).toBeVisible()
@@ -71,12 +71,12 @@ test('pré-visualiza sem gravar, aplica e a agenda respeita atletas e quadras', 
 
   // Aplicar grava os horários da proposta e nenhuma quadra.
   await dialog.getByRole('button', { name: 'Aplicar agenda' }).click()
-  await expect(dialog.getByText('Agenda aplicada: 7 partidas agendadas.')).toBeVisible()
+  await expect(dialog.getByText('Agenda aplicada: 8 partidas agendadas.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Fechar', exact: true }).click()
   await expect(dialog).toBeHidden()
 
   const scheduled = await listMatches(prepared.draw.id)
-  expect(scheduled).toHaveLength(7)
+  expect(scheduled).toHaveLength(8)
   for (const match of scheduled) expect(match.scheduledAt, `partida ${match.id}`).not.toBeNull()
   assertNoAthleteConflicts(scheduled)
   expect(scheduled.every((m) => m.courtNumber === null)).toBe(true)
@@ -110,9 +110,9 @@ test('com tudo agendado, uma nova pré-visualização não tem partidas para pla
   // «Reagendar» refaz a agenda e a regra continua valendo.
   await dialog.getByLabel(/Reagendar partidas já agendadas/).check()
   await dialog.getByRole('button', { name: 'Pré-visualizar' }).click()
-  await expect(dialog.getByText(/7 partidas planejadas/)).toBeVisible()
+  await expect(dialog.getByText(/8 partidas planejadas/)).toBeVisible()
   await dialog.getByRole('button', { name: 'Aplicar agenda' }).click()
-  await expect(dialog.getByText('Agenda aplicada: 7 partidas agendadas.')).toBeVisible()
+  await expect(dialog.getByText('Agenda aplicada: 8 partidas agendadas.')).toBeVisible()
   const rescheduled = await listMatches(prepared.draw.id)
   expect(rescheduled.every((m) => m.courtNumber === null)).toBe(true)
 })

@@ -106,7 +106,7 @@ test.describe('torneio amistoso', () => {
     await completeTournament(p)
 
     const regs = await api.get<{ finalPlacement: number | null }[]>(`/tournaments/categories/${p.category.id}/registrations`)
-    expect(regs.map((r) => r.finalPlacement).sort()).toEqual([1, 2, 3, 3])
+    expect(regs.map((r) => r.finalPlacement).sort()).toEqual([1, 2, 3, 4])
 
     const award = await apiCall<{ code: string }>('POST', `/tournaments/${p.tournament.id}/award-points`)
     expect(award.status).toBe(422)
