@@ -13,7 +13,7 @@ import {
   buildSwissRoundDefs, computeSwissStandings, pairFirstRound, pairKey, pairSwissRound, planSwiss, swissProgress,
 } from '../domain/swiss.js'
 import {
-  buildGroupKnockoutDefs, buildGroupMatchDefs, buildKnockoutMatchDefs, computeGroupStandings, distributeToGroups, groupLetter, pickQualifiers,
+  buildGroupKnockoutDefs, buildGroupMatchDefs, computeGroupStandings, distributeToGroups, groupLetter,
   planGroups, planGroupSlots, type GroupConfig, type SlotSource,
 } from '../domain/groups.js'
 import { awardTournamentPoints } from '../services/ranking-engine.js'
@@ -21,6 +21,7 @@ import { selectRegistrations } from '../db/registrations.js'
 import { publicRegistrations } from './registrations.js'
 import { compareCategoriesForPublication } from '../domain/bracket-order.js'
 import { findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE, type Executor } from '../services/match-result.js'
+import { fillGroupSlots } from '../services/knockout-slots.js'
 import { loadCourtsState } from '../services/courts.js'
 import { selectOpenQualifierSlots } from '../db/qualifier-slots.js'
 import { syncQualifierSlots } from '../services/qualifier-slots.js'
@@ -352,25 +353,21 @@ export async function drawsRoutes(app: FastifyInstance) {
     if (drawMatches.some((m) => m.stage === 'knockout')) {
       return { status: 409, body: { error: 'A eliminatória já foi gerada.', code: 'KNOCKOUT_ALREADY_GENERATED' } }
     }
-    const pending = drawMatches.filter((m) => !['completed', 'walkover', 'retired'].includes(m.status) && m.registration1Id && m.registration2Id)
-    if (pending.length > 0) {
-      return { status: 409, body: {
-        error: `Ainda há ${pending.length} partida(s) da fase de grupos sem resultado.`,
-        code: 'GROUPS_NOT_FINISHED',
-        details: { pending: pending.length },
-      } }
+    // Chave sorteada antes de a eliminatória nascer com o sorteio: cria as vagas vazias (grupo + colocação), sem mexer
+    // nos grupos, e preenche já as dos grupos terminados. Os números de rodada dos grupos já deixam espaço para ela.
+    const groupMatches = drawMatches.filter((m) => m.stage === 'group')
+    const groupKeys = [...new Set(groupMatches.map((m) => m.groupKey).filter((k): k is string => !!k))].sort()
+    if (groupKeys.length === 0) return { status: 409, body: { error: 'A chave não tem partidas de grupos. Sorteie de novo.', code: 'MISSING_GROUP_CONFIG' } }
+    const entryCount = new Set(groupMatches.flatMap((m) => [m.registration1Id, m.registration2Id]).filter((v): v is string => v !== null)).size
+    const { slots } = planGroupSlots(groupKeys, config.advancePerGroup)
+    const defs = buildGroupKnockoutDefs(drawId, slots, { thirdPlace: hasThirdPlaceMatch(entryCount) })
+    if (Math.min(...groupMatches.map((m) => m.round)) <= Math.max(...defs.map((d) => d.round))) {
+      return { status: 409, body: { error: 'As rodadas dos grupos não deixam espaço para a eliminatória. Sorteie de novo.', code: 'GROUP_ROUNDS_CONFLICT' } }
     }
-
-    const setRows = await tx.select().from(matchResults).where(inArray(matchResults.matchId, drawMatches.map((m) => m.id)))
-    const setsByMatchId = new Map<string, { score1: number; score2: number }[]>()
-    for (const s of setRows) setsByMatchId.set(s.matchId, [...(setsByMatchId.get(s.matchId) ?? []), s])
-
-    const qualifiers = pickQualifiers(computeGroupStandings(drawMatches, setsByMatchId), config.advancePerGroup)
-    if (qualifiers.length < 2) return { status: 409, body: { error: 'Classificados insuficientes para a eliminatória.', code: 'NOT_ENOUGH_QUALIFIERS' } }
-
-    const defs = buildKnockoutMatchDefs(drawId, qualifiers)
     await tx.insert(matches).values(defs)
-    return { status: 201, body: { matchCount: defs.length, qualifiers: qualifiers.length } }
+    let filled = 0
+    for (const key of groupKeys) filled += (await fillGroupSlots(tx, drawId, key)).length
+    return { status: 201, body: { matchCount: defs.length, filledMatches: filled } }
     })
     return reply.status(result.status).send(result.body)
   })
