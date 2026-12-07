@@ -6,9 +6,11 @@ import {
   effectiveWinner,
   indexEntries,
   isByeMatch,
+  isSourceBye,
   matchAriaLabel,
   matchWinner,
   roundTitle,
+  slotLabel,
   statusChip,
   type BracketEntry,
   type BracketMatch,
@@ -107,6 +109,15 @@ describe('describeSlot', () => {
     expect(describeSlot('r2', entries, false)).toMatchObject({ kind: 'athlete', label: 'Bia / Cris' })
     expect(describeSlot(null, entries, true)).toEqual({ kind: 'bye' })
     expect(describeSlot(null, entries, false)).toEqual({ kind: 'tbd' })
+  })
+
+  it('vaga de grupo mostra de onde vem, e o W.O. de grupo é reconhecido', () => {
+    expect(slotLabel(describeSlot(null, entries, false, { groupKey: 'A', rank: 1 }))).toBe('1º do Grupo A')
+    expect(slotLabel(describeSlot(null, entries, false))).toBe('A definir')
+    const bye = m('b', 3, 1, { status: 'walkover', slot1Source: { groupKey: 'A', rank: 1 } })
+    expect(isSourceBye(bye)).toBe(true)
+    expect(isSourceBye({ ...bye, slot2Source: { groupKey: 'B', rank: 2 } })).toBe(false)
+    expect(isSourceBye({ ...bye, status: 'pending' })).toBe(false)
   })
 
   it('não quebra com inscrição desconhecida', () => {

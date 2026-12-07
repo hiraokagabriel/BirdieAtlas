@@ -7,7 +7,10 @@ import { ErrorNotice, EmptyNotice } from '@/components/public/notices'
 import { ApiError, apiFetch } from '@/lib/api'
 import { describeSlot, indexEntries, slotLabel, type BracketEntry, type BracketMatch, type SetScore } from '@/lib/bracket'
 import type { LiveMatch } from '@/lib/live'
+import { Button } from '@/components/ui/button'
 import { BracketTree } from './bracket-tree'
+import { KnockoutByesDialog } from './knockout-byes-dialog'
+import { KnockoutEditorDialog } from './knockout-editor-dialog'
 import { MatchRounds } from './match-rounds'
 import { StandingsTable } from './standings-table'
 import { useStandings } from './use-standings'
@@ -36,6 +39,8 @@ export function GroupKnockoutDraw({
   const nameOf = (regId: string) => slotLabel(describeSlot(regId, entryIndex, false))
   const [generating, setGenerating] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
+  const [byesOpen, setByesOpen] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(false)
 
   if (matches.length === 0) return <EmptyNotice>Nenhuma partida nesta chave.</EmptyNotice>
 
@@ -43,6 +48,13 @@ export function GroupKnockoutDraw({
   const knockoutMatches = matches.filter((m) => m.stage === 'knockout' || m.stage === 'third_place')
   const groupKeys = [...new Set(groupMatches.map((m) => m.groupKey ?? ''))].filter(Boolean).sort()
   const canGenerate = !!onKnockoutGenerated && knockoutMatches.length === 0
+  // W.O. só muda antes de a eliminatória começar (a API recusa depois): sem inscritos, horário ou quadra.
+  const treeMatches = knockoutMatches.filter((m) => m.stage === 'knockout')
+  const firstRoundNo = Math.max(0, ...treeMatches.map((m) => m.round))
+  const firstRound = treeMatches.filter((m) => m.round === firstRoundNo)
+  const canEdit = !!onKnockoutGenerated && firstRound.length > 1 &&
+    treeMatches.every((m) => !m.registration1Id && !m.registration2Id && !m.scheduledAt && m.courtNumber == null && m.status !== 'completed' && m.status !== 'in_progress' && m.status !== 'retired')
+  const canChangeByes = canEdit && firstRound.some((m) => m.status === 'walkover')
 
   async function generateKnockout() {
     setGenerating(true)
@@ -94,6 +106,29 @@ export function GroupKnockoutDraw({
 
       <section className="space-y-4">
         <h3 className="text-lg font-semibold">Eliminatória</h3>
+        {canEdit && (
+          <div className="flex flex-wrap gap-2">
+            {canChangeByes && <Button variant="outline" size="sm" onClick={() => setByesOpen(true)}>Alterar W.O.</Button>}
+            <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>Editar chave manualmente</Button>
+            {editorOpen && (
+              <KnockoutEditorDialog
+                drawId={drawId}
+                firstRound={firstRound}
+                onClose={() => setEditorOpen(false)}
+                onChanged={() => onKnockoutGenerated?.()}
+              />
+            )}
+            {byesOpen && (
+              <KnockoutByesDialog
+                drawId={drawId}
+                firstRound={firstRound}
+                open
+                onClose={() => setByesOpen(false)}
+                onChanged={() => onKnockoutGenerated?.()}
+              />
+            )}
+          </div>
+        )}
         {knockoutMatches.length > 0 ? (
           <BracketTree
             matches={knockoutMatches}

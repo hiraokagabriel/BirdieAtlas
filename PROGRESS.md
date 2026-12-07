@@ -10,6 +10,7 @@
 
 Tudo mesclado até #146; abertos só #137 e #138 (landing L1 e L2, o #138 empilhado no #137); CI e Deploy verdes na `main`. Abaixo, só o que falta.
 
+- **Agenda sem horário e edição da eliminatória (07/12/2026, branch `feat/agenda-sem-horario-e-edicao-chave`):** `listOnly` na agenda automática lista as partidas pendentes só das categorias sem horário, sem gravar (caixa "Só listar as partidas, sem horário" no diálogo). Eliminatória de grupos: vagas mostram "1º do Grupo A" no lugar de "A definir" e o W.O. mostra BYE; `PUT /draws/:drawId/knockout/byes` ("Alterar W.O.") e `PUT /draws/:drawId/knockout/layout` ("Editar chave manualmente": botão de liberar, selects por lado, confirmação com antes riscado e depois), só antes de a eliminatória ter vaga, horário ou quadra. Sem migration. Pendente: conferir no navegador e criar E2E; edição manual só existe para grupos + eliminatória.
 - **Filtros da agenda (04/12/2026):** busca por atleta, disciplina, categoria, situação, dia, horário, quadra, atalhos "Sem horário", "Próximas 2 h" e "Conflitos" (admin), filtros na URL (`lib/schedule-filters.ts`). O histórico está nas tabelas e no `git log`.
 
 - **Remoção de horários em lote (05/12/2026, branch `feat/agenda-remocao-em-lote`):** caixa de seleção por partida pendente com horário, "Selecionar as filtradas" e "Remover horários (N)" na Agenda do admin; `POST /tournaments/:id/schedule/clear` (só pendentes; ao vivo e encerradas em `skipped`). Filtrar por categoria e selecionar apaga os horários só dela. Sem migration.

@@ -47,6 +47,11 @@ export const autoScheduleBodySchema = z
      */
     roundStarts: z.record(z.string().trim().min(1), z.array(z.string().regex(TIME_OF_DAY, "Use o formato HH:mm.").nullable()).max(64)).default({}),
     dryRun: z.boolean().default(true),
+    /**
+     * Só lista, sem horário nem quadra, as partidas pendentes das categorias que ainda não têm nenhuma partida
+     * com horário (para conferência e montagem manual). Nunca grava, com ou sem `dryRun`.
+     */
+    listOnly: z.boolean().optional(),
   })
   .superRefine((body, ctx) => {
     body.breaks.forEach((b, i) => {
