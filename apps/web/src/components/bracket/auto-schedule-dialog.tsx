@@ -37,7 +37,7 @@ function initialForm(defaultStartDate?: string): AutoScheduleForm {
   const day = defaultStartDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultStartDate) ? defaultStartDate : null
   const today = new Date()
   const fallback = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', semifinalMinutes: '', finalMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {} }
+  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', semifinalMinutes: '', finalMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {}, listOnly: false }
 }
 
 function matchLabel(a: { participant1: string | null; participant2: string | null }): string {
@@ -151,7 +151,8 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
       <p id={`auto-schedule-${field}-error`} className="text-xs text-destructive">{errors[field]}</p>
     ) : null
 
-  const canApply = preview !== null && preview.assignments.length > 0 && applied === null
+  const listing = preview?.untimed !== undefined
+  const canApply = preview !== null && !listing && preview.assignments.length > 0 && applied === null
 
   return (
     <Dialog open={open} onOpenChange={(value) => !value && handleClose()}>
@@ -338,6 +339,19 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
               Reagendar partidas já agendadas (as em andamento e as encerradas nunca mudam)
             </Label>
           </div>
+          <div className="sm:col-span-2 lg:col-span-4 flex items-center gap-2">
+            <input
+              id="auto-schedule-list-only"
+              type="checkbox"
+              className="size-4 rounded accent-primary"
+              checked={form.listOnly}
+              onChange={(e) => update('listOnly', e.target.checked)}
+              disabled={busy || applied !== null}
+            />
+            <Label htmlFor="auto-schedule-list-only" className="font-normal">
+              Só listar as partidas, sem horário, para montar à mão (apenas categorias sem horário marcado; nada é gravado)
+            </Label>
+          </div>
           <div className="sm:col-span-2 lg:col-span-4 space-y-3 rounded-lg border border-border p-3">
             <div className="flex items-center gap-2">
               <input
@@ -417,11 +431,17 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
 
           {preview && (
             <div className="space-y-4">
-              <p className="text-sm font-medium">
-                {preview.summary.planned} {preview.summary.planned === 1 ? 'partida planejada' : 'partidas planejadas'}
-                {days.length > 0 && <> em {days.length} {days.length === 1 ? 'dia' : 'dias'}</>}
-                {preview.summary.unscheduled > 0 && <>, {preview.summary.unscheduled} sem horário</>}
-              </p>
+              {preview.untimed ? (
+                <p className="text-sm font-medium">
+                  {preview.untimed.length} {preview.untimed.length === 1 ? 'partida sem horário' : 'partidas sem horário'}, na ordem de jogo
+                </p>
+              ) : (
+                <p className="text-sm font-medium">
+                  {preview.summary.planned} {preview.summary.planned === 1 ? 'partida planejada' : 'partidas planejadas'}
+                  {days.length > 0 && <> em {days.length} {days.length === 1 ? 'dia' : 'dias'}</>}
+                  {preview.summary.unscheduled > 0 && <>, {preview.summary.unscheduled} sem horário</>}
+                </p>
+              )}
 
               {preview.warnings.length > 0 && (
                 <ul className="space-y-1 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
@@ -434,7 +454,26 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
                 </ul>
               )}
 
-              {preview.assignments.length === 0 && preview.unscheduled.length === 0 && (
+              {preview.untimed && (
+                preview.untimed.length === 0 ? (
+                  <div className="rounded-xl border border-border p-8 text-center text-muted-foreground">
+                    <CalendarCheck className="w-8 h-8 mx-auto mb-3 opacity-30" aria-hidden="true" />
+                    <p className="font-medium">Nenhuma partida para listar</p>
+                    <p className="text-sm">Só entram categorias sem nenhum horário marcado.</p>
+                  </div>
+                ) : (
+                  <ol className="divide-y divide-border rounded-xl border border-border">
+                    {preview.untimed.map((item) => (
+                      <li key={item.matchId} className="px-4 py-3 text-sm">
+                        <p className="font-medium">{item.categoryName} · {item.roundLabel}</p>
+                        <p className="text-muted-foreground">{matchLabel(item)}</p>
+                      </li>
+                    ))}
+                  </ol>
+                )
+              )}
+
+              {!preview.untimed && preview.assignments.length === 0 && preview.unscheduled.length === 0 && (
                 <div className="rounded-xl border border-border p-8 text-center text-muted-foreground">
                   <CalendarCheck className="w-8 h-8 mx-auto mb-3 opacity-30" aria-hidden="true" />
                   <p className="font-medium">Nenhuma partida para agendar</p>

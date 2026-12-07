@@ -28,6 +28,8 @@ export interface AutoScheduleForm {
   advanced: boolean
   /** Início de cada rodada por categoria ("HH:mm", vazio = sem exigência); posição 0 = rodada 1 (a primeira jogada). */
   roundStarts: Record<string, string[]>
+  /** Só lista as partidas das categorias sem horário, sem horário nem quadra, para montar à mão. Nunca grava. */
+  listOnly: boolean
 }
 
 export type AutoScheduleField = 'courts' | 'startAt' | 'matchMinutes' | 'restMinutes' | 'dayStartsAt' | 'dayEndsAt' | 'groupsMinutes' | 'knockoutMinutes' | 'semifinalMinutes' | 'finalMinutes' | 'breakStart' | 'breakEnd'
@@ -48,6 +50,7 @@ export interface AutoScheduleRequest {
   categoryIds?: string[]
   roundStarts?: Record<string, (string | null)[]>
   dryRun: boolean
+  listOnly?: boolean
 }
 
 export interface AutoScheduleItem {
@@ -79,6 +82,8 @@ export interface AutoScheduleResponse {
   assignments: AutoScheduleAssignment[]
   unscheduled: AutoScheduleUnscheduled[]
   warnings: string[]
+  /** Só com `listOnly`: partidas de categorias sem horário, na ordem de jogo. */
+  untimed?: AutoScheduleItem[]
 }
 
 const INTEGER = /^\d+$/
@@ -164,6 +169,7 @@ export function buildAutoScheduleRequest(form: AutoScheduleForm, dryRun: boolean
     ...(form.categoryIds.length ? { categoryIds: form.categoryIds } : {}),
     ...roundStartsOf(form),
     dryRun,
+    ...(form.listOnly ? { listOnly: true } : {}),
   }
 }
 

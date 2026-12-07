@@ -44,6 +44,8 @@ interface AutoSchedulePayload {
   assignments: AutoScheduleAssignment[]
   unscheduled: AutoScheduleUnscheduled[]
   warnings: string[]
+  /** Só com `listOnly`: partidas pendentes de categorias sem horário, na ordem de jogo. */
+  untimed?: SchedulePreviewMatch[]
 }
 
 export type Outcome =
@@ -190,24 +192,6 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
     return time ? startDayMs + parseTimeOfDay(time)! * 60_000 : undefined
   }
 
-  const result = planSchedule({
-    matches: scheduleMatches,
-    athletesByRegistrationId,
-    courts: body.courts,
-    startAt: new Date(body.startAt),
-    matchMinutes: body.matchMinutes,
-    restMinutes: body.restMinutes,
-    reschedule: body.reschedule,
-    dayStartsAt: body.dayStartsAt,
-    dayEndsAt: body.dayEndsAt,
-    utcOffsetMinutes: utcOffsetMinutesFromIso(body.startAt),
-    durationOf,
-    breaks: body.breaks.map((b) => ({ startMin: parseTimeOfDay(b.start)!, endMin: parseTimeOfDay(b.end)! })),
-    courtsOf,
-    notBefore,
-    ...(only ? { only } : {}),
-  })
-
   const categoryByDraw = new Map(activeDraws.map((d) => [d.id, categories.find((c) => c.id === d.categoryId)!]))
   const matchById = new Map(matchRows.map((m) => [m.id, m]))
   const describe = (matchId: string): SchedulePreviewMatch => {
@@ -226,6 +210,47 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
       participant2: participantName(match.registration2Id),
     }
   }
+
+  if (body.listOnly) {
+    // Só categorias sem nenhum horário marcado: o que já tem horário não entra nem é tocado. Nada é gravado.
+    const timedDraws = new Set(matchRows.filter((m) => m.scheduledAt !== null).map((m) => m.drawId))
+    const warnings = activeDraws
+      .filter((d) => timedDraws.has(d.id) && (!body.categoryIds || body.categoryIds.includes(d.categoryId)))
+      .map((d) => `${categoryById.get(d.categoryId)!.name}: ignorada, já tem partidas com horário marcado.`)
+    const listed = scheduleMatches
+      .filter((m) => m.status === 'pending' && !timedDraws.has(m.drawId) && (!only || only.has(m.id)))
+      .sort((a, b) =>
+        categoryOfDraw.get(a.drawId)!.name.localeCompare(categoryOfDraw.get(b.drawId)!.name) ||
+        (ordinalOf.get(a.id) ?? 1) - (ordinalOf.get(b.id) ?? 1) || a.position - b.position)
+    const { dryRun, ...params } = body
+    return {
+      ok: true,
+      payload: {
+        dryRun, applied: false, params,
+        summary: { planned: 0, unscheduled: 0 },
+        assignments: [], unscheduled: [], warnings,
+        untimed: listed.map((m) => describe(m.id)),
+      },
+    }
+  }
+
+  const result = planSchedule({
+    matches: scheduleMatches,
+    athletesByRegistrationId,
+    courts: body.courts,
+    startAt: new Date(body.startAt),
+    matchMinutes: body.matchMinutes,
+    restMinutes: body.restMinutes,
+    reschedule: body.reschedule,
+    dayStartsAt: body.dayStartsAt,
+    dayEndsAt: body.dayEndsAt,
+    utcOffsetMinutes: utcOffsetMinutesFromIso(body.startAt),
+    durationOf,
+    breaks: body.breaks.map((b) => ({ startMin: parseTimeOfDay(b.start)!, endMin: parseTimeOfDay(b.end)! })),
+    courtsOf,
+    notBefore,
+    ...(only ? { only } : {}),
+  })
 
   if (!body.dryRun) {
     // A agenda grava só o horário estimado; a quadra vem quando a mesa chama a partida (routes/courts.ts).

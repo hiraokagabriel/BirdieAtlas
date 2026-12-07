@@ -25,7 +25,7 @@ export async function scheduleRoutes(app: FastifyInstance) {
 
     // Aplicar lê, planeja e grava na mesma transação, com o torneio travado: a agenda proposta
     // sai do mesmo estado que é gravado, e uma mudança de status concorrente espera ou é recusada.
-    const outcome = body.dryRun
+    const outcome = body.dryRun || body.listOnly
       ? await runAutoSchedule(db, id, body, { lock: false })
       : await db.transaction((tx) => runAutoSchedule(tx, id, body, { lock: true }))
 
