@@ -16,6 +16,16 @@ export type BracketMatch = {
   /** Grupos + eliminatória: letra do grupo e fase ('group' | 'knockout'). */
   groupKey?: string | null
   stage?: string | null
+  /** Eliminatória de grupos: de onde vem a vaga enquanto o lado está vazio (colocação e letra do grupo). */
+  slot1Source?: SlotSource | null
+  slot2Source?: SlotSource | null
+}
+
+export type SlotSource = { groupKey: string; rank: number }
+
+/** "1º do Grupo A". */
+export function sourceLabel(source: SlotSource): string {
+  return `${source.rank}º do Grupo ${source.groupKey}`
 }
 
 export type BracketEntry = {
@@ -125,7 +135,8 @@ export type SlotAthlete = { id: string | null; name: string }
 
 export type SlotView =
   | { kind: 'athlete'; regId: string; seed: number | null; athletes: SlotAthlete[]; label: string }
-  | { kind: 'tbd' }
+  /** `label`: de onde vem a vaga ("1º do Grupo A"); sem ele, "A definir". */
+  | { kind: 'tbd'; label?: string }
   | { kind: 'bye' }
 
 export function indexEntries(entries: readonly BracketEntry[]): Map<string, BracketEntry> {
@@ -133,8 +144,8 @@ export function indexEntries(entries: readonly BracketEntry[]): Map<string, Brac
 }
 
 /** Descreve um slot: atleta/dupla, "a definir" (vencedor ainda não chegou) ou BYE. */
-export function describeSlot(regId: string | null, entries: ReadonlyMap<string, BracketEntry>, isBye: boolean): SlotView {
-  if (!regId) return isBye ? { kind: 'bye' } : { kind: 'tbd' }
+export function describeSlot(regId: string | null, entries: ReadonlyMap<string, BracketEntry>, isBye: boolean, source?: SlotSource | null): SlotView {
+  if (!regId) return isBye ? { kind: 'bye' } : source ? { kind: 'tbd', label: sourceLabel(source) } : { kind: 'tbd' }
   const entry = entries.get(regId)
   const athletes: SlotAthlete[] = []
   if (entry) {
@@ -154,7 +165,12 @@ export function describeSlot(regId: string | null, entries: ReadonlyMap<string, 
 
 export function slotLabel(slot: SlotView): string {
   if (slot.kind === 'athlete') return slot.label
-  return slot.kind === 'bye' ? 'BYE' : 'A definir'
+  return slot.kind === 'bye' ? 'BYE' : (slot.label ?? 'A definir')
+}
+
+/** Eliminatória de grupos: W.O. ainda sem inscrições, em que um único lado tem origem de vaga. */
+export function isSourceBye(match: BracketMatch): boolean {
+  return match.status === 'walkover' && !match.registration1Id && !match.registration2Id && !!match.slot1Source !== !!match.slot2Source
 }
 
 export type StatusChip = { key: 'scheduled' | 'waiting' | 'live' | 'done' | 'walkover' | 'retired' | 'bye'; label: string }
@@ -192,7 +208,7 @@ export function matchAriaLabel(
     const advancing = slot1.kind === 'athlete' ? slot1 : slot2
     return `${head}: ${slotLabel(advancing)} avança por BYE`
   }
-  const spoken = (slot: SlotView) => (slot.kind === 'tbd' ? 'a definir' : slotLabel(slot))
+  const spoken = (slot: SlotView) => (slot.kind === 'tbd' && !slot.label ? 'a definir' : slotLabel(slot))
   const base = `${head}: ${spoken(slot1)} contra ${spoken(slot2)}`
   if (winner === null) return base
   return `${base}, vencedor ${slotLabel(winner === 1 ? slot1 : slot2)}`

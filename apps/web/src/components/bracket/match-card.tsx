@@ -9,6 +9,7 @@ import {
   effectiveWinner,
   formatMatchTime,
   isByeMatch,
+  isSourceBye,
   matchAriaLabel,
   statusChip,
   type BracketEntry,
@@ -58,7 +59,7 @@ export type MatchCardProps = {
 function ParticipantName({ slot, link }: { slot: SlotView; link: boolean }) {
   const perfil = useProfileSlug()
   if (slot.kind === 'bye') return <span className="truncate text-sm italic">BYE</span>
-  if (slot.kind === 'tbd') return <span className="truncate text-sm italic">A definir</span>
+  if (slot.kind === 'tbd') return <span className="truncate text-sm italic">{slot.label ?? 'A definir'}</span>
   if (slot.athletes.length === 1 && slot.athletes[0].id === null && slot.athletes[0].name !== 'Participante') {
     return (
       <span className="min-w-0 text-sm leading-tight">
@@ -150,8 +151,10 @@ function SlotRow({
 
 export function MatchCard({ match, title, maxRound, entries, sets, onSelect, linkAthletes = false, live }: MatchCardProps) {
   const bye = isByeMatch(match, maxRound)
-  const slot1 = describeSlot(match.registration1Id, entries, bye)
-  const slot2 = describeSlot(match.registration2Id, entries, bye)
+  // W.O. da eliminatória de grupos ainda sem inscritos: o lado sem origem de vaga é o BYE.
+  const sourceBye = isSourceBye(match)
+  const slot1 = describeSlot(match.registration1Id, entries, bye || (sourceBye && !match.slot1Source), match.slot1Source)
+  const slot2 = describeSlot(match.registration2Id, entries, bye || (sourceBye && !match.slot2Source), match.slot2Source)
   const winner = effectiveWinner(match, sets, bye)
   const chip = statusChip(match, bye)
   const when = formatMatchTime(match.scheduledAt)

@@ -22,6 +22,7 @@ import { publicRegistrations } from './registrations.js'
 import { compareCategoriesForPublication } from '../domain/bracket-order.js'
 import { findOwnerTournament, isTournamentLocked, saveMatchResult, TOURNAMENT_LOCKED_MESSAGE, type Executor } from '../services/match-result.js'
 import { fillGroupSlots } from '../services/knockout-slots.js'
+import { changeKnockoutByes, changeKnockoutLayout, knockoutByesBodySchema, knockoutLayoutBodySchema } from '../services/knockout-byes.js'
 import { loadCourtsState } from '../services/courts.js'
 import { selectOpenQualifierSlots } from '../db/qualifier-slots.js'
 import { syncQualifierSlots } from '../services/qualifier-slots.js'
@@ -369,6 +370,22 @@ export async function drawsRoutes(app: FastifyInstance) {
     for (const key of groupKeys) filled += (await fillGroupSlots(tx, drawId, key)).length
     return { status: 201, body: { matchCount: defs.length, filledMatches: filled } }
     })
+    return reply.status(result.status).send(result.body)
+  })
+
+  // Muda quais partidas da primeira fase da eliminatória ficam com W.O. (escrita: o guard global exige admin).
+  app.put('/draws/:drawId/knockout/byes', async (request, reply) => {
+    const { drawId } = drawIdParams.parse(request.params)
+    const body = knockoutByesBodySchema.parse(request.body)
+    const result = await db.transaction((tx) => changeKnockoutByes(tx, drawId, body.byePositions))
+    return reply.status(result.status).send(result.body)
+  })
+
+  // Edição manual da primeira fase da eliminatória: a vaga de cada lado (escrita: o guard global exige admin).
+  app.put('/draws/:drawId/knockout/layout', async (request, reply) => {
+    const { drawId } = drawIdParams.parse(request.params)
+    const body = knockoutLayoutBodySchema.parse(request.body)
+    const result = await db.transaction((tx) => changeKnockoutLayout(tx, drawId, body.slots))
     return reply.status(result.status).send(result.body)
   })
 
