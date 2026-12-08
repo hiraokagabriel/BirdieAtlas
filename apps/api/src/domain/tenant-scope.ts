@@ -33,7 +33,7 @@ const ID_BY_FIRST_SEGMENT: Record<string, ResourceKind> = {
 
 /** Parâmetros que não identificam recurso com dono (o slug é resolvido no handler, dentro do tenant). */
 // linkId: vínculo tem dois donos; o handler filtra por pai ou filho.
-const IGNORED_PARAMS = new Set(['slug', 'clubSlug', 'linkId'])
+const IGNORED_PARAMS = new Set(['slug', 'clubSlug', 'linkId', 'snapshotId'])
 
 /** Rotas sem tenant: o próprio diretório de tenants, saúde, sessões e o modo de desenvolvimento. */
 export function isGlobalRoute(routeUrl: string): boolean {

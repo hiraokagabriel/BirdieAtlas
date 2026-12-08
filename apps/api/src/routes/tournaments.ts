@@ -33,6 +33,8 @@ import { qualifierLabels } from '../db/qualifier-slots.js'
 import { syncQualifierSlots } from '../services/qualifier-slots.js'
 import { isTournamentLocked } from '../services/match-result.js'
 import { selectRegistrations } from '../db/registrations.js'
+import { isAdminRequest } from '../middleware/admin-guard.js'
+import { createSnapshot, deleteSnapshot, duplicateTournament, importFromTournament, listSnapshots, restoreSnapshot, type CopyOutcome } from '../services/tournament-copy.js'
 import { acceptedChildTenantIds } from '../services/tenant-links.js'
 import { paginate } from '../domain/pagination.js'
 import { computeDrawPlacements, DRAW_FORMATS } from '../domain/placements.js'
@@ -66,6 +68,8 @@ const createTournamentSchema = z.object({
   endDate: z.string().date(),
   registrationDeadline: z.string().date().nullable().optional(),
   courtCount: courtCountSchema.optional(),
+  /** Oculto do portal público (só o admin vê). */
+  hidden: z.boolean().optional(),
 })
 
 const categoryFieldsSchema = z.object({
@@ -105,6 +109,8 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     const where = and(
       tenantFilter,
       isNull(tournaments.deletedAt),
+      // Oculto: só o admin vê.
+      isAdminRequest(request) ? undefined : eq(tournaments.hidden, false),
       query.public === 'true' ? ne(tournaments.status, 'draft') : undefined,
       query.status ? eq(tournaments.status, query.status) : undefined,
     )
@@ -125,7 +131,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
   app.get('/tournaments/by-slug/:slug', async (request, reply) => {
     const { slug } = request.params as { slug: string }
     const [t] = await db.select().from(tournaments).where(and(eq(tournaments.slug, slug), eq(tournaments.tenantId, requestTenantId(request)), isNull(tournaments.deletedAt)))
-    if (!t) return reply.status(404).send({ error: 'Tournament not found' })
+    if (!t || (t.hidden && !isAdminRequest(request))) return reply.status(404).send({ error: 'Tournament not found' })
     // Parâmetros internos da agenda automática: não vão para a resposta pública.
     const publicTournament = { ...t, lastScheduleParams: undefined }
     return publicTournament
@@ -459,6 +465,46 @@ export async function tournamentsRoutes(app: FastifyInstance) {
       refreshParentRankings(request, t.tenantId)
     }
     return t
+  })
+
+  // Pontos de restauração, cópia e importação (admin: o guard exige modo admin nas escritas e em GET .../snapshots).
+  const send = <T,>(reply: import('fastify').FastifyReply, outcome: CopyOutcome<T>, status = 200) =>
+    outcome.ok ? reply.status(status).send(outcome.value) : reply.status(outcome.status).send({ error: outcome.error, code: outcome.code })
+
+  app.get('/tournaments/:id/snapshots', async (request) => {
+    const { id } = request.params as { id: string }
+    return { data: await listSnapshots(db, id) }
+  })
+
+  app.post('/tournaments/:id/snapshots', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const body = z.object({ label: z.string().trim().max(120).optional() }).parse(request.body ?? {})
+    return send(reply, await db.transaction((tx) => createSnapshot(tx, id, body.label)), 201)
+  })
+
+  app.delete('/tournaments/:id/snapshots/:snapshotId', async (request, reply) => {
+    const { id, snapshotId } = request.params as { id: string; snapshotId: string }
+    const outcome = await db.transaction((tx) => deleteSnapshot(tx, id, snapshotId))
+    return outcome.ok ? reply.status(204).send() : send(reply, outcome)
+  })
+
+  app.post('/tournaments/:id/snapshots/:snapshotId/restore', async (request, reply) => {
+    const { id, snapshotId } = request.params as { id: string; snapshotId: string }
+    return send(reply, await db.transaction((tx) => restoreSnapshot(tx, id, snapshotId)))
+  })
+
+  // Cópia independente (oculta do público) para testar sorteios e mudanças sem tocar no original.
+  app.post('/tournaments/:id/duplicate', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const body = z.object({ name: z.string().trim().min(1).max(160).optional() }).parse(request.body ?? {})
+    return send(reply, await db.transaction((tx) => duplicateTournament(tx, id, body.name)), 201)
+  })
+
+  // Traz para este torneio o conteúdo de outro (em geral uma cópia testada); o estado atual vira ponto de restauração.
+  app.post('/tournaments/:id/import-from', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const body = z.object({ sourceTournamentId: z.string().min(1) }).parse(request.body)
+    return send(reply, await db.transaction((tx) => importFromTournament(tx, id, body.sourceTournamentId)))
   })
 
   // Transições simples do ciclo de vida. Encerrar e reabrir têm endpoints próprios (finalize/reopen).
