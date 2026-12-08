@@ -37,14 +37,29 @@ function useClubNames() {
   })
 }
 
+const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+/** Atletas das inscrições do torneio (sem repetir, sem recusadas), filtrados pelo texto buscado. */
+function tournamentAthletes(registrations: readonly RegistrationResponse[], search: string) {
+  const term = fold(search.trim())
+  const seen = new Map<string, { id: string; name: string; clubName: string | null }>()
+  for (const r of registrations) {
+    if (r.status === 'rejected') continue
+    seen.set(r.athleteId, { id: r.athleteId, name: r.athleteName ?? r.athleteId, clubName: r.athleteClub })
+    if (r.athlete2Id) seen.set(r.athlete2Id, { id: r.athlete2Id, name: r.athlete2Name ?? r.athlete2Id, clubName: r.athlete2Club })
+  }
+  return [...seen.values()].filter((a) => !term || fold(a.name).includes(term)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+}
+
 interface Props {
+  tournamentId: string
   registration: RegistrationResponse
   categories: CategoryOption[]
   onClose: () => void
 }
 
 /** Edição simplificada de uma inscrição: remanejar de categoria, substituir atleta ou parceiro(a), trocar clube e cabeça de chave. */
-export function EditRegistrationForm({ registration: reg, categories, onClose }: Props) {
+export function EditRegistrationForm({ tournamentId, registration: reg, categories, onClose }: Props) {
   const queryClient = useQueryClient()
   const [categoryId, setCategoryId] = useState(reg.categoryId)
   const [athlete1, setAthlete1] = useState(reg.athleteId)
@@ -58,16 +73,33 @@ export function EditRegistrationForm({ registration: reg, categories, onClose }:
   const target = categories.find((c) => c.id === categoryId)
   const doubles = target ? isDoubles(target.discipline) : false
 
-  const { athletes, total } = useAthleteSearch(search)
+  // Avulsos entram também: no amistoso quase todo mundo é avulso.
+  const { athletes, total } = useAthleteSearch(search, undefined, { includeGuests: true })
   const clubNames = useClubNames()
 
+  // Primeiro os atletas já inscritos neste campeonato (avulsos ou cadastrados), depois o resto do banco.
+  const inTournament = useQuery({
+    queryKey: ['registrations', 'tournament-athletes', tournamentId],
+    queryFn: () => apiFetch<Paginated<RegistrationResponse>>(`/registrations/tournament/${tournamentId}?pageSize=100`),
+    staleTime: 30_000,
+  })
+  const here = tournamentAthletes(inTournament.data?.data ?? [], search)
+  const hereIds = new Set(here.map((a) => a.id))
+  const others = athletes.filter((a) => !hereIds.has(a.id)).map((a) => ({ id: a.id, label: athleteOptionLabel(a) }))
+  const hereOptions = here.map((a) => ({ id: a.id, label: athleteOptionLabel(a) }))
   // Os atletas atuais ficam disponíveis mesmo fora do resultado da busca.
-  const options = [...athletes.map((a) => ({ id: a.id, label: athleteOptionLabel(a) }))]
+  const options = [...hereOptions, ...others]
   const ensure = (id: string, name: string | null, club: string | null) => {
-    if (id && !options.some((o) => o.id === id)) options.unshift({ id, label: athleteOptionLabel({ name: name ?? id, clubName: club }) })
+    if (id && !options.some((o) => o.id === id)) hereOptions.unshift({ id, label: athleteOptionLabel({ name: name ?? id, clubName: club }) })
   }
   ensure(reg.athleteId, reg.athleteName, reg.athleteClub)
   if (reg.athlete2Id) ensure(reg.athlete2Id, reg.athlete2Name, reg.athlete2Club)
+  const renderOptions = () => (
+    <>
+      {hereOptions.length > 0 && <optgroup label="Neste campeonato">{hereOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>}
+      {others.length > 0 && <optgroup label="Outros atletas">{others.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>}
+    </>
+  )
 
   const save = useMutation({
     mutationFn: async () => {
@@ -139,7 +171,7 @@ export function EditRegistrationForm({ registration: reg, categories, onClose }:
         <Field label={doubles ? 'Atleta 1' : 'Atleta'} muted>
           {(props) => (
             <select {...props} value={athlete1} onChange={(e) => setAthlete1(e.target.value)} className={FIELD_CONTROL_CLASS}>
-              {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              {renderOptions()}
             </select>
           )}
         </Field>
@@ -148,7 +180,7 @@ export function EditRegistrationForm({ registration: reg, categories, onClose }:
             {(props) => (
               <select {...props} value={athlete2} onChange={(e) => setAthlete2(e.target.value)} className={FIELD_CONTROL_CLASS}>
                 <option value="">Selecionar...</option>
-                {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                {renderOptions()}
               </select>
             )}
           </Field>

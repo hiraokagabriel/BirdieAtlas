@@ -8,7 +8,7 @@ import { selectRegistrations } from '../db/registrations.js'
 import { checkRegistrationEligibility } from '../domain/eligibility.js'
 import { canEditRegistration } from '../domain/registration-rules.js'
 import { allocateAthleteCodes } from '../services/athlete-codes.js'
-import { GUEST_LIST_MAX_LINES, GUEST_NAME_MAX, matchGuest, parseGuestList, type GuestCandidate, type GuestListError } from '../domain/guest-list.js'
+import { GUEST_LIST_MAX_LINES, GUEST_NAME_MAX, matchAthlete, parseGuestList, type GuestCandidate, type GuestListError } from '../domain/guest-list.js'
 
 // Avulsos do torneio amistoso: o organizador cola a lista de inscritos de uma categoria e cada nome vira (ou
 // reaproveita) um atleta avulso (`athletes.guest`), inscrito e aprovado. Ver ESPECIFICACAO_COMPLETA.md,
@@ -65,6 +65,11 @@ export async function guestsRoutes(app: FastifyInstance) {
           // Só avulsos da federação do torneio: o mesmo nome em outra federação é outra pessoa.
           .where(and(eq(athletes.guest, true), eq(athletes.guestTenantId, tournament.tenantId), isNull(athletes.deletedAt)))
           .orderBy(asc(athletes.createdAt), asc(athletes.id)))
+        // Cadastrados do perfil com o mesmo nome e gênero são a mesma pessoa: o jogador usa o cadastro, não vira avulso.
+        const registered: GuestCandidate[] = (await tx.select({ id: athletes.id, name: athletes.name, gender: athletes.gender, birthYear: athletes.birthYear })
+          .from(athletes)
+          .where(and(eq(athletes.guest, false), eq(athletes.tenantId, tournament.tenantId), eq(athletes.active, true), isNull(athletes.deletedAt)))
+          .orderBy(asc(athletes.createdAt), asc(athletes.id)))
         const taking = await selectRegistrations(
           and(eq(tournamentRegistrations.categoryId, categoryId), ne(tournamentRegistrations.status, 'rejected')),
           { executor: tx },
@@ -78,11 +83,12 @@ export async function guestsRoutes(app: FastifyInstance) {
         for (const entry of parsed.entries) {
           const ids: string[] = []
           for (const player of entry.players) {
-            const found = matchGuest(candidates, player)
+            const match = matchAthlete(registered, candidates, player)
+            const found = match?.athlete
             if (found) {
               reused++
-              // Completa o ano quando o avulso ainda não tinha (melhora o desempate da próxima vez).
-              if (found.birthYear === null && player.birthYear !== null) {
+              // Completa o ano quando o avulso ainda não tinha (melhora o desempate da próxima vez). Cadastrado não muda.
+              if (!match.registered && found.birthYear === null && player.birthYear !== null) {
                 await tx.update(athletes).set({ birthYear: player.birthYear, updatedAt: new Date() }).where(eq(athletes.id, found.id))
                 found.birthYear = player.birthYear
               }

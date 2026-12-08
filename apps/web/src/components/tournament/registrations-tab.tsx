@@ -590,7 +590,7 @@ export function RegistrationsTab({ tournamentId, tournamentStatus, categories, f
                   )}
 
                   {editingId === reg.id && !locked && (
-                    <EditRegistrationForm registration={reg} categories={categories} onClose={() => setEditingId(null)} />
+                    <EditRegistrationForm registration={reg} categories={categories} tournamentId={tournamentId} onClose={() => setEditingId(null)} />
                   )}
 
                   {rejectingId === reg.id && (
