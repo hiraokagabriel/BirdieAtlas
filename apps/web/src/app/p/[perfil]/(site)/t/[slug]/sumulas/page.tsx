@@ -5,12 +5,18 @@ import { ApiError, apiFetch } from '@/lib/api'
 import { formatTvTime, tvUpcoming, type QueueMatch } from '@/lib/live'
 import { EmptyNotice, ErrorNotice } from '@/components/public/notices'
 import { PrintButton } from '@/components/shared/print-button'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { filterByRange, hasRange, isInvertedRange, parseRange } from '@/lib/scoresheet-range'
 
 // Súmulas para imprimir: uma por partida pronta para começar (os dois lados definidos), por horário.
 // Para quadras sem operador com celular: a mesa anota o placar no papel e lança depois no diálogo de resultado.
 export const dynamic = 'force-dynamic'
 
-type PageProps = { params: Promise<{ perfil: string; slug: string }> }
+type PageProps = {
+  params: Promise<{ perfil: string; slug: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}
 
 const loadTournament = cache(async (perfil: string, slug: string): Promise<{ id: string; name: string } | 'error'> => {
   try {
@@ -21,7 +27,7 @@ const loadTournament = cache(async (perfil: string, slug: string): Promise<{ id:
   }
 })
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<PageProps, 'params'>): Promise<Metadata> {
   const { perfil, slug } = await params
   const tournament = await loadTournament(perfil, slug)
   return { title: tournament === 'error' ? 'Súmulas · BirdieAtlas' : `Súmulas · ${tournament.name} · BirdieAtlas` }
@@ -72,8 +78,9 @@ function Scoresheet({ match, tournamentName }: { match: QueueMatch; tournamentNa
   )
 }
 
-export default async function ScoresheetsPage({ params }: PageProps) {
+export default async function ScoresheetsPage({ params, searchParams }: PageProps) {
   const { perfil, slug } = await params
+  const range = parseRange(await searchParams)
   const tournament = await loadTournament(perfil, slug)
   if (tournament === 'error') {
     return (
@@ -93,6 +100,11 @@ export default async function ScoresheetsPage({ params }: PageProps) {
     queue = null
   }
 
+  const all = queue
+  const inverted = isInvertedRange(range)
+  queue = queue && !inverted ? filterByRange(queue, range, TIME_ZONE) : inverted ? [] : queue
+  const filtered = hasRange(range)
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -102,10 +114,37 @@ export default async function ScoresheetsPage({ params }: PageProps) {
         </div>
         {queue && queue.length > 0 && <PrintButton />}
       </div>
+      {all && all.length > 0 && (
+        <form method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-3 print:hidden">
+          <div className="space-y-1">
+            <label htmlFor="sumulas-dia" className="block text-xs font-medium">Dia</label>
+            <Input id="sumulas-dia" name="dia" type="date" defaultValue={range.day} className="w-40" />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="sumulas-de" className="block text-xs font-medium">Das</label>
+            <Input id="sumulas-de" name="de" type="time" defaultValue={range.from} className="w-32" />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="sumulas-ate" className="block text-xs font-medium">Até (exclusive)</label>
+            <Input id="sumulas-ate" name="ate" type="time" defaultValue={range.to} className="w-32" />
+          </div>
+          <Button type="submit">Filtrar</Button>
+          {filtered && <Button asChild variant="outline"><a href="?">Limpar</a></Button>}
+          <p role="status" className="basis-full text-xs text-muted-foreground">
+            {inverted
+              ? 'O horário inicial vem depois do final. Ajuste o intervalo.'
+              : filtered
+                ? `Mostrando ${queue?.length ?? 0} de ${all.length} súmulas. Partidas sem horário ficam de fora. A impressão sai só com as mostradas.`
+                : 'Opcional: escolha o dia e o intervalo (por exemplo, das 10:00 às 11:00) para gerar e imprimir só essas súmulas.'}
+          </p>
+        </form>
+      )}
       {queue === null ? (
         <ErrorNotice>Não foi possível carregar as partidas. Tente de novo em instantes.</ErrorNotice>
       ) : queue.length === 0 ? (
-        <EmptyNotice>Nenhuma partida pronta para começar (as duas vagas definidas) neste torneio.</EmptyNotice>
+        <EmptyNotice>
+          {filtered ? 'Nenhuma súmula neste intervalo. Ajuste o dia ou os horários.' : 'Nenhuma partida pronta para começar (as duas vagas definidas) neste torneio.'}
+        </EmptyNotice>
       ) : (
         <ol className="space-y-6">
           {queue.map((match) => (
