@@ -8,7 +8,7 @@ import {
   type AutoScheduleForm,
 } from './auto-schedule'
 
-const form: AutoScheduleForm = { courts: '2', startAt: '2026-10-24T09:00', matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', semifinalMinutes: '', finalMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {}, listOnly: false }
+const form: AutoScheduleForm = { courts: '2', startAt: '2026-10-24T09:00', matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', semifinalMinutes: '', finalMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {}, listOnly: false, rounds: [], singleDay: false }
 
 function assignment(id: string, scheduledAt: string, courtNumber: number): AutoScheduleAssignment {
   return {
@@ -27,6 +27,14 @@ describe('validateAutoScheduleForm', () => {
     expect(buildAutoScheduleRequest({ ...form, matchMinutes: '' }, true)).not.toHaveProperty('matchMinutes')
     expect(validateAutoScheduleForm({ ...form, courts: '32', matchMinutes: '5', restMinutes: '0' })).toEqual({})
     expect(validateAutoScheduleForm({ ...form, courts: '1', matchMinutes: '240', restMinutes: '240' })).toEqual({})
+  })
+
+  it('envia rounds (ordenadas) e singleDay só quando usados', () => {
+    expect(buildAutoScheduleRequest(form, true)).not.toHaveProperty('rounds')
+    expect(buildAutoScheduleRequest(form, true)).not.toHaveProperty('singleDay')
+    const req = buildAutoScheduleRequest({ ...form, rounds: [2, 1], singleDay: true }, true)
+    expect(req.rounds).toEqual([1, 2])
+    expect(req.singleDay).toBe(true)
   })
 
   it('envia listOnly só quando ligado', () => {
