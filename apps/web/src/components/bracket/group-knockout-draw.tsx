@@ -48,12 +48,12 @@ export function GroupKnockoutDraw({
   const knockoutMatches = matches.filter((m) => m.stage === 'knockout' || m.stage === 'third_place')
   const groupKeys = [...new Set(groupMatches.map((m) => m.groupKey ?? ''))].filter(Boolean).sort()
   const canGenerate = !!onKnockoutGenerated && knockoutMatches.length === 0
-  // W.O. só muda antes de a eliminatória começar (a API recusa depois): sem inscritos, horário ou quadra.
+  // A chave só muda antes de a eliminatória começar (a API recusa depois): sem inscritos nem resultado. Horário e quadra podem existir.
   const treeMatches = knockoutMatches.filter((m) => m.stage === 'knockout')
   const firstRoundNo = Math.max(0, ...treeMatches.map((m) => m.round))
   const firstRound = treeMatches.filter((m) => m.round === firstRoundNo)
   const canEdit = !!onKnockoutGenerated && firstRound.length > 1 &&
-    treeMatches.every((m) => !m.registration1Id && !m.registration2Id && !m.scheduledAt && m.courtNumber == null && m.status !== 'completed' && m.status !== 'in_progress' && m.status !== 'retired')
+    treeMatches.every((m) => !m.registration1Id && !m.registration2Id && m.status !== 'completed' && m.status !== 'in_progress' && m.status !== 'retired')
   const canChangeByes = canEdit && firstRound.some((m) => m.status === 'walkover')
 
   async function generateKnockout() {

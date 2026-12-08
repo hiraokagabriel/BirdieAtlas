@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { BracketMatch } from './bracket'
-import { emptyPositions, layoutChanges, layoutOf, layoutOptions, sameGroupPositions, setSlot, slotKey } from './knockout-layout'
+import {
+  byePositions, conflictText, emptyPositions, layoutChanges, layoutOf, layoutOptions, sameGroupPositions, scheduleBody, setSlot, slotKey, timeChanges,
+} from './knockout-layout'
 
 const src = (groupKey: string, rank: number) => ({ groupKey, rank })
 const m = (position: number, slot1: ReturnType<typeof src> | null, slot2: ReturnType<typeof src> | null): BracketMatch =>
@@ -55,5 +57,27 @@ describe('layoutOptions e checagens', () => {
     expect(sameGroupPositions([src('A', 1), src('B', 1), src('A', 2), src('B', 2)])).toEqual([])
     expect(sameGroupPositions([src('A', 1), src('B', 1), src('B', 2), src('A', 2)])).toEqual([1, 2])
     expect(emptyPositions([null, src('A', 1), src('B', 1), null])).toEqual([1])
+  })
+})
+
+describe('horário da primeira fase', () => {
+  const before = { 1: { at: '', court: '' }, 2: { at: '2026-12-10T14:00', court: '1' } }
+
+  it('acha as partidas com W.O.', () => {
+    expect(byePositions(layoutOf(first))).toEqual([1])
+  })
+
+  it('lista só o que mudou e manda só as jogáveis', () => {
+    const after = { 1: { at: '2026-12-10T15:00', court: '' }, 2: { at: '2026-12-10T14:00', court: '2' } }
+    expect(timeChanges(before, after, []).map((c) => c.position)).toEqual([1, 2])
+    expect(scheduleBody(before, after, [1])).toEqual([{ position: 2, scheduledAt: new Date('2026-12-10T14:00').toISOString(), courtNumber: 2 }])
+  })
+
+  it('partida que vira W.O. perde o horário', () => {
+    expect(timeChanges(before, before, [2])).toEqual([{ position: 2, before: expect.stringContaining('quadra 1'), after: 'sem horário' }])
+  })
+
+  it('texto do aviso', () => {
+    expect(conflictText({ kind: 'courts', at: '2026-12-10T14:00:00.000Z', positions: [1, 2], count: 3, limit: 2 })).toContain('só 2 quadra(s)')
   })
 })
