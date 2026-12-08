@@ -3,6 +3,7 @@
 import { profilePath } from '@/lib/profile'
 import { useProfileSlug } from '@/lib/use-profile-slug'
 import { formatDate } from '@/lib/format'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import type { AthleteRow } from './athletes-view'
@@ -17,6 +18,10 @@ import { ExternalLink } from 'lucide-react'
 import { Building2, Calendar, MapPin } from '@/components/icons/ba'
 import { ageFromBirthYear } from '@/lib/birth-year'
 import Link from 'next/link'
+import { Pencil, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { EditAthleteDialog } from './edit-athlete-dialog'
+import { DeleteAthleteDialog } from './delete-athlete-dialog'
 import { GENDER_PILL } from '@/lib/discipline'
 
 type Affiliation = {
@@ -51,6 +56,13 @@ export function AthleteSheet({
     enabled: !!athlete?.id,
   })
 
+  const usage = useQuery({
+    queryKey: ['athletes', 'usage', athlete?.id],
+    queryFn: () => apiFetch<{ registrations: { tournament: string; category: string; status: string }[]; rankingEntries: number }>(`/athletes/${athlete!.id}/usage`),
+    enabled: !!athlete?.id,
+  })
+  const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null)
+
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
       <SheetContent className="w-full sm:max-w-md overflow-y-auto">
@@ -83,6 +95,11 @@ export function AthleteSheet({
               </div>
             </SheetHeader>
 
+            <div className="flex flex-wrap gap-2 px-4 pb-4">
+              <Button variant="outline" size="sm" onClick={() => setDialog('edit')}><Pencil aria-hidden="true" />Editar</Button>
+              <Button variant="destructive" size="sm" onClick={() => setDialog('delete')}><Trash2 aria-hidden="true" />Excluir</Button>
+            </div>
+
             <Separator />
 
             {/* Info */}
@@ -110,6 +127,24 @@ export function AthleteSheet({
                     : 'Ano de nascimento não informado'}
                 </div>
               </div>
+            </div>
+
+            <Separator />
+
+            <div className="px-4 py-4 space-y-3">
+              <h3 className="text-[0.8125rem] font-semibold text-muted-foreground ">Inscrições e rankings</h3>
+              {usage.isLoading ? (
+                <Skeleton className="h-10 w-full rounded-lg" />
+              ) : usage.isError ? (
+                <p className="text-sm text-destructive">Não foi possível carregar as inscrições.</p>
+              ) : !usage.data?.registrations.length && !usage.data?.rankingEntries ? (
+                <p className="text-sm text-muted-foreground">Sem inscrições nem ranking.</p>
+              ) : (
+                <ul className="space-y-1 text-sm">
+                  {usage.data?.registrations.map((r, i) => <li key={i}>{r.tournament} — {r.category}</li>)}
+                  {!!usage.data?.rankingEntries && <li className="text-muted-foreground">Em {usage.data.rankingEntries} ranking(s)</li>}
+                </ul>
+              )}
             </div>
 
             <Separator />
@@ -163,6 +198,8 @@ export function AthleteSheet({
           </>
         )}
       </SheetContent>
+      {athlete && dialog === 'edit' && <EditAthleteDialog athlete={athlete} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); onClose() }} />}
+      {athlete && dialog === 'delete' && <DeleteAthleteDialog athlete={athlete} onClose={() => setDialog(null)} onDeleted={() => { setDialog(null); onClose() }} />}
     </Sheet>
   )
 }
