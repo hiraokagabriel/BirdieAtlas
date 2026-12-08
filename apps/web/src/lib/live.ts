@@ -48,6 +48,8 @@ export type QueueMatch = {
   /** Presença confirmada (check-in) de cada lado. */
   checkedIn1: boolean
   checkedIn2: boolean
+  /** `false`: ainda aguarda um dos lados (só vem quando a fila é pedida com `include=pending`). */
+  ready?: boolean
 }
 
 export type LiveEndReason = 'finished' | 'cancelled'
