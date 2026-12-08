@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { db } from '../db/index.js'
 import { athletes, athleteAffiliations, clubs, pairs, rankingEntries, rankings, tournamentRegistrations, tournamentCategories, tournaments } from '../db/schema.js'
-import { eq, isNull, and, ilike, or, inArray, asc, count, sql } from 'drizzle-orm'
+import { eq, isNull, isNotNull, and, ilike, or, inArray, asc, desc, count, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { randomUUID } from 'crypto'
 import { isAthleteCode, paginationQuerySchema } from '@birdie-atlas/validators'
@@ -10,10 +10,20 @@ import { paginate } from '../domain/pagination.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
 import { publicAthleteColumns } from '../db/public-columns.js'
 import { ACCENTED_CHARS, PLAIN_CHARS, athleteSearchQuerySchema, escapeLike, toSearchPatterns } from '../domain/athlete-search.js'
+import { EMPTY_USAGE, bulkAthletesBodySchema, deleteBlocker } from '../domain/athlete-usage.js'
+import { applyBulk, loadUsage } from '../services/athlete-admin.js'
 import { allocateAthleteCodes } from '../services/athlete-codes.js'
 import { optionalBirthYearSchema } from '../domain/birth-year.js'
 import { importCandidatesBodySchema, importFromProfileBodySchema } from '../domain/athlete-import.js'
 import { AthleteImportError, findImportCandidates, importAthleteFromProfile } from '../services/athlete-import.js'
+
+const updateAthleteSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  gender: z.enum(['M', 'F']),
+  birthYear: optionalBirthYearSchema(),
+  nationality: z.string().trim().min(2).max(3),
+  active: z.boolean(),
+}).partial()
 
 const createAthleteSchema = z.object({
   name: z.string().min(1),
@@ -39,6 +49,14 @@ const listAthletesQuerySchema = paginationQuerySchema.extend({
   gender: z.enum(['M', 'F']).optional(),
   // `true`: só os avulsos (de amistoso), para juntá-los a atletas cadastrados. Padrão: só cadastrados.
   guest: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  active: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  // Id do clube atual, ou `none` para quem está sem clube.
+  clubId: z.string().min(1).optional(),
+  // Pendência de cadastro: sem ano de nascimento.
+  missing: z.enum(['birthYear']).optional(),
+  // Lixeira: só os excluídos (para restaurar).
+  deleted: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  sort: z.enum(['name', 'recent']).default('name'),
 })
 
 /** Nome (sem caixa) ou, para código de 6 dígitos, o código público exato. */
@@ -54,13 +72,21 @@ export async function athletesRoutes(app: FastifyInstance) {
     const tenantId = requestTenantId(request)
     const where = and(
       eq(athletes.tenantId, tenantId),
-      isNull(athletes.deletedAt),
+      query.deleted ? isNotNull(athletes.deletedAt) : isNull(athletes.deletedAt),
       // Avulsos (de amistoso) só com `guest=true`: não são filiados nem têm cadastro completo.
       eq(athletes.guest, query.guest),
       // Avulsos: só os desta federação (pelo tenant do torneio de origem).
       query.guest ? eq(athletes.guestTenantId, tenantId) : undefined,
       query.search ? searchByNameOrCode(query.search) : undefined,
       query.gender ? eq(athletes.gender, query.gender) : undefined,
+      query.active !== undefined ? eq(athletes.active, query.active) : undefined,
+      query.missing === 'birthYear' ? isNull(athletes.birthYear) : undefined,
+      query.clubId === 'none' ? isNull(athleteAffiliations.id) : query.clubId ? eq(athleteAffiliations.clubId, query.clubId) : undefined,
+    )
+    const activeAffiliation = and(
+      eq(athleteAffiliations.athleteId, athletes.id),
+      eq(athleteAffiliations.tenantId, tenantId),
+      isNull(athleteAffiliations.endedAt),
     )
 
     return paginate(
@@ -83,21 +109,14 @@ export async function athletesRoutes(app: FastifyInstance) {
             affiliationStart: athleteAffiliations.startedAt,
           })
           .from(athletes)
-          .leftJoin(
-            athleteAffiliations,
-            and(
-              eq(athleteAffiliations.athleteId, athletes.id),
-              eq(athleteAffiliations.tenantId, tenantId),
-              isNull(athleteAffiliations.endedAt),
-            ),
-          )
+          .leftJoin(athleteAffiliations, activeAffiliation)
           .leftJoin(clubs, eq(clubs.id, athleteAffiliations.clubId))
           .where(where)
-          .orderBy(asc(athletes.name), asc(athletes.id))
+          .orderBy(...(query.sort === 'recent' ? [desc(athletes.createdAt), asc(athletes.id)] : [asc(athletes.name), asc(athletes.id)]))
           .limit(limit)
           .offset(offset),
       async () => {
-        const [row] = await db.select({ total: count() }).from(athletes).where(where)
+        const [row] = await db.select({ total: count() }).from(athletes).leftJoin(athleteAffiliations, activeAffiliation).where(where)
         return row?.total ?? 0
       },
     )
@@ -387,7 +406,7 @@ export async function athletesRoutes(app: FastifyInstance) {
 
   app.put('/athletes/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const body = createAthleteSchema.partial().parse(request.body)
+    const body = updateAthleteSchema.parse(request.body)
     const [athlete] = await db.update(athletes).set({ ...body, updatedAt: new Date() }).where(and(eq(athletes.id, id), isNull(athletes.deletedAt))).returning()
     if (!athlete) return reply.status(404).send({ error: 'Athlete not found' })
     return athlete
@@ -395,7 +414,39 @@ export async function athletesRoutes(app: FastifyInstance) {
 
   app.delete('/athletes/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
+    const [found] = await db.select({ id: athletes.id }).from(athletes).where(and(eq(athletes.id, id), isNull(athletes.deletedAt)))
+    if (!found) return reply.status(404).send({ error: 'Atleta não encontrado.', code: 'ATHLETE_NOT_FOUND' })
+    const reason = deleteBlocker((await loadUsage([id])).get(id) ?? EMPTY_USAGE)
+    if (reason) return reply.status(409).send({ error: reason, code: 'ATHLETE_IN_USE' })
     await db.update(athletes).set({ deletedAt: new Date(), updatedAt: new Date() }).where(and(eq(athletes.id, id), isNull(athletes.deletedAt)))
     return reply.status(204).send()
+  })
+
+  // Uso do atleta (inscrições e rankings): a tela mostra antes de excluir.
+  app.get('/athletes/:id/usage', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const [found] = await db.select({ id: athletes.id }).from(athletes).where(eq(athletes.id, id))
+    if (!found) return reply.status(404).send({ error: 'Atleta não encontrado.', code: 'ATHLETE_NOT_FOUND' })
+    const usage = (await loadUsage([id])).get(id) ?? EMPTY_USAGE
+    return { ...usage, blocker: deleteBlocker(usage) }
+  })
+
+  // Lixeira: devolve um atleta excluído.
+  app.post('/athletes/:id/restore', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    try {
+      const [athlete] = await db.update(athletes).set({ deletedAt: null, updatedAt: new Date() }).where(and(eq(athletes.id, id), isNotNull(athletes.deletedAt))).returning({ id: athletes.id, name: athletes.name })
+      if (!athlete) return reply.status(404).send({ error: 'Atleta excluído não encontrado.', code: 'ATHLETE_NOT_FOUND' })
+      return athlete
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') return reply.status(409).send({ error: 'O código deste atleta já está em uso por outro cadastro ativo.', code: 'CODE_TAKEN' })
+      throw err
+    }
+  })
+
+  // Ações em lote: ativar, desativar ou excluir vários atletas de uma vez.
+  app.post('/athletes/bulk', async (request) => {
+    const body = bulkAthletesBodySchema.parse(request.body)
+    return applyBulk(requestTenantId(request), body)
   })
 }

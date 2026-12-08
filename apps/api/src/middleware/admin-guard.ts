@@ -27,6 +27,7 @@ const ADMIN_ONLY_READS = new Set([
   '/athletes/export.csv',
   '/clubs/:id/athletes/export.csv',
   '/athletes/:id',
+  '/athletes/:id/usage',
   '/registrations/tournament/:tournamentId',
   '/draws/matches/:matchId/result-history',
   '/tournaments/:id/registrations/export.csv',

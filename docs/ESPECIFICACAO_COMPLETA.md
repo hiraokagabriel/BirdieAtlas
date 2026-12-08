@@ -73,7 +73,7 @@ Admin, sob `/admin`, identificando registros por `id`:
 | Rota | Conteúdo |
 |---|---|
 | `/admin` | Dashboard com dados reais da API: "Quadras" do torneio em andamento (cada quadra livre, chamada ou ao vivo com placar, e a fila sem quadra com "Chamar partida", que abre o diálogo de quadra; seletor quando há mais de um torneio), "Precisa de você" (até 6 pendências de `/dashboard/attention`, cada uma com a ação que leva ao torneio), faixa de números (atletas, clubes, disciplinas em jogo, partidas encerradas), ranking de pontos, próximas partidas em linhas de partida e resultados recentes, cada bloco com carregando, vazio e erro |
-| `/admin/athletes` | Atletas, cadastro e importação; abas Cadastrados e Avulsos (lista dos avulsos com "Juntar com atleta") |
+| `/admin/athletes` | Gestão de atletas: abas Cadastrados, Avulsos ("Juntar com atleta", "Juntar repetidos") e Lixeira. Cadastrados: busca, filtros (gênero, situação, clube ou sem clube, sem ano de nascimento, ordem), seleção com ações em lote (ativar, desativar, excluir) e, na ficha, Editar, Excluir e as inscrições do atleta (ver "Gestão de atletas") |
 | `/admin/pairs` | Duplas |
 | `/admin/clubs`, `/admin/clubs/[clubId]` | Clubes (lista com divisórias: escudo, nome e cidade) |
 | `/admin/tournaments`, `/admin/tournaments/[tournamentId]` | Torneios (lista com divisórias: nome, status, nível, tipo, datas e local); o detalhe tem as abas (com o seletor de categoria compartilhado, descrito em `/t/[slug]`) Inscrições (inscrição aprovada tem "Ver partidas" e cada nome, os dois da dupla, é link para a página pública daquele jogador, em nova aba), Chaveamento, Agenda e Configurações |
@@ -234,6 +234,14 @@ Tabelas:
 Soft delete (`deletedAt`) vale para atletas, clubes, torneios, categorias, inscrições, duplas, rankings, regras de pontos e vínculos ranking ↔ torneio. Registros de negócio nunca são apagados fisicamente, porque resultados e rankings dependem deles. Listas, buscas e a geração de chave ignoram excluídos; nomes em chaves e históricos continuam aparecendo. Colunas únicas usam índice único parcial `WHERE deleted_at IS NULL`. Restauração será só pela API; ainda não há rota para isso.
 
 ## Regras de negócio
+
+### Gestão de atletas
+
+- **Lista (`GET /athletes`, admin):** além de `search`, `gender`, `guest`: `active=true|false`, `clubId` (id do clube atual ou `none` para sem clube), `missing=birthYear`, `sort=name|recent` e `deleted=true` (só os excluídos, para a Lixeira).
+- **Editar:** `PUT /athletes/:id` aceita parcial: `name` (aparado, 1 a 120), `gender`, `birthYear` (ou `null`), `nationality` (2 a 3 letras), `active`. O clube atual muda por `PUT /athletes/:id/current-club`. A tela "Editar" da ficha chama os dois.
+- **Uso do atleta:** `GET /athletes/:id/usage` (admin) devolve `{ registrations[{ tournament, category, status }], rankingEntries, blocker }`: inscrições ativas (não recusadas, de categorias e torneios não excluídos), em simples ou em dupla, e linhas de ranking. `blocker` é o motivo de não poder excluir (`deleteBlocker`, `domain/athlete-usage.ts`) ou `null`.
+- **Excluir:** `DELETE /athletes/:id` é soft delete e responde `409 ATHLETE_IN_USE` (com o motivo) se o atleta tem inscrição ativa ou ranking; nesse caso remova as inscrições ou desative o atleta. `404 ATHLETE_NOT_FOUND` se não existe. **Restaurar:** `POST /athletes/:id/restore` (`409 CODE_TAKEN` se o código já foi tomado por outro cadastro ativo).
+- **Em lote:** `POST /athletes/bulk` `{ ids (1 a 100), action: activate | deactivate | delete }` (admin, só atletas do perfil) devolve `{ done[], failed[{ id, name, code, error }] }`; `delete` aplica a mesma regra do uso e pula quem está em uso. A tela mostra o resumo e os motivos.
 
 ### Atletas, clubes e duplas
 
