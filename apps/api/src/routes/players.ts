@@ -147,6 +147,7 @@ export async function playersRoutes(app: FastifyInstance) {
       .leftJoin(pairs, eq(pairs.id, tournamentRegistrations.pairId))
       .where(and(
         isNull(tournaments.deletedAt),
+        eq(tournaments.hidden, false),
         eq(tournaments.tenantId, requestTenantId(request)),
         inArray(tournaments.status, ['registration_closed', 'in_progress']),
         or(eq(tournamentRegistrations.athleteId, athleteId), eq(pairs.athlete1Id, athleteId), eq(pairs.athlete2Id, athleteId)),

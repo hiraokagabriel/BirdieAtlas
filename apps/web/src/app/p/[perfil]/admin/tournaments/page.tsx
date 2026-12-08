@@ -22,6 +22,7 @@ type Tournament = {
   status: string
   level: string
   kind?: string
+  hidden?: boolean
   startDate: string
   endDate: string
   city: string
@@ -65,6 +66,7 @@ export default async function TournamentsPage({ params, searchParams }: { params
                     <StatusBadge status={t.status} />
                     <LevelBadge level={t.level} className="bg-muted text-muted-foreground" />
                     <KindBadge kind={t.kind} />
+                    {t.hidden && <span className="inline-flex w-fit items-center rounded-sm border border-border bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">Oculto do público</span>}
                     <span className="tabular-nums">{formatDateRange(t.startDate, t.endDate)}</span>
                     {t.city && <span>{t.location ? `${t.location}, ` : ''}{t.city}/{t.state}</span>}
                   </p>

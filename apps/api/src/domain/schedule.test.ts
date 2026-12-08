@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildMatchDefs } from './bracket.js'
 import {
   planSchedule,
+  REASON_DAY,
   REASON_DEPENDENCY,
   REASON_WINDOW,
   roundLabel,
@@ -52,6 +53,17 @@ function plan(over: Partial<PlanScheduleInput> & Pick<PlanScheduleInput, 'matche
 const slotOf = (r: ScheduleResult, id: string) => r.assignments.find((a) => a.matchId === id)
 const find = (ms: ScheduleMatch[], round: number, position: number) =>
   ms.find((m) => m.round === round && m.position === position) as ScheduleMatch
+
+describe('planSchedule: notAfter (só um dia)', () => {
+  it('o que não termina antes do limite fica sem horário', () => {
+    const ms = bracket('d1', ['r1', 'r2', 'r3', 'r4'])
+    // Três partidas de 30 min em uma quadra a partir de T0: o limite de 1h deixa a final de fora.
+    const r = plan({ matches: ms, notAfter: T0.getTime() + 60 * 60_000 })
+    expect(r.assignments).toHaveLength(2)
+    expect(r.unscheduled.map((u) => u.matchId)).toEqual([find(ms, 1, 1).id])
+    expect(r.unscheduled[0]?.reason).toBe(REASON_DAY)
+  })
+})
 
 describe('planSchedule: chave única', () => {
   it('semifinais antes da final, uma quadra', () => {

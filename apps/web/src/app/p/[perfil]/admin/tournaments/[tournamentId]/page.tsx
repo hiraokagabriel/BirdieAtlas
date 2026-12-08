@@ -23,11 +23,12 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { ImportTournamentDialog } from '@/components/tournament/import-tournament-dialog'
+import { TournamentToolsDialog, VisibilityButton } from '@/components/tournament/tournament-tools'
 
 type Tournament = {
   id: string; name: string; slug: string; status: TournamentStatus; level: TournamentLevel
   startDate: string; endDate: string; city: string; state: string; location: string
-  pointsAwarded: boolean; tenantId: string; kind: 'official' | 'friendly'
+  pointsAwarded: boolean; tenantId: string; kind: 'official' | 'friendly'; hidden?: boolean
 }
 type Category = {
   id: string; name: string; discipline: string; drawType: string; seedCount: number; maxEntries: number | null
@@ -141,6 +142,9 @@ export default function TournamentPage({ params }: { params: Promise<{ tournamen
             <h2 className="break-words text-2xl">{tournament.name}</h2>
             <span className={`text-xs font-semibold px-2.5 py-1 rounded-sm ${status.color}`}>{status.label}</span>
             <KindBadge kind={tournament.kind} />
+            {tournament.hidden && (
+              <span className="inline-flex w-fit items-center rounded-sm border border-border bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">Oculto do público</span>
+            )}
           </div>
           <div className="flex items-center gap-4 text-sm text-muted-foreground flex-wrap">
             <span className="flex items-center gap-1.5">
@@ -161,6 +165,13 @@ export default function TournamentPage({ params }: { params: Promise<{ tournamen
           {['draft', 'registration_open', 'registration_closed'].includes(tournament.status) && (
             <ImportTournamentDialog target={{ id: tournament.id, name: tournament.name, onImported: () => { void fetchTournament(); void queryClient.invalidateQueries() } }} />
           )}
+          <VisibilityButton tournamentId={tournament.id} hidden={!!tournament.hidden} onChanged={fetchTournament} />
+          <TournamentToolsDialog
+            tournamentId={tournament.id}
+            tournamentName={tournament.name}
+            canReplace={!['completed', 'cancelled'].includes(tournament.status) && !tournament.pointsAwarded}
+            onChanged={fetchTournament}
+          />
           <ExportCsvButton path={`/tournaments/${tournament.id}/results/export.csv`} fallbackName="resultados.csv" label="Exportar resultados" />
           <ExportCsvButton path={`/tournaments/${tournament.id}/schedule/export.csv`} fallbackName="agenda.csv" label="Exportar agenda" />
           {isCompleted && (

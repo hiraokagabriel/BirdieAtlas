@@ -209,12 +209,31 @@ export const tournaments = pgTable('tournaments', {
   // Quadras disponíveis no torneio (1..court_count), para chamar partidas. Nulo: não configurado.
   courtCount: integer('court_count'),
   pointsAwarded: boolean('points_awarded').notNull().default(false),
+  // Oculto do portal público: só o admin vê (cópias de teste e torneios em preparação).
+  hidden: boolean('hidden').notNull().default(false),
   // Parâmetros da última agenda automática aplicada, reutilizados ao agendar vagas preenchidas da eliminatória.
   lastScheduleParams: jsonb('last_schedule_params').$type<Omit<AutoScheduleBody, 'dryRun' | 'reschedule'>>(),
   ...softDelete,
   ...timestamps,
 }, (table) => [
   uniqueIndex('tournaments_tenant_slug_unique').on(table.tenantId, table.slug).where(notDeleted),
+])
+
+// ---------------------------------------------------------------------------
+// Pontos de restauração: retrato do torneio (categorias, inscrições, chaves, partidas e resultados) para voltar
+// atrás depois de uma mudança grande, como um sorteio. O conteúdo é o JSON de `TournamentSnapshot`.
+// ---------------------------------------------------------------------------
+export const tournamentSnapshots = pgTable('tournament_snapshots', {
+  id: id(),
+  tournamentId: text('tournament_id').notNull().references(() => tournaments.id),
+  label: text('label').notNull(),
+  // 'manual' (botão) ou 'auto' (antes de restaurar ou importar).
+  kind: text('kind').notNull().default('manual'),
+  data: jsonb('data').notNull(),
+  ...softDelete,
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('tournament_snapshots_tournament_idx').on(table.tournamentId, table.createdAt),
 ])
 
 // ---------------------------------------------------------------------------
