@@ -22,6 +22,7 @@ import { genderMismatches } from '../domain/gender-mismatch.js'
 import { checkRegistrationEligibility } from '../domain/eligibility.js'
 import { paginate } from '../domain/pagination.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
+import { autoMergeTwins } from './guest-merge.js'
 import { assertInTenant } from '../services/tenant-scope.js'
 import { canEditRegistration, checkInError, validateRegistrationStatusChange } from '../domain/registration-rules.js'
 
@@ -335,6 +336,8 @@ export async function registrationsRoutes(app: FastifyInstance) {
       return reply.status(status).send({ error: result.error.message, code: result.error.code })
     }
 
+    const [created] = await selectRegistrations(eq(tournamentRegistrations.id, result.id))
+    await autoMergeTwins([created?.athleteId, created?.athlete2Id].filter((id): id is string => !!id), tenantId)
     const [reg] = await selectRegistrations(eq(tournamentRegistrations.id, result.id))
     return reply.status(201).send((await toResponses([reg!], tenantId))[0]!)
   })
@@ -462,6 +465,8 @@ export async function registrationsRoutes(app: FastifyInstance) {
 
     if (!result.ok) return reply.status(result.status).send({ error: result.error.message, code: result.error.code })
 
+    // Mesma pessoa com dois perfis (avulso e cadastrado): junta, para o jogador ter uma página só.
+    if (changesParticipants) await autoMergeTwins([nextAthlete1, ...(nextAthlete2 ? [nextAthlete2] : [])], tenantId)
     const [updated] = await selectRegistrations(eq(tournamentRegistrations.id, registrationId))
     return (await toResponses([updated!], tenantId))[0]!
   })
