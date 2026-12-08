@@ -72,6 +72,8 @@ export interface QueueMatchView {
   checkedIn2: boolean
   /** Os dois lados definidos (e sem vaga de outra categoria aberta). Só vem `false` com `includeUnready`. */
   ready: boolean
+  /** Fase da chave (`group`, `knockout`, `third_place`...): a súmula numera as da eliminatória. */
+  stage: string | null
 }
 
 export const liveBus = new LiveBus<LiveMatchView>()
@@ -256,6 +258,7 @@ export async function listQueue(ex: Reader, tournamentId: string, options: { inc
       checkedIn1: isCheckedIn(match.registration1Id),
       checkedIn2: isCheckedIn(match.registration2Id),
       ready,
+      stage: match.stage ?? null,
     }
   })
   return queue.sort(byCourtThenStart)

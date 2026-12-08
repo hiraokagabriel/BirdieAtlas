@@ -7,7 +7,9 @@ import { EmptyNotice, ErrorNotice } from '@/components/public/notices'
 import { PrintButton } from '@/components/shared/print-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { filterByRange, hasRange, isInvertedRange, isOpenMatch, orderForPrint, parseIncludeOpen, parseRange } from '@/lib/scoresheet-range'
+import {
+  BLANK_PHASES, blankSheets, filterByRange, hasRange, isInvertedRange, isOpenMatch, orderForPrint, parseBlankRequest, parseIncludeOpen, parseRange, sheetRoundTitle,
+} from '@/lib/scoresheet-range'
 
 // Súmulas para imprimir: uma por partida pronta para começar (os dois lados definidos), por horário.
 // Para quadras sem operador com celular: a mesa anota o placar no papel e lança depois no diálogo de resultado.
@@ -44,7 +46,7 @@ function Scoresheet({ match, tournamentName }: { match: QueueMatch; tournamentNa
       <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
         <div>
           <p className="text-xs text-muted-foreground">{tournamentName}</p>
-          <h2 className="text-base font-semibold">{match.categoryName} · {match.roundLabel}</h2>
+          <h2 className="text-base font-semibold">{match.categoryName} · {sheetRoundTitle(match)}</h2>
         </div>
         <p className="text-sm font-medium">{where}</p>
       </header>
@@ -85,6 +87,7 @@ export default async function ScoresheetsPage({ params, searchParams }: PageProp
   const search = await searchParams
   const range = parseRange(search)
   const includeOpen = parseIncludeOpen(search)
+  const blankRequest = parseBlankRequest(search)
   const tournament = await loadTournament(perfil, slug)
   if (tournament === 'error') {
     return (
@@ -104,6 +107,14 @@ export default async function ScoresheetsPage({ params, searchParams }: PageProp
     queue = null
   }
 
+  let categoryNames: string[] = []
+  try {
+    categoryNames = (await apiFetch<{ name: string }[]>(`/tournaments/${tournament.id}/categories`, { tenant: perfil })).map((c) => c.name)
+  } catch {
+    // Sem a lista, o gerador em branco só some; o resto da página segue.
+  }
+  const blank = blankRequest ? blankSheets(tournament.id, blankRequest) : null
+
   const all = queue
   const inverted = isInvertedRange(range)
   queue = queue && !inverted ? filterByRange(queue, range, TIME_ZONE) : inverted ? [] : queue
@@ -117,7 +128,7 @@ export default async function ScoresheetsPage({ params, searchParams }: PageProp
           <h1 className="text-2xl font-bold tracking-tight">Súmulas · {tournament.name}</h1>
           <p className="text-sm text-muted-foreground">Uma por partida pronta para começar, por horário. A mesa anota e depois lança o resultado.</p>
         </div>
-        {queue && queue.length > 0 && <PrintButton />}
+        {((blank && blank.length > 0) || (queue && queue.length > 0)) && <PrintButton />}
       </div>
       {all && (
         <form method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-3 print:hidden">
@@ -148,7 +159,42 @@ export default async function ScoresheetsPage({ params, searchParams }: PageProp
           </p>
         </form>
       )}
-      {queue === null ? (
+      {categoryNames.length > 0 && (
+        <form method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-3 print:hidden">
+          <h2 className="basis-full text-sm font-semibold">Súmulas em branco</h2>
+          <p className="basis-full text-xs text-muted-foreground">
+            Gera súmulas numeradas (por exemplo, Oitavas de final 1 a 8) sem nomes, horário nem quadra, para preencher à caneta. Não depende de sorteio.
+          </p>
+          <div className="space-y-1">
+            <label htmlFor="sumulas-branco" className="block text-xs font-medium">Categoria</label>
+            <select id="sumulas-branco" name="branco" defaultValue={blankRequest?.category ?? ''} required className="h-(--control-h) rounded-md border border-field-border bg-background px-2.5 text-sm">
+              <option value="" disabled>Escolha</option>
+              {categoryNames.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="sumulas-fase" className="block text-xs font-medium">Fase</label>
+            <select id="sumulas-fase" name="fase" defaultValue={blankRequest?.phase ?? 'oitavas'} className="h-(--control-h) rounded-md border border-field-border bg-background px-2.5 text-sm">
+              {BLANK_PHASES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="sumulas-qtd" className="block text-xs font-medium">Quantidade</label>
+            <Input id="sumulas-qtd" name="qtd" type="number" min={1} max={64} defaultValue={blankRequest?.count} placeholder="padrão da fase" className="w-36" />
+          </div>
+          <Button type="submit">Gerar em branco</Button>
+          {blank && <Button asChild variant="outline"><a href="?">Voltar às súmulas</a></Button>}
+        </form>
+      )}
+      {blank ? (
+        <ol className="space-y-6">
+          {blank.map((match) => (
+            <li key={match.matchId} className="print-avoid-break rounded-xl border border-border bg-card p-4 print:rounded-none print:border-x-0 print:border-t-0 print:p-0 print:pb-6">
+              <Scoresheet match={match} tournamentName={tournament.name} />
+            </li>
+          ))}
+        </ol>
+      ) : queue === null ? (
         <ErrorNotice>Não foi possível carregar as partidas. Tente de novo em instantes.</ErrorNotice>
       ) : queue.length === 0 ? (
         <EmptyNotice>

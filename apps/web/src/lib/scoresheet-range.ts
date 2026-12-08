@@ -74,3 +74,55 @@ export function orderForPrint(queue: readonly QueueMatch[]): QueueMatch[] {
     .sort((a, b) => a.categoryName.localeCompare(b.categoryName, 'pt-BR') || b.round - a.round || a.position - b.position)
   return [...timed, ...untimed]
 }
+
+/** Título da fase na súmula: "Oitavas de final 3" na eliminatória (a posição na chave identifica o jogo quando os nomes estão em branco); a final e as demais fases ficam como estão. */
+export function sheetRoundTitle(m: Pick<QueueMatch, 'roundLabel' | 'round' | 'position' | 'stage'>): string {
+  // Eliminação simples grava `stage` nulo: numera pelo rótulo da fase, nunca grupos, rodadas livres, 3º lugar nem grande final.
+  const skipped = m.stage === 'group' || m.stage === 'third_place' || /^(Grupo|Rodada|Grande|Disputa)/.test(m.roundLabel)
+  const numbered = m.round > 1 && !skipped
+  return numbered ? `${m.roundLabel} ${m.position}` : m.roundLabel
+}
+
+export const BLANK_PHASES = [
+  { key: 'oitavas', label: 'Oitavas de final', round: 4, count: 8 },
+  { key: 'quartas', label: 'Quartas de final', round: 3, count: 4 },
+  { key: 'semifinal', label: 'Semifinal', round: 2, count: 2 },
+  { key: 'final', label: 'Final', round: 1, count: 1 },
+  { key: 'terceiro', label: 'Disputa de 3º lugar', round: 1, count: 1 },
+] as const
+
+export interface BlankRequest { category: string; phase: (typeof BLANK_PHASES)[number]['key']; count: number }
+
+/** Lê `branco` (nome da categoria), `fase` e `qtd` (1 a 64; padrão da fase) da URL; incompleto ou inválido devolve `null`. */
+export function parseBlankRequest(search: Record<string, string | string[] | undefined>): BlankRequest | null {
+  const category = first(search['branco'])
+  const phase = BLANK_PHASES.find((p) => p.key === first(search['fase']))
+  if (!category || !phase) return null
+  const qty = Number(first(search['qtd']))
+  const count = Number.isInteger(qty) && qty >= 1 && qty <= 64 ? qty : phase.count
+  return { category, phase: phase.key, count }
+}
+
+/** Súmulas sem nomes (nem horário nem quadra) de uma fase de uma categoria, numeradas, para preencher à caneta. */
+export function blankSheets(tournamentId: string, request: BlankRequest): QueueMatch[] {
+  const phase = BLANK_PHASES.find((p) => p.key === request.phase)!
+  return Array.from({ length: request.count }, (_, i) => ({
+    matchId: `branco-${request.phase}-${i + 1}`,
+    tournamentId,
+    categoryId: '',
+    categoryName: request.category,
+    discipline: '',
+    drawId: '',
+    round: phase.round,
+    roundLabel: phase.label,
+    position: i + 1,
+    courtNumber: null,
+    scheduledAt: null,
+    participant1: '',
+    participant2: '',
+    checkedIn1: false,
+    checkedIn2: false,
+    ready: false,
+    stage: null,
+  }))
+}
