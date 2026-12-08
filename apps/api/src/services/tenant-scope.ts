@@ -1,4 +1,4 @@
-import { inArray, eq } from 'drizzle-orm'
+import { and, inArray, eq, isNull } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import {
   athleteAffiliations,
@@ -94,4 +94,33 @@ export async function assertInTenant(refs: ResourceRef[], tenantId: string): Pro
   if (refs.length === 0) return null
   const foreign = (await ownersOf(refs)).find((owner) => owner.tenantId !== tenantId)
   return foreign?.ref ?? null
+}
+
+/** Verdadeiro se algum recurso é de um torneio oculto do público (torneio, categoria, chave, partida ou inscrição). */
+export async function anyHiddenTournament(refs: ResourceRef[]): Promise<boolean> {
+  const ids = (kind: ResourceKind) => [...new Set(refs.filter((r) => r.kind === kind).map((r) => r.id))]
+  const hidden = and(eq(tournaments.hidden, true), isNull(tournaments.deletedAt))
+  const checks: Array<Promise<{ id: string }[]>> = []
+  if (ids('tournament').length) checks.push(db.select({ id: tournaments.id }).from(tournaments).where(and(inArray(tournaments.id, ids('tournament')), hidden)))
+  if (ids('category').length) {
+    checks.push(db.select({ id: tournamentCategories.id }).from(tournamentCategories)
+      .innerJoin(tournaments, eq(tournamentCategories.tournamentId, tournaments.id)).where(and(inArray(tournamentCategories.id, ids('category')), hidden)))
+  }
+  if (ids('draw').length) {
+    checks.push(db.select({ id: draws.id }).from(draws)
+      .innerJoin(tournamentCategories, eq(draws.categoryId, tournamentCategories.id))
+      .innerJoin(tournaments, eq(tournamentCategories.tournamentId, tournaments.id)).where(and(inArray(draws.id, ids('draw')), hidden)))
+  }
+  if (ids('match').length) {
+    checks.push(db.select({ id: matches.id }).from(matches)
+      .innerJoin(draws, eq(matches.drawId, draws.id))
+      .innerJoin(tournamentCategories, eq(draws.categoryId, tournamentCategories.id))
+      .innerJoin(tournaments, eq(tournamentCategories.tournamentId, tournaments.id)).where(and(inArray(matches.id, ids('match')), hidden)))
+  }
+  if (ids('registration').length) {
+    checks.push(db.select({ id: tournamentRegistrations.id }).from(tournamentRegistrations)
+      .innerJoin(tournamentCategories, eq(tournamentRegistrations.categoryId, tournamentCategories.id))
+      .innerJoin(tournaments, eq(tournamentCategories.tournamentId, tournaments.id)).where(and(inArray(tournamentRegistrations.id, ids('registration')), hidden)))
+  }
+  return (await Promise.all(checks)).some((rows) => rows.length > 0)
 }

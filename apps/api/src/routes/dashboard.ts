@@ -15,7 +15,7 @@ import { requestTenantId } from '../middleware/tenant-scope.js'
 // ---------------------------------------------------------------------------
 function activeTournamentsOf(tenantId: string) {
   return db.select().from(tournaments)
-    .where(and(eq(tournaments.tenantId, tenantId), eq(tournaments.status, 'in_progress'), isNull(tournaments.deletedAt)))
+    .where(and(eq(tournaments.tenantId, tenantId), eq(tournaments.status, 'in_progress'), eq(tournaments.hidden, false), isNull(tournaments.deletedAt)))
 }
 
 function athleteDisplayName(a: { name: string } | null): string {

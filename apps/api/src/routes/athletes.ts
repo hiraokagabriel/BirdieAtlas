@@ -255,7 +255,11 @@ export async function athletesRoutes(app: FastifyInstance) {
       : []
     const tournamentMap = new Map(tournamentList.map((t) => [t.id, t]))
 
-    const tournamentHistory = allRegs.map((reg) => {
+    // Torneio oculto (cópia de teste, em preparação) não entra no histórico.
+    const tournamentHistory = allRegs.filter((reg) => {
+      const category = categoryMap.get(reg.categoryId)
+      return !(category && tournamentMap.get(category.tournamentId)?.hidden)
+    }).map((reg) => {
       const category = categoryMap.get(reg.categoryId)
       const tournament = category ? tournamentMap.get(category.tournamentId) : null
       return {

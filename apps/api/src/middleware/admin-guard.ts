@@ -31,6 +31,7 @@ const ADMIN_ONLY_READS = new Set([
   '/draws/matches/:matchId/result-history',
   '/tournaments/:id/registrations/export.csv',
   '/tournaments/:id/qualifier-slots',
+  '/tournaments/:id/snapshots',
   '/tenant-links',
 ])
 
@@ -52,7 +53,7 @@ export function configureAdminPin(raw: string | undefined, secret = ''): boolean
   return adminSessions !== null
 }
 
-function isAdminRequest(request: FastifyRequest): boolean {
+export function isAdminRequest(request: FastifyRequest): boolean {
   const sessions = adminSessions
   if (!sessions) return process.env['DEV_ADMIN_MODE'] === 'true'
   if (request.tenant === undefined) return false

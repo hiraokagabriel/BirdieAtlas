@@ -5,6 +5,7 @@ import { registerNetwork } from './http/network.js'
 import { readServerConfig } from './domain/server-config.js'
 import { adminGuardHook, adminSessionRoutes, configureAdminPin, devAdminModeRoutes } from './middleware/admin-guard.js'
 import { tenantScopeHook } from './middleware/tenant-scope.js'
+import { hiddenTournamentHook } from './middleware/hidden-tournaments.js'
 import { tenantDirectory } from './tenant.js'
 import { ownerTenantIds } from './services/tenant-scope.js'
 import { athletesRoutes } from './routes/athletes.js'
@@ -44,6 +45,7 @@ registerErrorHandling(app)
 // Antes do guard: o guard lê request.tenant, que este hook define.
 app.addHook('onRequest', tenantScopeHook({ directory: tenantDirectory, owners: ownerTenantIds }))
 app.addHook('onRequest', adminGuardHook)
+app.addHook('onRequest', hiddenTournamentHook)
 
 // Saúde para o provedor e o keep-alive: não toca o banco (o Neon pode dormir).
 app.get('/health', { config: { rateLimit: false } }, async () => ({ ok: true }))
