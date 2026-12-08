@@ -62,6 +62,8 @@ export interface PlanScheduleInput {
   only?: ReadonlySet<string>
   /** Instante mínimo de início de uma partida (início da rodada, no modo avançado). `undefined`: sem exigência. */
   notBefore?: (match: ScheduleMatch) => number | undefined
+  /** Instante-limite (exclusivo): a partida que terminaria depois dele fica sem horário (`REASON_DAY`). */
+  notAfter?: number
 }
 
 /**
@@ -103,6 +105,7 @@ export interface ScheduleResult {
 
 export const REASON_DEPENDENCY = 'Depende de uma partida anterior que não pôde ser agendada.'
 export const REASON_NO_SLOT = 'Não foi encontrado horário livre com as quadras e o descanso informados.'
+export const REASON_DAY = 'Não cabe no dia escolhido com as quadras, a janela e o descanso informados.'
 export const REASON_WINDOW = 'A janela diária é menor que a duração da partida.'
 
 const MINUTE = 60_000
@@ -418,6 +421,10 @@ export function planSchedule(input: PlanScheduleInput): ScheduleResult {
     const slot = findSlot(potentialAthletes(m), lowerBound, duration, courtsOf(m))
     if (!slot) {
       unscheduled.push({ matchId: m.id, reason: REASON_NO_SLOT })
+      continue
+    }
+    if (input.notAfter !== undefined && slot.start + duration > input.notAfter) {
+      unscheduled.push({ matchId: m.id, reason: REASON_DAY })
       continue
     }
     plannedStart.set(m.id, slot.start)

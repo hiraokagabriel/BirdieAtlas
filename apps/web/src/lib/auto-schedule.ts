@@ -30,6 +30,10 @@ export interface AutoScheduleForm {
   roundStarts: Record<string, string[]>
   /** Só lista as partidas das categorias sem horário, sem horário nem quadra, para montar à mão. Nunca grava. */
   listOnly: boolean
+  /** Só estas rodadas da eliminatória, a partir da final (1 = final, 2 = semifinais...); vazio = todas. */
+  rounds: number[]
+  /** Só o dia de `startAt`: o que não cabe nele fica sem horário. */
+  singleDay: boolean
 }
 
 export type AutoScheduleField = 'courts' | 'startAt' | 'matchMinutes' | 'restMinutes' | 'dayStartsAt' | 'dayEndsAt' | 'groupsMinutes' | 'knockoutMinutes' | 'semifinalMinutes' | 'finalMinutes' | 'breakStart' | 'breakEnd'
@@ -51,6 +55,8 @@ export interface AutoScheduleRequest {
   roundStarts?: Record<string, (string | null)[]>
   dryRun: boolean
   listOnly?: boolean
+  rounds?: number[]
+  singleDay?: boolean
 }
 
 export interface AutoScheduleItem {
@@ -170,6 +176,8 @@ export function buildAutoScheduleRequest(form: AutoScheduleForm, dryRun: boolean
     ...roundStartsOf(form),
     dryRun,
     ...(form.listOnly ? { listOnly: true } : {}),
+    ...(form.rounds.length ? { rounds: [...form.rounds].sort((a, b) => a - b) } : {}),
+    ...(form.singleDay ? { singleDay: true } : {}),
   }
 }
 

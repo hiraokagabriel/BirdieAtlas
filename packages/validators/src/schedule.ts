@@ -46,6 +46,14 @@ export const autoScheduleBodySchema = z
      * começa antes do início da sua rodada, mas pode começar depois (quadras, descanso, rodada anterior).
      */
     roundStarts: z.record(z.string().trim().min(1), z.array(z.string().regex(TIME_OF_DAY, "Use o formato HH:mm.").nullable()).max(64)).default({}),
+    /**
+     * Só planeja estas rodadas da eliminatória, contadas a partir da final: 1 = final (e 3º lugar), 2 = semifinais,
+     * 3 = quartas... Fase de grupos, suíço e todos contra todos ficam de fora. Combina com `singleDay` para montar a
+     * agenda de um dia só (ex.: as finais no domingo).
+     */
+    rounds: z.array(z.number().int().min(1).max(8)).min(1).max(8).optional(),
+    /** Só usa o dia de `startAt`: a partida que não cabe nele (janela, quadras, descanso) fica sem horário. */
+    singleDay: z.boolean().optional(),
     dryRun: z.boolean().default(true),
     /**
      * Só lista, sem horário nem quadra, as partidas pendentes das categorias que ainda não têm nenhuma partida
