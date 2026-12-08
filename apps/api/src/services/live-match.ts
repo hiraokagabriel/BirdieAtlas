@@ -70,6 +70,8 @@ export interface QueueMatchView {
   /** Presença confirmada (check-in) de cada lado. */
   checkedIn1: boolean
   checkedIn2: boolean
+  /** Os dois lados definidos (e sem vaga de outra categoria aberta). Só vem `false` com `includeUnready`. */
+  ready: boolean
 }
 
 export const liveBus = new LiveBus<LiveMatchView>()
@@ -218,30 +220,43 @@ export async function getLiveMatchView(ex: Reader, matchId: string): Promise<Liv
 }
 
 /** Partidas que podem começar: pendentes, com os dois lados definidos, por quadra e horário. */
-export async function listQueue(ex: Reader, tournamentId: string): Promise<QueueMatchView[]> {
-  const pending = (await loadContexts(ex, tournamentId, 'pending'))
-    .filter(({ match }) => match.registration1Id !== null && match.registration2Id !== null)
+/**
+ * Fila de partidas pendentes. Por padrão só as prontas (dois lados definidos). Com `includeUnready`, entram também as
+ * que ainda aguardam um ou os dois lados (fases seguintes da eliminatória): o lado indefinido vem com nome vazio, para
+ * a súmula impressa ser preenchida à caneta. Partida com BYE (W.O.) não é pendente e nunca entra.
+ */
+export async function listQueue(ex: Reader, tournamentId: string, options: { includeUnready?: boolean } = {}): Promise<QueueMatchView[]> {
+  const pending = await loadContexts(ex, tournamentId, 'pending')
+  const withBothSides = pending.filter(({ match }) => match.registration1Id !== null && match.registration2Id !== null)
   // Partida com vaga de outra categoria ainda aberta não está pronta para começar.
-  const openSlots = await openQualifierSlotIds(ex, pending.flatMap(({ match }) => [match.registration1Id, match.registration2Id]).filter((id): id is string => id !== null))
-  const contexts = pending.filter(({ match }) => !openSlots.has(match.registration1Id ?? '') && !openSlots.has(match.registration2Id ?? ''))
+  const openSlots = await openQualifierSlotIds(ex, withBothSides.flatMap(({ match }) => [match.registration1Id, match.registration2Id]).filter((id): id is string => id !== null))
+  const isReady = ({ match }: MatchWithContext) =>
+    match.registration1Id !== null && match.registration2Id !== null && !openSlots.has(match.registration1Id) && !openSlots.has(match.registration2Id)
+  const contexts = options.includeUnready ? pending : pending.filter(isReady)
   if (!contexts.length) return []
   const { nameOf, isCheckedIn } = await participants(ex, contexts.map((c) => c.match))
-  const queue: QueueMatchView[] = contexts.map(({ match, tournamentId: tid, categoryId, categoryName, discipline }) => ({
-    matchId: match.id,
-    tournamentId: tid,
-    categoryId,
-    categoryName,
-    discipline,
-    drawId: match.drawId,
-    round: match.round,
-    roundLabel: matchRoundLabel(match),
-    position: match.position,
-    courtNumber: match.courtNumber,
-    scheduledAt: match.scheduledAt ? match.scheduledAt.toISOString() : null,
-    participant1: nameOf(match.registration1Id) ?? '?',
-    participant2: nameOf(match.registration2Id) ?? '?',
-    checkedIn1: isCheckedIn(match.registration1Id),
-    checkedIn2: isCheckedIn(match.registration2Id),
-  }))
+  const queue: QueueMatchView[] = contexts.map((context) => {
+    const { match, tournamentId: tid, categoryId, categoryName, discipline } = context
+    const ready = isReady(context)
+    const side = (id: string | null) => (id !== null && !openSlots.has(id) ? nameOf(id) ?? '?' : ready ? '?' : '')
+    return {
+      matchId: match.id,
+      tournamentId: tid,
+      categoryId,
+      categoryName,
+      discipline,
+      drawId: match.drawId,
+      round: match.round,
+      roundLabel: matchRoundLabel(match),
+      position: match.position,
+      courtNumber: match.courtNumber,
+      scheduledAt: match.scheduledAt ? match.scheduledAt.toISOString() : null,
+      participant1: side(match.registration1Id),
+      participant2: side(match.registration2Id),
+      checkedIn1: isCheckedIn(match.registration1Id),
+      checkedIn2: isCheckedIn(match.registration2Id),
+      ready,
+    }
+  })
   return queue.sort(byCourtThenStart)
 }

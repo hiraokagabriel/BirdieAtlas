@@ -114,7 +114,8 @@ export async function liveRoutes(app: FastifyInstance) {
   app.get('/tournaments/:id/live/queue', async (request, reply) => {
     const { id } = tournamentParamsSchema.parse(request.params)
     if (!(await tournamentExists(id))) return reply.status(404).send({ error: 'Tournament not found', code: 'TOURNAMENT_NOT_FOUND' })
-    return listQueue(db, id)
+    const { include } = z.object({ include: z.enum(['pending']).optional() }).parse(request.query)
+    return listQueue(db, id, { includeUnready: include === 'pending' })
   })
 
   // -------------------------------------------------------------------------

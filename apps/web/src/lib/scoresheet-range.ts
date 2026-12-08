@@ -54,3 +54,23 @@ export function filterByRange(queue: readonly QueueMatch[], range: ScoresheetRan
     return true
   })
 }
+
+/** `?abertos=1`: inclui as partidas que ainda aguardam um dos lados (súmula em branco para preencher à caneta). */
+export function parseIncludeOpen(search: Record<string, string | string[] | undefined>): boolean {
+  return first(search['abertos']) === '1'
+}
+
+/** Partida com algum lado ainda indefinido. */
+export const isOpenMatch = (m: QueueMatch) => m.ready === false || m.participant1 === '' || m.participant2 === ''
+
+/**
+ * Ordem de impressão: com horário, por horário e quadra (como já vem); sem horário no fim, por categoria, da primeira
+ * fase para a final e pela posição na chave, para a pilha sair na ordem em que a chave será jogada.
+ */
+export function orderForPrint(queue: readonly QueueMatch[]): QueueMatch[] {
+  const timed = queue.filter((m) => m.scheduledAt)
+  const untimed = queue
+    .filter((m) => !m.scheduledAt)
+    .sort((a, b) => a.categoryName.localeCompare(b.categoryName, 'pt-BR') || b.round - a.round || a.position - b.position)
+  return [...timed, ...untimed]
+}

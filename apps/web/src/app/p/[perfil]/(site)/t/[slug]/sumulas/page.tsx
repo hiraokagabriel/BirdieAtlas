@@ -7,7 +7,7 @@ import { EmptyNotice, ErrorNotice } from '@/components/public/notices'
 import { PrintButton } from '@/components/shared/print-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { filterByRange, hasRange, isInvertedRange, parseRange } from '@/lib/scoresheet-range'
+import { filterByRange, hasRange, isInvertedRange, isOpenMatch, orderForPrint, parseIncludeOpen, parseRange } from '@/lib/scoresheet-range'
 
 // Súmulas para imprimir: uma por partida pronta para começar (os dois lados definidos), por horário.
 // Para quadras sem operador com celular: a mesa anota o placar no papel e lança depois no diálogo de resultado.
@@ -40,7 +40,7 @@ const TIME_ZONE = 'America/Sao_Paulo'
 function Scoresheet({ match, tournamentName }: { match: QueueMatch; tournamentName: string }) {
   const where = [match.courtNumber != null ? `Quadra ${match.courtNumber}` : 'Quadra ____', formatTvTime(match.scheduledAt, new Date(), TIME_ZONE) || 'Horário ____'].join(' · ')
   return (
-    <article aria-label={`Súmula: ${match.participant1} x ${match.participant2}`} className="space-y-3">
+    <article aria-label={`Súmula: ${match.participant1 || 'a definir'} x ${match.participant2 || 'a definir'}`} className="space-y-3">
       <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
         <div>
           <p className="text-xs text-muted-foreground">{tournamentName}</p>
@@ -49,7 +49,7 @@ function Scoresheet({ match, tournamentName }: { match: QueueMatch; tournamentNa
         <p className="text-sm font-medium">{where}</p>
       </header>
       <table className="w-full border-collapse text-sm">
-        <caption className="sr-only">Placar por set de {match.participant1} contra {match.participant2}</caption>
+        <caption className="sr-only">Placar por set de {match.participant1 || 'lado em branco'} contra {match.participant2 || 'lado em branco'}</caption>
         <thead>
           <tr>
             <th scope="col" className="w-1/2 border border-border px-2 py-1 text-left font-medium">Lado</th>
@@ -61,7 +61,9 @@ function Scoresheet({ match, tournamentName }: { match: QueueMatch; tournamentNa
         <tbody>
           {[match.participant1, match.participant2].map((name, i) => (
             <tr key={i}>
-              <th scope="row" className="border border-border px-2 py-3 text-left font-semibold">{name}</th>
+              <th scope="row" className="border border-border px-2 py-3 text-left font-semibold">
+                {name || <><span className="sr-only">Lado {i + 1} em branco</span><span aria-hidden="true" className="inline-block h-5 w-full border-b border-foreground" /></>}
+              </th>
               {SETS.map((n) => (
                 <td key={n} className="h-12 border border-border" />
               ))}
@@ -80,7 +82,9 @@ function Scoresheet({ match, tournamentName }: { match: QueueMatch; tournamentNa
 
 export default async function ScoresheetsPage({ params, searchParams }: PageProps) {
   const { perfil, slug } = await params
-  const range = parseRange(await searchParams)
+  const search = await searchParams
+  const range = parseRange(search)
+  const includeOpen = parseIncludeOpen(search)
   const tournament = await loadTournament(perfil, slug)
   if (tournament === 'error') {
     return (
@@ -93,7 +97,7 @@ export default async function ScoresheetsPage({ params, searchParams }: PageProp
 
   let queue: QueueMatch[] | null = null
   try {
-    queue = tvUpcoming(await apiFetch<QueueMatch[]>(`/tournaments/${tournament.id}/live/queue`, { tenant: perfil }), Number.POSITIVE_INFINITY)
+    queue = orderForPrint(tvUpcoming(await apiFetch<QueueMatch[]>(`/tournaments/${tournament.id}/live/queue${includeOpen ? '?include=pending' : ''}`, { tenant: perfil }), Number.POSITIVE_INFINITY))
   } catch (err) {
     // Torneio apagado entre as duas chamadas: mesma resposta do slug inexistente.
     if (err instanceof ApiError && err.status === 404) notFound()
@@ -104,6 +108,7 @@ export default async function ScoresheetsPage({ params, searchParams }: PageProp
   const inverted = isInvertedRange(range)
   queue = queue && !inverted ? filterByRange(queue, range, TIME_ZONE) : inverted ? [] : queue
   const filtered = hasRange(range)
+  const openCount = queue?.filter(isOpenMatch).length ?? 0
 
   return (
     <div className="space-y-6">
@@ -114,7 +119,7 @@ export default async function ScoresheetsPage({ params, searchParams }: PageProp
         </div>
         {queue && queue.length > 0 && <PrintButton />}
       </div>
-      {all && all.length > 0 && (
+      {all && (
         <form method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-border p-3 print:hidden">
           <div className="space-y-1">
             <label htmlFor="sumulas-dia" className="block text-xs font-medium">Dia</label>
@@ -128,14 +133,18 @@ export default async function ScoresheetsPage({ params, searchParams }: PageProp
             <label htmlFor="sumulas-ate" className="block text-xs font-medium">Até (exclusive)</label>
             <Input id="sumulas-ate" name="ate" type="time" defaultValue={range.to} className="w-32" />
           </div>
+          <label className="flex items-center gap-2 pb-2 text-sm">
+            <input type="checkbox" name="abertos" value="1" defaultChecked={includeOpen} className="size-6" />
+            Mostrar jogos não consolidados
+          </label>
           <Button type="submit">Filtrar</Button>
-          {filtered && <Button asChild variant="outline"><a href="?">Limpar</a></Button>}
+          {(filtered || includeOpen) && <Button asChild variant="outline"><a href="?">Limpar</a></Button>}
           <p role="status" className="basis-full text-xs text-muted-foreground">
             {inverted
               ? 'O horário inicial vem depois do final. Ajuste o intervalo.'
-              : filtered
-                ? `Mostrando ${queue?.length ?? 0} de ${all.length} súmulas. Partidas sem horário ficam de fora. A impressão sai só com as mostradas.`
-                : 'Opcional: escolha o dia e o intervalo (por exemplo, das 10:00 às 11:00) para gerar e imprimir só essas súmulas.'}
+              : filtered || includeOpen
+                ? `Mostrando ${queue?.length ?? 0} de ${all?.length ?? 0} súmulas${includeOpen ? `, ${openCount} com lado em branco para preencher à caneta (jogos que ainda aguardam definição, como as próximas fases)` : ''}.${filtered ? ' Partidas sem horário ficam de fora do intervalo.' : ''} A impressão sai só com as mostradas.`
+                : 'Opcional: escolha o dia e o intervalo (por exemplo, das 10:00 às 11:00) e marque "Mostrar jogos não consolidados" para imprimir também as próximas fases, em branco.'}
           </p>
         </form>
       )}
