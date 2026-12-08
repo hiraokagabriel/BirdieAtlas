@@ -56,7 +56,7 @@ const overlays: OverlayCase[] = [
     name: 'toast de link copiado (compartilhar)',
     open: async (page) => {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-      await page.goto(`${PROFILE_PATH}/t/${data.completed.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${data.completed.tournament.slug}?aba=chaves`)
       await page.getByRole('button', { name: 'Compartilhar' }).click()
       await expect(page.getByText('Link copiado').first()).toBeVisible()
     },

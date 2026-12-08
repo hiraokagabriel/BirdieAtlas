@@ -204,16 +204,18 @@ function RegistrationsList({ categoryId, isDoubles, slug }: { categoryId: string
 // ---------------------------------------------------------------------------
 // Página principal
 // ---------------------------------------------------------------------------
-export function TournamentView({ slug, share, initialCategoryId, initialTab = 'bracket' }: {
+type TabValue = 'overview' | 'bracket' | 'registrations' | 'schedule'
+
+export function TournamentView({ slug, share, initialCategoryId, initialTab = 'overview' }: {
   slug: string
   share: TournamentShare
   initialCategoryId?: string
-  initialTab?: 'bracket' | 'registrations' | 'schedule'
+  initialTab?: TabValue
 }) {
   const perfil = useProfileSlug()
   const [summary, setSummary]   = useState<PublicSummary | null>(null)
   const [notFound, setNotFound] = useState(false)
-  const [tab, setTab]           = useState<'bracket' | 'registrations' | 'schedule'>(initialTab)
+  const [tab, setTab]           = useState<TabValue>(initialTab)
   const [activeCategoryId, setActiveCategoryId] = useState('')
 
   // Estado do chaveamento
@@ -384,9 +386,10 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
       {/* AO VIVO */}
       {isLiveTournament && <div className="print:hidden"><LiveNow state={liveState} /></div>}
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)} className="space-y-8">
+      <Tabs value={tab} onValueChange={(value) => setTab(value as TabValue)} className="space-y-8">
       {/* TABS */}
       <TabsList aria-label="Seções do torneio" className="gap-1 print:hidden">
+        <TabsTrigger value="overview" className="font-semibold">Visão geral</TabsTrigger>
         <TabsTrigger value="bracket" className="font-semibold">Chaveamento</TabsTrigger>
         <TabsTrigger value="registrations" className="font-semibold">Inscritos</TabsTrigger>
         <TabsTrigger value="schedule" className="font-semibold">Agenda</TabsTrigger>
@@ -402,6 +405,34 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'b
           optionClassName="px-4"
         />
       )}
+
+      {/* TAB: VISÃO GERAL — números do torneio e todos os jogos em ordem cronológica, uma aba por dia */}
+      <TabsContent value="overview" className="mt-0 space-y-6">
+        <h2 className="sr-only">Visão geral</h2>
+        <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[
+            ['Categorias', String(stats.totalCategories)],
+            ['Atletas', String(stats.totalAthletes)],
+            ['Jogos concluídos', `${stats.completedMatches} de ${stats.totalMatches}`],
+            ...(isLiveTournament ? [['Ao vivo agora', String(liveState.matches.length)]] : [['Jogos restantes', String(stats.totalMatches - stats.completedMatches)]]),
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-lg border border-border bg-card px-4 py-3">
+              <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+              <dd className="font-heading text-xl font-semibold tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <section aria-labelledby="jogos-cronologicos" className="space-y-3">
+          <h3 id="jogos-cronologicos" className="font-heading text-xl font-semibold">Jogos em ordem cronológica</h3>
+          <ScheduleView
+            tournamentId={tournament.id}
+            categories={categories}
+            readonly
+            dayTabs
+            playerHref={(id) => profilePath(perfil, `/t/${slug}/jogador/${id}`)}
+          />
+        </section>
+      </TabsContent>
 
       {/* TAB: CHAVEAMENTO */}
       <TabsContent value="bracket" className="mt-0 space-y-0">

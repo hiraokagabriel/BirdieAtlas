@@ -155,7 +155,7 @@ test.describe('estrutura de cada página', () => {
   })
 
   test('chave: ordem de leitura da primeira fase à final e cada partida com nome completo (1.3.2, 2.4.6)', async ({ page }) => {
-    await page.goto(`${PROFILE_PATH}/t/${data.completed.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${data.completed.tournament.slug}?aba=chaves`)
     const bracket = page.getByRole('region', { name: /^Chave de/ })
     await expect(bracket).toBeVisible()
     const rounds = await bracket.locator('section[aria-label]').evaluateAll((sections) => sections.map((s) => s.getAttribute('aria-label') ?? ''))
@@ -172,7 +172,7 @@ test.describe('estrutura de cada página', () => {
   })
 
   test('status por texto, nunca só por cor: cartões de partida e selos (1.4.1)', async ({ page }) => {
-    await page.goto(`${PROFILE_PATH}/t/${data.running.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${data.running.tournament.slug}?aba=chaves`)
     await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
     const cards = page.getByRole('region', { name: /^Chave de/ }).getByRole('group')
     const count = await cards.count()
@@ -524,14 +524,14 @@ test.describe('movimento reduzido', () => {
 
     const withMotion = await browser.newContext({ reducedMotion: 'no-preference', baseURL: test.info().project.use.baseURL ?? '' })
     const motionPage = await withMotion.newPage()
-    await motionPage.goto(`${PROFILE_PATH}/t/${data.running.tournament.slug}`)
+    await motionPage.goto(`${PROFILE_PATH}/t/${data.running.tournament.slug}?aba=chaves`)
     await expect(motionPage.getByRole('region', { name: 'Ao vivo agora' }).getByRole('article')).toBeVisible()
     expect((await running(motionPage)).length, 'sem preferência, os pontos pulsam (o teste mede algo)').toBeGreaterThan(0)
     await withMotion.close()
 
     const reduced = await browser.newContext({ reducedMotion: 'reduce', baseURL: test.info().project.use.baseURL ?? '' })
     const reducedPage = await reduced.newPage()
-    await reducedPage.goto(`${PROFILE_PATH}/t/${data.running.tournament.slug}`)
+    await reducedPage.goto(`${PROFILE_PATH}/t/${data.running.tournament.slug}?aba=chaves`)
     await expect(reducedPage.getByRole('region', { name: 'Ao vivo agora' }).getByRole('article')).toBeVisible()
     await expect.poll(() => running(reducedPage)).toEqual([])
 

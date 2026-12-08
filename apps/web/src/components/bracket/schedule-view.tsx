@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { Suspense, useId, useMemo, useState } from 'react'
+import { Suspense, useId, useMemo, useState, type ReactNode } from 'react'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSearchParams } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
@@ -53,7 +54,11 @@ type Props = {
   defaultStartDate?: string
   /** Público: link de cada nome (as partidas do jogador no torneio). Sem ele, os nomes são texto. */
   playerHref?: (athleteId: string) => string
+  /** Uma aba por dia de jogo (só aparece com mais de um dia). Cada aba mostra só os jogos daquele dia. */
+  dayTabs?: boolean
 }
+
+const NO_TIME_TAB = 'sem-horario'
 
 function getAthleteLabel(regId: string | null, regs: Registration[]): string {
   if (!regId) return 'A definir'
@@ -107,7 +112,8 @@ export function ScheduleView(props: Props) {
   )
 }
 
-function ScheduleViewInner({ tournamentId, categories, readonly = false, defaultStartDate, playerHref }: Props) {
+function ScheduleViewInner({ tournamentId, categories, readonly = false, defaultStartDate, playerHref, dayTabs = false }: Props) {
+  const [dayTab, setDayTab] = useState('')
   const searchParams = useSearchParams()
   const panelId = useId()
   const [filters, setFiltersState] = useState<ScheduleFilters>(() => filtersFromParams(searchParams, { readonly }))
@@ -181,7 +187,16 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
   const tournamentDisciplines = DISCIPLINES.filter((d) => categories.some((c) => c.discipline === d))
   const rangeError = effective.from && effective.to && effective.from > effective.to ? 'O horário inicial é maior que o final.' : undefined
 
-  const filtered = filterSchedule(flatMatches, effective)
+  // Abas por dia: abre no dia de hoje se for dia de jogo, senão no primeiro. O dia da aba vale sobre o filtro "Dia".
+  const dayTabsOn = dayTabs && days.length > 1
+  const hasUnscheduled = flatMatches.some((m) => !m.scheduledAt)
+  const today = localDay(new Date().toISOString())
+  const selectedDay = !dayTabsOn ? '' : dayTab === NO_TIME_TAB && hasUnscheduled || days.includes(dayTab) ? dayTab : days.includes(today) ? today : days[0]!
+  const tabFilters = selectedDay === NO_TIME_TAB ? { ...effective, noTime: true } : selectedDay ? { ...effective, day: selectedDay } : effective
+  const wrapDay = (node: ReactNode) =>
+    dayTabsOn ? <TabsContent value={selectedDay} className="mt-0 space-y-2">{node}</TabsContent> : node
+
+  const filtered = filterSchedule(flatMatches, tabFilters)
     .sort((a, b) => {
       if (a.scheduledAt && b.scheduledAt) return new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
       if (a.scheduledAt) return -1
@@ -208,7 +223,17 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
   }
 
   return (
-    <div className="space-y-4">
+    <Tabs value={selectedDay} onValueChange={setDayTab} className="space-y-4">
+      {dayTabsOn && (
+        <TabsList aria-label="Dias do campeonato" className="gap-1 print:hidden">
+          {days.map((d) => (
+            <TabsTrigger key={d} value={d} className="font-semibold first-letter:uppercase">
+              {new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}
+            </TabsTrigger>
+          ))}
+          {hasUnscheduled && <TabsTrigger value={NO_TIME_TAB} className="font-semibold">Sem horário</TabsTrigger>}
+        </TabsList>
+      )}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-48 flex-1 sm:max-w-xs">
@@ -376,7 +401,7 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
         </div>
       </div>
 
-      {isPending ? (
+      {wrapDay(isPending ? (
         <div className="space-y-2" role="status" aria-label="Carregando agenda">
           <Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" />
         </div>
@@ -486,7 +511,7 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
             </div>
           </div>
         ))
-      )}
+      ))}
 
       {!readonly && (
         <AutoScheduleDialog
@@ -518,6 +543,6 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
           drawId={selectedMatch.drawId}
         />
       )}
-    </div>
+    </Tabs>
   )
 }

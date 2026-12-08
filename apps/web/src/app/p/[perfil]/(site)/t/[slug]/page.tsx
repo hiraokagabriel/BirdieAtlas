@@ -28,7 +28,8 @@ export default async function PublicTournamentPage({ params, searchParams }: Pag
   // `?categoria=<id>` abre direto o chaveamento dessa categoria (link "Se vencer → Final" da página do jogador).
   // `?aba=agenda` ou `?aba=inscritos` abre direto nessa aba (link do horário na linha de partida).
   const { categoria, aba } = await searchParams
-  const initialTab = aba === 'agenda' ? 'schedule' : aba === 'inscritos' ? 'registrations' : 'bracket'
+  // Sem `aba` nem `categoria`, abre na Visão geral; `categoria` abre o chaveamento dela.
+  const initialTab = aba === 'agenda' ? 'schedule' : aba === 'inscritos' ? 'registrations' : aba === 'chaves' || categoria ? 'bracket' : 'overview'
   const load = await loadTournamentShare(perfil, slug)
   // Sem dados (API fora do ar ou torneio inexistente) a view cuida do próprio estado de erro/404;
   // o texto de compartilhamento só perde o resumo.
