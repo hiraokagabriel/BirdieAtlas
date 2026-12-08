@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db/index.js'
 import { athletes, pairs, rankingEntries, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
 import { MIN_BIRTH_YEAR } from '../domain/birth-year.js'
-import { GUEST_NAME_MAX, matchGuest } from '../domain/guest-list.js'
+import { GUEST_NAME_MAX, matchGuest, planDuplicateMerges, type GuestCandidate } from '../domain/guest-list.js'
 import { fold } from '../domain/tournament-import.js'
 import { checkGuestMerge, planPairMerge, sharedCategories, type MergeRefusal } from '../domain/guest-merge.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
@@ -114,7 +114,52 @@ export function sendMergeError(err: unknown, reply: FastifyReply) {
   throw err
 }
 
+const duplicatesBody = z.object({ dryRun: z.boolean().default(true) })
+
 export async function guestMergeRoutes(app: FastifyInstance) {
+  // Junta de uma vez os avulsos que são a mesma pessoa de um cadastrado (ou de um avulso mais antigo): mesmo nome e
+  // gênero, anos compatíveis. `dryRun` (padrão) só lista. Cada junção é uma transação: o que conflita é pulado.
+  app.post('/athletes/guests/merge-duplicates', async (request, reply) => {
+    const { dryRun } = duplicatesBody.parse(request.body ?? {})
+    const tenantId = requestTenantId(request)
+    const cols = { id: athletes.id, name: athletes.name, gender: athletes.gender, birthYear: athletes.birthYear }
+    const [guests, registered] = await Promise.all([
+      db.select(cols).from(athletes)
+        .where(and(eq(athletes.guest, true), eq(athletes.guestTenantId, tenantId), isNull(athletes.deletedAt)))
+        .orderBy(asc(athletes.createdAt), asc(athletes.id)),
+      db.select(cols).from(athletes)
+        .where(and(eq(athletes.guest, false), eq(athletes.tenantId, tenantId), eq(athletes.active, true), isNull(athletes.deletedAt)))
+        .orderBy(asc(athletes.createdAt), asc(athletes.id)),
+    ])
+    const byId = new Map<string, GuestCandidate & { guest: boolean }>([
+      ...guests.map((g) => [g.id, { ...g, guest: true }] as const),
+      ...registered.map((r) => [r.id, { ...r, guest: false }] as const),
+    ])
+    const plan = planDuplicateMerges(registered, guests).map((p) => ({ guest: byId.get(p.guestId)!, target: byId.get(p.targetId)! }))
+    const view = plan.map((p) => ({ guestId: p.guest.id, name: p.guest.name, targetId: p.target.id, targetName: p.target.name, targetGuest: p.target.guest }))
+    if (dryRun) return reply.send({ dryRun: true, pairs: view, merged: 0, skipped: [] })
+
+    const redirect = new Map<string, string>()
+    const skipped: { guestId: string; name: string; code: string; error: string }[] = []
+    let merged = 0
+    for (const p of plan) {
+      const targetId = redirect.get(p.target.id) ?? p.target.id
+      try {
+        await db.transaction(async (tx) => {
+          await lockGuests(tx)
+          await mergeInTx(tx, p.guest.id, targetId)
+        })
+        redirect.set(p.guest.id, targetId)
+        merged++
+      } catch (err) {
+        if (err instanceof MergeError) skipped.push({ guestId: p.guest.id, name: p.guest.name, code: err.code, error: err.message })
+        else if ((err as { code?: string }).code === '23505') skipped.push({ guestId: p.guest.id, name: p.guest.name, code: 'MERGE_CONFLICT', error: 'Outra alteração mexeu nas inscrições ao mesmo tempo.' })
+        else throw err
+      }
+    }
+    return reply.send({ dryRun: false, pairs: view, merged, skipped })
+  })
+
   app.post('/athletes/:id/merge', async (request, reply) => {
     const { id } = params.parse(request.params)
     const { targetAthleteId } = body.parse(request.body)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gendersForDiscipline, matchGuest, parseGuestList, type GuestCandidate } from './guest-list.js'
+import { gendersForDiscipline, matchAthlete, matchGuest, parseGuestList, planDuplicateMerges, type GuestCandidate } from './guest-list.js'
 
 describe('parseGuestList', () => {
   it('lê simples: um nome por linha, ignora linhas vazias e tira o gênero da categoria', () => {
@@ -76,5 +76,34 @@ describe('matchGuest com candidatos extras', () => {
   it('devolve o próprio candidato (com os campos a mais)', () => {
     const c = { id: 'a', name: 'Ana Souza', gender: 'F' as const, birthYear: null, guest: false }
     expect(matchGuest([c], { name: 'ana souza', gender: 'F', birthYear: 2001 })).toBe(c)
+  })
+})
+
+describe('matchAthlete e planDuplicateMerges', () => {
+  const person = (id: string, name: string, birthYear: number | null = null, gender: 'M' | 'F' = 'M'): GuestCandidate => ({ id, name, gender, birthYear })
+  const player = (name: string, birthYear: number | null = null, gender: 'M' | 'F' = 'M') => ({ name, birthYear, gender })
+
+  it('prefere o cadastrado de mesmo nome e gênero ao avulso', () => {
+    const found = matchAthlete([person('r1', 'João da Silva')], [person('g1', 'Joao da Silva')], player('JOÃO DA SILVA'))
+    expect(found).toEqual({ athlete: person('r1', 'João da Silva'), registered: true })
+  })
+
+  it('dois cadastrados com o nome é ambíguo: cai no avulso', () => {
+    const found = matchAthlete([person('r1', 'João Silva'), person('r2', 'João Silva')], [person('g1', 'João Silva')], player('João Silva'))
+    expect(found).toEqual({ athlete: person('g1', 'João Silva'), registered: false })
+  })
+
+  it('ano diferente ou gênero diferente não casa com o cadastrado', () => {
+    expect(matchAthlete([person('r1', 'João Silva', 1990)], [], player('João Silva', 1991))).toBeNull()
+    expect(matchAthlete([person('r1', 'João Silva')], [], player('João Silva', null, 'F'))).toBeNull()
+  })
+
+  it('planeja a junção dos avulsos repetidos, apontando para o destino final', () => {
+    const registered = [person('r1', 'Ana Souza', null, 'F')]
+    const guests = [person('g1', 'Ana Souza', null, 'F'), person('g2', 'Bia Lima', null, 'F'), person('g3', 'bia lima', null, 'F'), person('g4', 'Caio Melo')]
+    expect(planDuplicateMerges(registered, guests)).toEqual([
+      { guestId: 'g1', targetId: 'r1' },
+      { guestId: 'g3', targetId: 'g2' },
+    ])
   })
 })

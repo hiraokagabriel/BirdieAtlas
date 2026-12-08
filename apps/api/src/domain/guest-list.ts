@@ -118,3 +118,43 @@ export function matchGuest<T extends GuestCandidate>(candidates: readonly T[], p
   const compatible = same.filter((c) => player.birthYear === null || c.birthYear === null || c.birthYear === player.birthYear)
   return compatible.find((c) => player.birthYear !== null && c.birthYear === player.birthYear) ?? compatible[0] ?? null
 }
+
+/**
+ * Quem o jogador é: um atleta cadastrado de mesmo nome e gênero (anos compatíveis), se houver exatamente um, senão
+ * o avulso de `matchGuest`. Mais de um cadastrado com o nome é ambíguo: não escolhe nenhum deles (cria ou reaproveita
+ * avulso, e o admin junta depois).
+ */
+export function matchAthlete<T extends GuestCandidate>(
+  registered: readonly T[], guests: readonly T[], player: GuestPlayer,
+): { athlete: T; registered: boolean } | null {
+  const key = guestKey(player.name)
+  const same = registered.filter((c) => guestKey(c.name) === key && c.gender === player.gender &&
+    (player.birthYear === null || c.birthYear === null || c.birthYear === player.birthYear))
+  if (same.length === 1) return { athlete: same[0] as T, registered: true }
+  const guest = matchGuest(guests, player)
+  return guest ? { athlete: guest, registered: false } : null
+}
+
+export interface DuplicatePlan { guestId: string; targetId: string }
+
+/**
+ * Avulsos que são a mesma pessoa de um cadastrado (ou de um avulso mais antigo): mesmo nome e gênero, anos compatíveis.
+ * `guests` na ordem de criação (o mais antigo primeiro). Um avulso cujo destino também é junção aponta direto para o
+ * destino final.
+ */
+export function planDuplicateMerges<T extends GuestCandidate>(registered: readonly T[], guests: readonly T[]): DuplicatePlan[] {
+  const plan: DuplicatePlan[] = []
+  const finalOf = new Map<string, string>()
+  const kept: T[] = []
+  for (const guest of guests) {
+    const found = matchAthlete(registered, kept, guest)
+    if (!found) {
+      kept.push(guest)
+      continue
+    }
+    const targetId = finalOf.get(found.athlete.id) ?? found.athlete.id
+    finalOf.set(guest.id, targetId)
+    plan.push({ guestId: guest.id, targetId })
+  }
+  return plan
+}
