@@ -33,11 +33,18 @@ type Props = {
   roundsByCategory?: Record<string, string[]>
 }
 
+const ROUND_OPTIONS = [
+  { round: 1, label: 'Final e 3º lugar' },
+  { round: 2, label: 'Semifinais' },
+  { round: 3, label: 'Quartas de final' },
+  { round: 4, label: 'Oitavas de final' },
+]
+
 function initialForm(defaultStartDate?: string): AutoScheduleForm {
   const day = defaultStartDate && /^\d{4}-\d{2}-\d{2}$/.test(defaultStartDate) ? defaultStartDate : null
   const today = new Date()
   const fallback = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', semifinalMinutes: '', finalMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {}, listOnly: false }
+  return { courts: '2', startAt: `${day ?? fallback}T09:00`, matchMinutes: '40', restMinutes: '15', dayStartsAt: '', dayEndsAt: '', reschedule: false, estimate: false, groupsMinutes: '', knockoutMinutes: '', semifinalMinutes: '', finalMinutes: '', breakStart: '', breakEnd: '', phase: 'all', categoryIds: [], advanced: false, roundStarts: {}, listOnly: false, rounds: [], singleDay: false }
 }
 
 function matchLabel(a: { participant1: string | null; participant2: string | null }): string {
@@ -308,6 +315,32 @@ export function AutoScheduleDialog({ tournamentId, defaultStartDate, open, onClo
               <option value="knockout">Só a eliminatória (e chaves simples)</option>
             </select>
           </div>
+          <fieldset className="sm:col-span-2 lg:col-span-4" disabled={busy || applied !== null}>
+            <legend className="mb-1 text-sm font-medium">Rodadas da eliminatória <span className="font-normal text-muted-foreground">(nenhuma marcada = todas)</span></legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {ROUND_OPTIONS.map((r) => (
+                <label key={r.round} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 rounded accent-primary"
+                    checked={form.rounds.includes(r.round)}
+                    onChange={(e) => update('rounds', e.target.checked ? [...form.rounds, r.round] : form.rounds.filter((n) => n !== r.round))}
+                  />
+                  {r.label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">Com rodadas marcadas, só elas são agendadas (a fase de grupos fica de fora).</p>
+            <label className="mt-2 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 rounded accent-primary"
+                checked={form.singleDay}
+                onChange={(e) => update('singleDay', e.target.checked)}
+              />
+              Só neste dia: o que não couber no dia de início fica sem horário
+            </label>
+          </fieldset>
           {categories.length > 1 && (
             <fieldset className="sm:col-span-2 lg:col-span-4" disabled={busy || applied !== null}>
               <legend className="mb-1 text-sm font-medium">Categorias <span className="font-normal text-muted-foreground">(nenhuma marcada = todas)</span></legend>

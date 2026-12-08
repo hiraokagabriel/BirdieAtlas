@@ -168,11 +168,19 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
   }
 
   // Filtro por categoria e fase: só o escolhido é planejado; o resto fica como está.
-  const only = body.phase === 'all' && !body.categoryIds
+  // `rounds`: só a eliminatória, pela rodada contada a partir da final (3º lugar conta como a final).
+  const knockoutRoundOf = (m: ScheduleMatch): number | null => {
+    const stage = stageOf.get(m.id) ?? null
+    if (stage === 'third_place') return 1
+    if (stage === 'knockout' || (stage === null && labelOf.get(m.id) == null)) return m.round
+    return null
+  }
+  const only = body.phase === 'all' && !body.categoryIds && !body.rounds
     ? undefined
     : new Set(scheduleMatches.filter((m) =>
       (!body.categoryIds || body.categoryIds.includes(categoryOfDraw.get(m.drawId)!.id)) &&
-      (body.phase === 'all' || (body.phase === 'groups') === isGroupMatch(m.id))).map((m) => m.id))
+      (body.phase === 'all' || (body.phase === 'groups') === isGroupMatch(m.id)) &&
+      (!body.rounds || body.rounds.includes(knockoutRoundOf(m) ?? 0))).map((m) => m.id))
 
   // Quadras: a categoria com quadras exclusivas usa só elas; as demais, as não reservadas por outras categorias.
   const reserved = new Set(categories.flatMap((c) => c.courts ?? []))
@@ -249,6 +257,8 @@ export async function runAutoSchedule(ex: Executor, tournamentId: string, body: 
     breaks: body.breaks.map((b) => ({ startMin: parseTimeOfDay(b.start)!, endMin: parseTimeOfDay(b.end)! })),
     courtsOf,
     notBefore,
+    // Fim do dia de `startAt` (no fuso dele).
+    ...(body.singleDay ? { notAfter: startDayMs + 86_400_000 } : {}),
     ...(only ? { only } : {}),
   })
 
