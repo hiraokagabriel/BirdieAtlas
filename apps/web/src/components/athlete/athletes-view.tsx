@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { Paginated } from '@birdie-atlas/types'
 import { apiFetch } from '@/lib/api'
 import { ExportCsvButton } from '@/components/shared/export-csv-button'
-import { AthletesTable, type GenderFilter } from '@/components/athlete/athletes-table'
+import { AthletesTable } from '@/components/athlete/athletes-table'
 import { Pager } from '@/components/shared/pager'
 import { ErrorNotice } from '@/components/public/notices'
 import { CsvImportModal } from '@/components/athlete/csv-import-modal'
@@ -13,6 +13,10 @@ import { CreateAthleteModal } from '@/components/athlete/create-athlete-modal'
 import { Upload, UserPlus } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { GuestsPanel } from '@/components/athlete/guests-panel'
+import { TrashPanel } from '@/components/athlete/trash-panel'
+import { BulkActionsBar } from '@/components/athlete/bulk-actions-bar'
+import { athletesQuery, DEFAULT_FILTERS, type AthleteFilters } from '@/lib/athlete-admin'
+import { useClubOptions } from '@/hooks/use-club-options'
 
 export type AthleteRow = {
   id: string
@@ -32,26 +36,20 @@ export function AthletesView() {
   const [createOpen, setCreateOpen] = useState(false)
 
   const [search, setSearch] = useState('')
-  const [genderFilter, setGenderFilter] = useState<GenderFilter>('all')
-  const [page, setPage] = useState(1)
-  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [filters, setFilters] = useState<AthleteFilters>(DEFAULT_FILTERS)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const clubs = useClubOptions()
 
+  // A busca só vira filtro depois de um respiro; qualquer filtro novo volta para a primeira página.
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250)
+    const timer = setTimeout(() => setFilters((f) => (f.search === search.trim() ? f : { ...f, search: search.trim(), page: 1 })), 250)
     return () => clearTimeout(timer)
   }, [search])
-
-  // Filtro novo sempre volta para a primeira página
-  useEffect(() => { setPage(1) }, [debouncedSearch, genderFilter])
+  const changeFilters = (patch: Partial<AthleteFilters>) => setFilters((f) => ({ ...f, ...patch, page: patch.page ?? 1 }))
 
   const { data, isLoading, error } = useQuery<Paginated<AthleteRow>>({
-    queryKey: ['athletes', 'admin', page, debouncedSearch, genderFilter],
-    queryFn: () => {
-      const params = new URLSearchParams({ page: String(page), pageSize: '25' })
-      if (debouncedSearch) params.set('search', debouncedSearch)
-      if (genderFilter !== 'all') params.set('gender', genderFilter)
-      return apiFetch(`/athletes?${params}`)
-    },
+    queryKey: ['athletes', 'admin', filters],
+    queryFn: () => apiFetch(`/athletes?${athletesQuery(filters)}`),
     placeholderData: keepPreviousData,
   })
 
@@ -87,6 +85,7 @@ export function AthletesView() {
         <TabsList aria-label="Tipo de atleta">
           <TabsTrigger value="registered">Cadastrados</TabsTrigger>
           <TabsTrigger value="guests">Avulsos</TabsTrigger>
+          <TabsTrigger value="trash">Lixeira</TabsTrigger>
         </TabsList>
         <TabsContent value="registered" className="space-y-6 pt-4">
       {error && !data ? (
@@ -100,15 +99,22 @@ export function AthletesView() {
             total={data.pagination.total}
             search={search}
             onSearchChange={setSearch}
-            genderFilter={genderFilter}
-            onGenderFilterChange={setGenderFilter}
+            filters={filters}
+            onFiltersChange={changeFilters}
+            clubs={clubs.data ?? []}
+            selected={selected}
+            onSelectedChange={setSelected}
           />
-          <Pager pagination={data.pagination} onPageChange={setPage} />
+          <Pager pagination={data.pagination} onPageChange={(page) => changeFilters({ page })} />
+          <BulkActionsBar ids={[...selected]} onClear={() => setSelected(new Set())} />
         </>
       )}
         </TabsContent>
         <TabsContent value="guests" className="pt-4">
           <GuestsPanel />
+        </TabsContent>
+        <TabsContent value="trash" className="pt-4">
+          <TrashPanel />
         </TabsContent>
       </Tabs>
 

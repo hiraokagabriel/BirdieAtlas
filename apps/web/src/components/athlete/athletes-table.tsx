@@ -9,6 +9,9 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { ChoiceGroup } from '@/components/ui/choice-group'
+import { Button } from '@/components/ui/button'
+import { activeFilterCount, DEFAULT_FILTERS, type AthleteFilters, type SortKey, type StatusFilter } from '@/lib/athlete-admin'
+import type { ClubOption } from '@/hooks/use-club-options'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { AthleteSheet } from './athlete-sheet'
 import { Search } from 'lucide-react'
@@ -32,16 +35,46 @@ const GENDER_FILTERS = [
 interface AthletesTableProps {
   athletes: AthleteRow[]
   total: number
+  /** Texto da caixa de busca (atualiza a cada tecla; `filters.search` só muda depois do atraso). */
   search: string
   onSearchChange: (value: string) => void
-  genderFilter: GenderFilter
-  onGenderFilterChange: (value: GenderFilter) => void
+  filters: AthleteFilters
+  onFiltersChange: (patch: Partial<AthleteFilters>) => void
+  clubs: readonly ClubOption[]
+  selected: ReadonlySet<string>
+  onSelectedChange: (next: Set<string>) => void
 }
 
-// Busca e filtro rodam no servidor: a tabela só mostra a página recebida.
+const STATUS_OPTIONS = [
+  { value: 'all', label: 'Todos' },
+  { value: 'active', label: 'Ativos' },
+  { value: 'inactive', label: 'Inativos' },
+] as const
+
+const SELECT_CLASS = 'h-(--control-h) rounded-md border border-field-border bg-background px-2.5 text-sm'
+
+// Busca e filtros rodam no servidor: a tabela só mostra a página recebida.
 export function AthletesTable({
-  athletes: filtered, total, search, onSearchChange, genderFilter, onGenderFilterChange,
+  athletes: filtered, total, search, onSearchChange, filters, onFiltersChange, clubs, selected, onSelectedChange,
 }: AthletesTableProps) {
+  const genderFilter = filters.gender
+  const onGenderFilterChange = (gender: GenderFilter) => onFiltersChange({ gender })
+  const pageIds = filtered.map((a) => a.id)
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id))
+  const toggle = (id: string) => {
+    const next = new Set(selected)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    onSelectedChange(next)
+  }
+  const toggleAll = () => {
+    const next = new Set(selected)
+    for (const id of pageIds) {
+      if (allSelected) next.delete(id)
+      else next.add(id)
+    }
+    onSelectedChange(next)
+  }
   const [selectedAthlete, setSelectedAthlete] = useState<AthleteRow | null>(null)
   return (
     <>
@@ -72,12 +105,50 @@ export function AthletesTable({
         </div>
       </div>
 
+      <div className="flex items-center gap-3 flex-wrap">
+        <ChoiceGroup
+          legend="Filtrar por situação"
+          hideLegend
+          options={STATUS_OPTIONS}
+          value={filters.status}
+          onChange={(status: StatusFilter) => onFiltersChange({ status })}
+          optionClassName="px-3 py-1 text-xs font-semibold"
+        />
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Clube</span>
+          <select className={SELECT_CLASS} value={filters.clubId} onChange={(e) => onFiltersChange({ clubId: e.target.value })}>
+            <option value="">Todos</option>
+            <option value="none">Sem clube</option>
+            {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Ordem</span>
+          <select className={SELECT_CLASS} value={filters.sort} onChange={(e) => onFiltersChange({ sort: e.target.value as SortKey })}>
+            <option value="name">Nome</option>
+            <option value="recent">Mais recentes</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-6" checked={filters.missingBirthYear} onChange={(e) => onFiltersChange({ missingBirthYear: e.target.checked })} />
+          Sem ano de nascimento
+        </label>
+        {activeFilterCount(filters) > 0 && (
+          <Button type="button" variant="outline" size="sm" onClick={() => onFiltersChange({ gender: DEFAULT_FILTERS.gender, status: DEFAULT_FILTERS.status, clubId: '', missingBirthYear: false, sort: 'name' })}>
+            Limpar filtros
+          </Button>
+        )}
+      </div>
+
       {/* Table */}
       <div className="rounded-xl border border-border overflow-hidden">
         <Table label="Lista de atletas">
           <caption className="sr-only">Atletas filiados à federação. Ative o nome para abrir os detalhes.</caption>
           <TableHeader>
             <TableRow className="bg-muted/40">
+              <TableHead className="w-10">
+                <input type="checkbox" className="size-6" aria-label="Selecionar todos desta página" checked={allSelected} onChange={toggleAll} />
+              </TableHead>
               <TableHead>Código</TableHead>
               <TableHead>Atleta</TableHead>
               <TableHead>Gênero</TableHead>
@@ -90,7 +161,7 @@ export function AthletesTable({
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
+                <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                   Nenhum atleta encontrado.
                 </TableCell>
               </TableRow>
@@ -101,6 +172,9 @@ export function AthletesTable({
                   className="cursor-pointer"
                   onClick={() => setSelectedAthlete(athlete)}
                 >
+                  <TableCell onClick={(event) => event.stopPropagation()}>
+                    <input type="checkbox" className="size-6" aria-label={`Selecionar ${athlete.name}`} checked={selected.has(athlete.id)} onChange={() => toggle(athlete.id)} />
+                  </TableCell>
                   <TableCell className="text-sm tabular-nums text-muted-foreground">{athlete.publicCode}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-3">
