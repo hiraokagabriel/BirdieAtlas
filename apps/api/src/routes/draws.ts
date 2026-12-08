@@ -385,7 +385,19 @@ export async function drawsRoutes(app: FastifyInstance) {
   app.put('/draws/:drawId/knockout/layout', async (request, reply) => {
     const { drawId } = drawIdParams.parse(request.params)
     const body = knockoutLayoutBodySchema.parse(request.body)
-    const result = await db.transaction((tx) => changeKnockoutLayout(tx, drawId, body.slots))
+    // dryRun: roda tudo na transação para calcular os avisos e desfaz no fim.
+    class Rollback extends Error {}
+    let result: Awaited<ReturnType<typeof changeKnockoutLayout>> | undefined
+    try {
+      await db.transaction(async (tx) => {
+        result = await changeKnockoutLayout(tx, drawId, body.slots, body.schedule)
+        // Recusa depois de gravar (horário inválido) também desfaz a chave.
+        if (body.dryRun || result.status !== 200) throw new Rollback()
+      })
+    } catch (err) {
+      if (!(err instanceof Rollback)) throw err
+    }
+    if (!result) return reply.status(500).send({ error: 'Falha ao editar a chave.' })
     return reply.status(result.status).send(result.body)
   })
 
