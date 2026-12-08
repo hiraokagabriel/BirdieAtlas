@@ -205,7 +205,7 @@ test.describe('grupos + eliminatória (interface)', () => {
       await playWholeDraw(p.draw.id)
       await useTheme(page, theme)
 
-      await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}?aba=chaves`)
       await expect(page.getByRole('heading', { name: 'Grupo A' })).toBeVisible()
       await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
       await settle(page)

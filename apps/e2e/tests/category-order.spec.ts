@@ -39,7 +39,7 @@ test('reordenar as classes da grade pelo teclado salva a ordem e vale na página
   await expect.poll(() => rowOrder(page)).toEqual(['Sub 15', 'A', 'B'])
 
   // Página pública: a grade segue a mesma ordem e não oferece reordenar.
-  await page.goto(`${PROFILE_PATH}/t/${tournament.slug}`)
+  await page.goto(`${PROFILE_PATH}/t/${tournament.slug}?aba=chaves`)
   await page.getByRole('button', { name: /^Categoria: .*9 categorias/ }).click()
   await expect.poll(() => rowOrder(page)).toEqual(['Sub 15', 'A', 'B'])
   await expect(page.getByRole('button', { name: /^Subir / })).toHaveCount(0)

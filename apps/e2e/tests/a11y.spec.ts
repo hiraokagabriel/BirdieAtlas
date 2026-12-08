@@ -36,7 +36,7 @@ test.beforeAll(async () => {
 const publicPages: PageCase[] = [
   { name: 'início', path: () => PROFILE_PATH, ready: (p) => p.getByRole('region', { name: 'Ranking', exact: true }).getByRole('tablist') },
   { name: 'ranking', path: () => `${PROFILE_PATH}/ranking`, ready: (p) => p.getByRole('radio', { name: /Simples|Duplas/ }).first() },
-  { name: 'torneio', path: () => `${PROFILE_PATH}/t/${prepared.tournament.slug}`, ready: (p) => p.getByRole('region', { name: /^Chave de/ }) },
+  { name: 'torneio', path: () => `${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`, ready: (p) => p.getByRole('region', { name: /^Chave de/ }) },
   { name: 'atleta', path: () => `${PROFILE_PATH}/a/${athlete.id}`, ready: (p) => p.getByRole('heading', { level: 1, name: athlete.name }) },
   { name: 'clube', path: () => `${PROFILE_PATH}/c/${club.slug}`, ready: (p) => p.getByRole('heading', { level: 1, name: club.name }) },
 ]

@@ -52,7 +52,7 @@ test('página mostra cada chave e o PDF tem uma categoria por página', async ({
 
 test('o link "Todas as chaves em PDF" sai da chave pública', async ({ page }) => {
   const t = await tournamentWithBrackets()
-  await page.goto(`${PROFILE_PATH}/t/${t.slug}`)
+  await page.goto(`${PROFILE_PATH}/t/${t.slug}?aba=chaves`)
   await page.getByRole('link', { name: 'Todas as chaves em PDF' }).click()
   await expect(page).toHaveURL(new RegExp(`/t/${t.slug}/chaves$`))
 })

@@ -212,7 +212,7 @@ test.describe('eliminação dupla (interface)', () => {
       await playUntilGrandFinal(p.draw.id)
       await useTheme(page, theme)
 
-      await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}?aba=chaves`)
       await expect(page.getByRole('heading', { name: 'Chave dos perdedores' })).toBeVisible()
       await expect(page.getByText('Há reset')).toBeVisible()
       await settle(page)

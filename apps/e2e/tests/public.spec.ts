@@ -298,7 +298,7 @@ test.describe('perfil do atleta', () => {
 
 test.describe('torneio público encerrado', () => {
   test('mostra a chave visual e o destaque do campeão', async ({ page }) => {
-    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
     await expect(page.getByRole('heading', { level: 1, name: prepared.tournament.name })).toBeVisible()
     await expect(page.getByText('Encerrado', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('4 / 4 (100%)')).toBeVisible()
@@ -323,7 +323,7 @@ test.describe('torneio público encerrado', () => {
   })
 
   test('a lista de inscritos e o controle de impressão estão disponíveis', async ({ page }) => {
-    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
     await expect(page.getByRole('button', { name: 'Imprimir / Salvar PDF' })).toBeVisible()
 
     await page.getByRole('tab', { name: /Inscritos/ }).click()
@@ -408,7 +408,7 @@ test.describe('compartilhar', () => {
       Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
       Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })
     })
-    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
     await page.getByRole('button', { name: 'Compartilhar' }).click()
 
     const status = page.getByRole('main').getByRole('status')
