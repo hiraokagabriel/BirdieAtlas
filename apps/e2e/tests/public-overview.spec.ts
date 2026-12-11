@@ -56,26 +56,23 @@ test('com um só dia de jogo não há abas de dia', async ({ page }) => {
   await expect(page.getByRole('tablist', { name: 'Dias do campeonato' })).toHaveCount(0)
 })
 
-test('a Visão geral lista os resultados na ordem em que foram lançados, da semifinal à final', async ({ page }) => {
-  const tournament = await createTournament({ status: 'in_progress', name: `Resultados ${uniqueTag()}` })
-  const category = await createCategory(tournament.id, { name: 'SM Resultados', discipline: 'MS' })
-  const athletes = await createAthletes(4, { gender: 'M', prefix: 'Resultado' })
+test('jogo encerrado mostra o placar e o vencedor na própria linha da Visão geral', async ({ page }) => {
+  const tournament = await createTournament({ status: 'in_progress', name: `Placar ${uniqueTag()}` })
+  const category = await createCategory(tournament.id, { name: 'SM Placar', discipline: 'MS' })
+  const athletes = await createAthletes(4, { gender: 'M', prefix: 'Placar' })
   await registerApproved(category.id, athletes)
   const draw = await generateDraw(category.id)
   await publishDraw(draw.id)
+  const matches = await listMatches(draw.id)
+  for (const m of matches) await scheduleMatch(m.id, null, `${DAY_1}T09:00:00-03:00`)
 
   await page.goto(`${PROFILE_PATH}/t/${tournament.slug}`)
-  const section = page.getByRole('region', { name: 'Resultados na ordem em que aconteceram' })
-  await expect(section.getByText('Nenhuma partida encerrada ainda')).toBeVisible()
+  await expect(page.getByText('2 de 4 partidas').or(page.getByText('4 de 4 partidas'))).toBeVisible()
+  await expect(page.getByLabel('Placar')).toHaveCount(0)
 
   await playWholeDraw(draw.id)
   await page.reload()
-  const rows = section.getByRole('listitem')
-  await expect(rows).toHaveCount(4) // 2 semifinais, a final e a disputa de 3º lugar
-  const texts = await rows.allInnerTexts()
-  const phaseAt = (re: RegExp) => texts.findIndex((t) => re.test(t))
-  expect(phaseAt(/· Semifinal/)).toBeLessThan(phaseAt(/· Final/))
-  expect(texts.filter((t) => /· Semifinal/.test(t))).toHaveLength(2)
-  expect(Math.max(...texts.map((t, i) => (/· Semifinal/.test(t) ? i : -1)))).toBeLessThan(phaseAt(/· Final/))
-  await expect(rows.first()).toContainText('21-')
+  await expect(page.getByLabel('Placar')).toHaveCount(4)
+  await expect(page.getByLabel('Placar').first()).toContainText('21-')
+  await expect(page.getByText('(vencedor)')).toHaveCount(4)
 })
