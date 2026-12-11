@@ -24,6 +24,7 @@ import { CalendarClock } from '@/components/icons/ba'
 import { DISCIPLINE_PILL, DISCIPLINE_PILL_ACTIVE, disciplineShort } from '@/lib/discipline'
 import { DISCIPLINE_LABELS, disciplineLabel } from '@/lib/labels'
 import { cn } from '@/lib/utils'
+import { isFinishedStatus, matchWinner, setsOf, type SetScore } from '@/lib/bracket'
 
 const statusLabel: Record<string, { label: string; dot: string }> = {
   pending: { label: 'Aguardando', dot: 'bg-muted-foreground/40' },
@@ -69,15 +70,17 @@ function getAthleteLabel(regId: string | null, regs: Registration[]): string {
 }
 
 /** Lado da partida: nomes (com link quando `href` vem) ou "A definir". */
-function SideNames({ regId, regs, href }: { regId: string | null; regs: Registration[]; href: ((id: string) => string) | undefined }) {
+function SideNames({ regId, regs, href, strong = false }: { regId: string | null; regs: Registration[]; href: ((id: string) => string) | undefined; strong?: boolean }) {
+  // `strong`: vencedor da partida encerrada (700 em vez de 500).
+  const weight = strong ? 'font-bold' : 'font-medium'
   const reg = regId ? regs.find((r) => r.id === regId) : undefined
   if (reg && reg.athleteId === null && reg.qualifierLabel) {
-    return <span className="font-medium">{reg.qualifierLabel} <span className="font-normal text-muted-foreground">— a definir</span></span>
+    return <span className={weight}>{reg.qualifierLabel} <span className="font-normal text-muted-foreground">— a definir</span></span>
   }
-  if (!reg || !href || reg.athleteId === null) return <span className="font-medium">{getAthleteLabel(regId, regs)}</span>
+  if (!reg || !href || reg.athleteId === null) return <span className={weight}>{getAthleteLabel(regId, regs)}</span>
   const people = [{ id: reg.athleteId, name: reg.athleteName ?? '?' }, ...(reg.athlete2Id ? [{ id: reg.athlete2Id, name: reg.athlete2Name ?? '?' }] : [])]
   return (
-    <span className="font-medium">
+    <span className={weight}>
       {people.map((p, i) => (
         <span key={p.id}>
           {i > 0 && ' / '}
@@ -153,6 +156,16 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
       }
       return results
     },
+  })
+
+  // Sets dos jogos encerrados: vêm das chaves publicadas (uma chamada para o torneio todo, em cache na API).
+  const hasFinished = (allData ?? []).some(({ matches }) => matches.some((m) => isFinishedStatus(m.status)))
+  const { data: setRows } = useQuery({
+    queryKey: ['schedule-results', tournamentId],
+    enabled: hasFinished,
+    queryFn: () => apiFetch<{ results: SetScore[] }[]>(`/tournaments/${tournamentId}/brackets`),
+    select: (brackets) => brackets.flatMap((b) => b.results),
+    refetchInterval: readonly ? 30_000 : false,
   })
 
   // Flatten — inclui categoryId para satisfazer o tipo do selectedMatch; athletes alimenta busca e conflitos.
@@ -234,7 +247,7 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
           {hasUnscheduled && <TabsTrigger value={NO_TIME_TAB} className="font-semibold">Sem horário</TabsTrigger>}
         </TabsList>
       )}
-      <div className="space-y-3">
+      {!(readonly && !isPending && !isError && flatMatches.length === 0) && (<div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-48 flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -399,7 +412,7 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
             <Button variant="ghost" size="sm" onClick={clearFilters}>Limpar filtros</Button>
           )}
         </div>
-      </div>
+      </div>)}
 
       {wrapDay(isPending ? (
         <div className="space-y-2" role="status" aria-label="Carregando agenda">
@@ -428,6 +441,8 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
                 const p2 = getAthleteLabel(match.registration2Id, match.registrations)
                 const status = statusLabel[match.status] ?? statusLabel.pending
                 const disciplineColor = DISCIPLINE_PILL[match.category.discipline] ?? 'bg-muted text-muted-foreground'
+                const sets = setsOf(match.id, setRows ?? [])
+                const winner = matchWinner(match, sets)
 
                 return (
                   // Linha de partida (docs/DESIGN.md): horário e quadra à esquerda; categoria, fase e status
@@ -484,11 +499,24 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
                     </div>
 
                     <p className={cn('min-w-0 break-words leading-snug', readonly ? 'col-span-2' : undefined)}>
-                      <SideNames regId={match.registration1Id} regs={match.registrations} href={playerHref} />
+                      <span className={winner === 1 ? 'text-foreground' : winner === 2 ? 'text-muted-foreground' : undefined}>
+                        <SideNames regId={match.registration1Id} regs={match.registrations} href={playerHref} strong={winner === 1} />
+                        {winner === 1 && <span className="sr-only"> (vencedor)</span>}
+                      </span>
                       {/* Espaço inseparável antes do ×: ele abre a linha seguinte em vez de ficar sozinho no fim. */}
                       <span className="text-muted-foreground">{' × '}</span>
-                      <SideNames regId={match.registration2Id} regs={match.registrations} href={playerHref} />
+                      <span className={winner === 2 ? 'text-foreground' : winner === 1 ? 'text-muted-foreground' : undefined}>
+                        <SideNames regId={match.registration2Id} regs={match.registrations} href={playerHref} strong={winner === 2} />
+                        {winner === 2 && <span className="sr-only"> (vencedor)</span>}
+                      </span>
                     </p>
+
+                    {(sets.length > 0 || (match.status === 'walkover' && match.registration1Id !== null && match.registration2Id !== null)) && (
+                      <p className="col-span-2 col-start-2 font-heading text-base font-semibold tabular-nums">
+                        {sets.length > 0 ? <span aria-label="Placar">{sets.map((s) => `${s.score1}-${s.score2}`).join(' · ')}</span> : 'W.O.'}
+                        {match.status === 'retired' && <span className="ml-2 text-xs font-normal text-muted-foreground">Desistência</span>}
+                      </p>
+                    )}
 
                     {!readonly && (
                       <button

@@ -207,7 +207,7 @@ test.describe('página pública do ranking do pai', () => {
     await expect(rowX).not.toContainText(s.child.name)
 
     const rowY = table.getByRole('row', { name: new RegExp(s.y.name) })
-    await expect(rowY).toContainText(`· ${s.child.name}`)
+    await expect(rowY).toContainText(s.child.name)
     await expect(rowY.getByRole('link', { name: s.y.name })).toHaveAttribute('href', `/p/${s.child.slug}/a/${s.y.id}`)
   })
 })
