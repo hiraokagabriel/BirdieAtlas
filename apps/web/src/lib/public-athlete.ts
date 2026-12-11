@@ -1,5 +1,5 @@
 import type { PlayerMatch } from '@/components/public/player-match-row'
-import { ApiError, apiFetch } from '@/lib/api'
+import { ApiError, PUBLIC_REVALIDATE_S, apiFetch } from '@/lib/api'
 
 // Perfil público de um atleta (GET /athletes/:id/profile). Nunca traz e-mail, CPF, telefone nem data de nascimento.
 
@@ -62,7 +62,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export async function fetchAthleteProfile(tenant: string, athleteId: string): Promise<ProfileData | null> {
   if (!UUID_PATTERN.test(athleteId)) return null
   try {
-    return await apiFetch<ProfileData>(`/athletes/${encodeURIComponent(athleteId)}/profile`, { tenant })
+    return await apiFetch<ProfileData>(`/athletes/${encodeURIComponent(athleteId)}/profile`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
   } catch (err) {
     if (err instanceof ApiError && (err.status === 404 || err.status === 400)) return null
     throw err
@@ -126,7 +126,7 @@ export interface HeadToHead {
 export async function fetchAthleteStats(tenant: string, athleteId: string): Promise<AthleteStats | null> {
   if (!UUID_PATTERN.test(athleteId)) return null
   try {
-    return await apiFetch<AthleteStats>(`/athletes/${encodeURIComponent(athleteId)}/stats`, { tenant })
+    return await apiFetch<AthleteStats>(`/athletes/${encodeURIComponent(athleteId)}/stats`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
   } catch {
     return null
   }
@@ -142,7 +142,7 @@ export type UpcomingMatch = {
 export async function fetchAthleteUpcoming(tenant: string, athleteId: string): Promise<UpcomingMatch[]> {
   if (!UUID_PATTERN.test(athleteId)) return []
   try {
-    return (await apiFetch<{ data: UpcomingMatch[] }>(`/athletes/${encodeURIComponent(athleteId)}/upcoming-matches`, { tenant })).data
+    return (await apiFetch<{ data: UpcomingMatch[] }>(`/athletes/${encodeURIComponent(athleteId)}/upcoming-matches`, { tenant, revalidate: PUBLIC_REVALIDATE_S })).data
   } catch {
     return []
   }
