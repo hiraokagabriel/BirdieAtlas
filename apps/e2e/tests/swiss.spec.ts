@@ -161,7 +161,7 @@ test.describe('suíço (interface)', () => {
       await nextRound(p.draw.id)
       await useTheme(page, theme)
 
-      await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${p.tournament.slug}?aba=chaves`)
       await expect(page.getByRole('columnheader', { name: 'Buchholz' })).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Folgas' })).toBeVisible()
       await settle(page)

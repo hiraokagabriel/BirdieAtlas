@@ -85,7 +85,7 @@ export function publicPages(data: () => WcagData): PageCase[] {
   },
   {
     name: 'torneio encerrado (chave, pódio)',
-    path: () => `${PROFILE_PATH}/t/${data().completed.tournament.slug}`,
+    path: () => `${PROFILE_PATH}/t/${data().completed.tournament.slug}?aba=chaves`,
     ready: async (p) => {
       await expect(p.getByRole('region', { name: /^Chave de/ })).toBeVisible()
     },

@@ -44,7 +44,7 @@ test.describe('operador no celular e público em tempo real', () => {
     const publicPage = await viewer.newPage()
     const requests: { type: string; url: string }[] = []
     publicPage.on('request', (request) => requests.push({ type: request.resourceType(), url: request.url() }))
-    await publicPage.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+    await publicPage.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
     const liveNow = publicPage.getByRole('region', { name: 'Ao vivo agora' })
     await expect(liveNow.getByText('Ao vivo', { exact: true })).toBeVisible() // conexão SSE estabelecida
     await expect(liveNow.getByText('Nenhuma partida ao vivo no momento.')).toBeVisible()
@@ -125,7 +125,7 @@ test.describe('operador no celular e público em tempo real', () => {
 
     const viewer = await browser.newContext({ baseURL: WEB_URL, locale: 'pt-BR' })
     const publicPage = await viewer.newPage()
-    await publicPage.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+    await publicPage.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
     const liveNow = publicPage.getByRole('region', { name: 'Ao vivo agora' })
     await expect(liveNow.getByText('Ao vivo', { exact: true })).toBeVisible()
 

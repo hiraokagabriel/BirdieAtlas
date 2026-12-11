@@ -126,7 +126,7 @@ test.describe('interface', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Próximos torneios' }).getByRole('link').first()).toBeVisible()
 
-    await page.goto(`${PROFILE_PATH}/t/${playing.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${playing.tournament.slug}?aba=chaves`)
     await expect(page.getByRole('heading', { level: 1, name: playing.tournament.name })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Chave de Simples Masculino' })).toBeVisible()
   })

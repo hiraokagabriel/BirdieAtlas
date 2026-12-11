@@ -184,6 +184,7 @@ Depois do plano: `finalPlacement` gravado no encerramento (PR #18) e lint do web
 | Impressão / PDF da chave e do ranking (`@media print`) | ✅ |
 | Estatísticas e histórico de atletas | ✅ |
 | Head-to-head | ✅ |
+| Aba "Visão geral" do torneio (padrão): números e todos os jogos em ordem cronológica, com uma aba por dia de jogo (e "Sem horário") quando há mais de um dia; `?aba=chaves` ou `?categoria=` abrem o chaveamento | ✅ |
 
 ## Phase 7 — Admin
 

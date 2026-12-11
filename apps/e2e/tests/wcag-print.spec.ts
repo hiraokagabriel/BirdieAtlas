@@ -16,7 +16,7 @@ test.beforeAll(async () => {
 
 test.describe('impressão (@media print)', () => {
   const cases = [
-    { name: 'chave do torneio encerrado', path: () => `${PROFILE_PATH}/t/${data.completed.tournament.slug}`, region: /^Chave de/ },
+    { name: 'chave do torneio encerrado', path: () => `${PROFILE_PATH}/t/${data.completed.tournament.slug}?aba=chaves`, region: /^Chave de/ },
     { name: 'ranking', path: () => `${PROFILE_PATH}/ranking`, region: undefined },
   ] as const
 

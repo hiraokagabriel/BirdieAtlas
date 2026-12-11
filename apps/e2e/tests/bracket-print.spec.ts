@@ -11,7 +11,7 @@ function pageCount(pdf: Buffer): number {
 
 test('chave pequena imprime numa página só, com o cabeçalho', async ({ page }) => {
   const prepared = await prepareTournament({ athleteCount: 8, name: `Impressão ${uniqueTag()}` })
-  await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+  await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
   await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
   await page.emulateMedia({ media: 'print' })
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
@@ -21,7 +21,7 @@ test('chave pequena imprime numa página só, com o cabeçalho', async ({ page }
 
 test('chave de 64 imprime espelhada numa página só', async ({ page }) => {
   const prepared = await prepareTournament({ athleteCount: 40, name: `Impressão grande ${uniqueTag()}` })
-  await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+  await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
   await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
   await page.emulateMedia({ media: 'print' })
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))

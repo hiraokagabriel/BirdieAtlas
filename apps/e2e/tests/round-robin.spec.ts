@@ -146,7 +146,7 @@ test.describe('todos contra todos na interface', () => {
   test('o portal público mostra a classificação do todos contra todos', async ({ page }) => {
     const prepared = await prepareTournament({ athleteCount: 4, drawType: 'round_robin', status: 'in_progress' })
     await completeTournament(prepared)
-    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
     await expect(page.getByRole('region', { name: /^Classificação/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Rodada 1' })).toBeVisible()
   })
@@ -159,7 +159,7 @@ test.describe('acessibilidade do todos contra todos', () => {
       await completeTournament(prepared)
       await useTheme(page, theme)
 
-      await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+      await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
       await expect(page.getByRole('table')).toBeVisible()
       await settle(page)
       await expectNoViolations(page, `todos contra todos público [${theme}]`)
