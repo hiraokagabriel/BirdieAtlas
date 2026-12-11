@@ -19,6 +19,7 @@ import { formatDateRange } from '@/lib/format'
 import { disciplineLabel, isDoublesDiscipline } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { StatusBadge } from '@/components/public/status-badge'
+import { ResultsTimeline } from '@/components/public/results-timeline'
 import { INLINE_LINK, ROWS } from '@/components/public/rows'
 import { BackLink } from '@/components/public/back-link'
 import { PlayerSearch } from '@/components/public/player-search'
@@ -431,6 +432,7 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'o
             playerHref={(id) => profilePath(perfil, `/t/${slug}/jogador/${id}`)}
           />
         </section>
+        <ResultsTimeline tournamentId={tournament.id} />
       </TabsContent>
 
       {/* TAB: CHAVEAMENTO */}
