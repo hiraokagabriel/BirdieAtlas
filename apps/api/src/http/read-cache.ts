@@ -12,6 +12,8 @@ import { isAdminRequest } from '../middleware/admin-guard.js'
  */
 export const READ_CACHE_TTL_MS = 20_000
 const MAX_ENTRIES = 500
+// O navegador também reaproveita a resposta por alguns segundos: menos requisições por visitante e menos pressão no limite.
+const BROWSER_CACHE = 'public, max-age=5, stale-while-revalidate=15'
 
 // Rotas que o portal público lê. Ao vivo (`/live/*`) fica de fora: placar precisa de segundos, não de 20 s.
 const CACHEABLE =
@@ -32,7 +34,7 @@ export function registerReadCache(app: FastifyInstance, ttlMs = READ_CACHE_TTL_M
     const key = `${request.tenant?.id ?? ''}|${request.url}`
     const hit = entries.get(key)
     if (hit && hit.expires > Date.now()) {
-      return reply.header('x-cache', 'HIT').type('application/json; charset=utf-8').send(hit.payload)
+      return reply.header('x-cache', 'HIT').header('cache-control', BROWSER_CACHE).header('vary', 'X-Tenant').type('application/json; charset=utf-8').send(hit.payload)
     }
     pending.set(request, { key, generation })
   })
@@ -44,6 +46,7 @@ export function registerReadCache(app: FastifyInstance, ttlMs = READ_CACHE_TTL_M
       return payload
     }
     const miss = pending.get(request)
+    if (miss && reply.statusCode === 200) reply.header('cache-control', BROWSER_CACHE).header('vary', 'X-Tenant')
     if (miss && reply.statusCode === 200 && typeof payload === 'string' && miss.generation === generation) {
       entries.delete(miss.key)
       if (entries.size >= MAX_ENTRIES) entries.delete(entries.keys().next().value as string)

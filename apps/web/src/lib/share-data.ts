@@ -1,6 +1,6 @@
 import { cache } from 'react'
 import { unstable_rethrow } from 'next/navigation'
-import { ApiError, apiFetch } from '@/lib/api'
+import { ApiError, PUBLIC_REVALIDATE_S, apiFetch } from '@/lib/api'
 import { fetchAthleteProfile } from '@/lib/public-athlete'
 import { loadRankingBoards, type RankingBoard } from '@/lib/public-data'
 import {
@@ -54,17 +54,17 @@ interface CategoryRegistrationDto extends PlacedRegistration {
 
 export const loadTournamentShare = cache(async (tenant: string, slug: string): Promise<ShareLoad<TournamentCardModel>> => {
   try {
-    const tournament = await apiFetch<TournamentDto>(`/tournaments/by-slug/${encodeURIComponent(slug)}`, { tenant })
+    const tournament = await apiFetch<TournamentDto>(`/tournaments/by-slug/${encodeURIComponent(slug)}`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
     // Rascunho não é público: nem a imagem nem os metadados revelam que ele existe.
     if (tournament.status === 'draft') return { status: 'not_found' }
-    const summary = await apiFetch<PublicSummaryDto>(`/tournaments/${encodeURIComponent(tournament.id)}/public-summary`, { tenant })
+    const summary = await apiFetch<PublicSummaryDto>(`/tournaments/${encodeURIComponent(tournament.id)}/public-summary`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
 
     // A colocação final só existe com o torneio encerrado.
     const registrationsByCategory = new Map<string, readonly PlacedRegistration[]>()
     if (summary.tournament.status === 'completed') {
       await Promise.all(
         summary.categories.map(async (category) => {
-          const regs = await apiFetch<CategoryRegistrationDto[]>(`/tournaments/categories/${category.id}/registrations`, { tenant })
+          const regs = await apiFetch<CategoryRegistrationDto[]>(`/tournaments/categories/${category.id}/registrations`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
           registrationsByCategory.set(category.id, regs)
         }),
       )

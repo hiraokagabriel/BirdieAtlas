@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { PROFILE_PATH } from '../support/env.js'
 import {
   createAthletes, createCategory, createTournament, generateDraw, listMatches, publishDraw,
-  registerApproved, scheduleMatch, uniqueTag,
+  playWholeDraw, registerApproved, scheduleMatch, uniqueTag,
 } from '../support/factories.js'
 
 // Visão geral pública: números do torneio e jogos em ordem cronológica, com uma aba por dia de jogo.
@@ -54,4 +54,25 @@ test('com um só dia de jogo não há abas de dia', async ({ page }) => {
   await page.goto(`${PROFILE_PATH}/t/${tournament.slug}`)
   await expect(page.getByText('1 de 1 partidas')).toBeVisible()
   await expect(page.getByRole('tablist', { name: 'Dias do campeonato' })).toHaveCount(0)
+})
+
+test('jogo encerrado mostra o placar e o vencedor na própria linha da Visão geral', async ({ page }) => {
+  const tournament = await createTournament({ status: 'in_progress', name: `Placar ${uniqueTag()}` })
+  const category = await createCategory(tournament.id, { name: 'SM Placar', discipline: 'MS' })
+  const athletes = await createAthletes(4, { gender: 'M', prefix: 'Placar' })
+  await registerApproved(category.id, athletes)
+  const draw = await generateDraw(category.id)
+  await publishDraw(draw.id)
+  const matches = await listMatches(draw.id)
+  for (const m of matches) await scheduleMatch(m.id, null, `${DAY_1}T09:00:00-03:00`)
+
+  await page.goto(`${PROFILE_PATH}/t/${tournament.slug}`)
+  await expect(page.getByText('2 de 4 partidas').or(page.getByText('4 de 4 partidas'))).toBeVisible()
+  await expect(page.getByLabel('Placar')).toHaveCount(0)
+
+  await playWholeDraw(draw.id)
+  await page.reload()
+  await expect(page.getByLabel('Placar')).toHaveCount(4)
+  await expect(page.getByLabel('Placar').first()).toContainText('21-')
+  await expect(page.getByText('(vencedor)')).toHaveCount(4)
 })

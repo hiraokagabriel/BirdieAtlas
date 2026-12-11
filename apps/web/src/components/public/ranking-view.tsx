@@ -33,8 +33,8 @@ type Entry = {
 /** Perfil de origem do atleta quando difere do perfil atual. */
 function Origin({ athlete, perfil }: { athlete: AthleteData | null; perfil: string }) {
   if (!athlete?.tenantSlug || !athlete.tenantName || athlete.tenantSlug === perfil) return null
-  // Metadado em body-sm; o ponto não fica órfão no fim da linha.
-  return <>{' '}<span className="whitespace-nowrap text-sm font-normal text-muted-foreground">· {athlete.tenantName}</span></>
+  // Em linha própria e com quebra permitida: um nome longo de perfil não alarga a tabela e esconde os pontos no celular.
+  return <span className="block text-sm font-normal text-muted-foreground">{athlete.tenantName}</span>
 }
 
 type RankingResponse = Paginated<Entry> & { ranking: Ranking }
@@ -106,10 +106,6 @@ export function RankingView({ tenantSlug, share, initialRankingId }: { tenantSlu
               },
             ]}
           />
-          {data?.data.length ? <PrintButton /> : null}
-          {data?.data.length && activeRankingId ? (
-            <ExportCsvButton path={`/rankings/${activeRankingId}/entries/export.csv`} fallbackName="ranking.csv" className="print:hidden" />
-          ) : null}
         </div>
       </header>
 
@@ -205,6 +201,14 @@ export function RankingView({ tenantSlug, share, initialRankingId }: { tenantSlu
         )}
       </div>
       )}
+
+      {/* Ações secundárias depois da lista: no celular não empurram a classificação para fora do primeiro viewport. */}
+      {data?.data.length && activeRankingId ? (
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2 print:hidden">
+          <PrintButton />
+          <ExportCsvButton path={`/rankings/${activeRankingId}/entries/export.csv`} fallbackName="ranking.csv" className="print:hidden" />
+        </div>
+      ) : null}
 
       {/* Paginação */}
       {pagination && pagination.totalPages > 1 && (

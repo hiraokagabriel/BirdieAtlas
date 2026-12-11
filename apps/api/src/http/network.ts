@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { API_CONTRACT_HEADER, API_CONTRACT_VERSION } from '@birdie-atlas/validators'
 import cors from '@fastify/cors'
 import rateLimit from '@fastify/rate-limit'
@@ -11,7 +11,14 @@ import type { ServerConfig } from '../domain/server-config.js'
  */
 export const WRITE_LIMIT_PER_MINUTE = 300
 export const READ_LIMIT_PER_MINUTE = 3000
+/** Visitante sem cadastro no navegador (tem `Origin`, não tem token de admin): teto bem menor que o do SSR (sem `Origin`) e o do admin. */
+export const ANON_READ_LIMIT_PER_MINUTE = 300
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+// shortcut: `Origin` é forjável; o limite alto continua valendo para quem o omite. Upgrade: segredo compartilhado do SSR.
+function isAnonymousBrowser(request: FastifyRequest): boolean {
+  return request.headers.origin !== undefined && request.headers.authorization === undefined
+}
 
 /**
  * CORS e limite de requisições. O limite só vale em produção: em desenvolvimento e no E2E todas as chamadas
@@ -33,8 +40,8 @@ export async function registerNetwork(app: FastifyInstance, config: ServerConfig
 
   if (!config.production) return
   await app.register(rateLimit, {
-    max: (request) => (READ_METHODS.has(request.method) ? READ_LIMIT_PER_MINUTE : WRITE_LIMIT_PER_MINUTE),
-    keyGenerator: (request) => `${request.ip}:${READ_METHODS.has(request.method) ? 'leitura' : 'escrita'}`,
+    max: (request) => (READ_METHODS.has(request.method) ? (isAnonymousBrowser(request) ? ANON_READ_LIMIT_PER_MINUTE : READ_LIMIT_PER_MINUTE) : WRITE_LIMIT_PER_MINUTE),
+    keyGenerator: (request) => `${request.ip}:${READ_METHODS.has(request.method) ? (isAnonymousBrowser(request) ? 'anonimo' : 'leitura') : 'escrita'}`,
     timeWindow: '1 minute',
     errorResponseBuilder: (_request, context) =>
       Object.assign(new Error(`Muitas requisições. Tente de novo em ${Math.ceil(context.ttl / 1000)} s.`), {
