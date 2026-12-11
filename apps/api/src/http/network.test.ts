@@ -1,7 +1,7 @@
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 import { registerErrorHandling } from './errors.js'
-import { READ_LIMIT_PER_MINUTE, WRITE_LIMIT_PER_MINUTE, registerNetwork } from './network.js'
+import { ANON_READ_LIMIT_PER_MINUTE, READ_LIMIT_PER_MINUTE, WRITE_LIMIT_PER_MINUTE, registerNetwork } from './network.js'
 import { readServerConfig } from '../domain/server-config.js'
 import { API_CONTRACT_HEADER, API_CONTRACT_VERSION } from '@birdie-atlas/validators'
 
@@ -59,6 +59,16 @@ describe('limite de requisições', () => {
     for (let i = 0; i < WRITE_LIMIT_PER_MINUTE; i++) await app.inject({ method: 'PUT', url: '/escrita' })
     expect((await app.inject({ method: 'PUT', url: '/escrita' })).statusCode).toBe(429)
     // O balde de escrita esgotado não bloqueia as leituras do mesmo IP.
+    expect((await app.inject({ method: 'GET', url: '/publico' })).statusCode).toBe(200)
+  })
+
+  it('visitante anônimo no navegador tem teto menor, sem afetar o SSR nem o admin', async () => {
+    const app = await buildApp()
+    const browser = { origin: 'https://site.vercel.app' }
+    expect((await app.inject({ method: 'GET', url: '/publico', headers: browser })).headers['x-ratelimit-limit']).toBe(String(ANON_READ_LIMIT_PER_MINUTE))
+    expect((await app.inject({ method: 'GET', url: '/publico', headers: { ...browser, authorization: 'Bearer x' } })).headers['x-ratelimit-limit']).toBe(String(READ_LIMIT_PER_MINUTE))
+    for (let i = 0; i < ANON_READ_LIMIT_PER_MINUTE; i++) await app.inject({ method: 'GET', url: '/publico', headers: browser })
+    expect((await app.inject({ method: 'GET', url: '/publico', headers: browser })).statusCode).toBe(429)
     expect((await app.inject({ method: 'GET', url: '/publico' })).statusCode).toBe(200)
   })
 
