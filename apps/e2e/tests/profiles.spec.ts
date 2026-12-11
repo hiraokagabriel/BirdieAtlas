@@ -65,7 +65,7 @@ test.describe('isolamento entre perfis', () => {
 
   test('o admin do perfil B lista só os atletas de B', async ({ page }) => {
     await page.goto(`/p/${tenantB.slug}/admin/athletes`)
-    await expect(page.getByRole('cell', { name: athleteB.name })).toBeVisible()
+    await expect(page.getByRole('cell', { name: athleteB.name }).last()).toBeVisible()
     await expect(page.getByText(athleteA.name)).toHaveCount(0)
   })
 })

@@ -51,7 +51,7 @@ const STATUS_OPTIONS = [
   { value: 'inactive', label: 'Inativos' },
 ] as const
 
-const SELECT_CLASS = 'h-(--control-h) rounded-md border border-field-border bg-background px-2.5 text-sm'
+const SELECT_CLASS = 'h-(--control-h) min-w-0 max-w-full rounded-md border border-field-border bg-background px-2.5 text-sm'
 
 // Busca e filtros rodam no servidor: a tabela só mostra a página recebida.
 export function AthletesTable({
@@ -114,7 +114,7 @@ export function AthletesTable({
           onChange={(status: StatusFilter) => onFiltersChange({ status })}
           optionClassName="px-3 py-1 text-xs font-semibold"
         />
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex max-w-full items-center gap-2 text-sm">
           <span className="text-muted-foreground">Clube</span>
           <select className={SELECT_CLASS} value={filters.clubId} onChange={(e) => onFiltersChange({ clubId: e.target.value })}>
             <option value="">Todos</option>
@@ -122,14 +122,14 @@ export function AthletesTable({
             {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex max-w-full items-center gap-2 text-sm">
           <span className="text-muted-foreground">Ordem</span>
           <select className={SELECT_CLASS} value={filters.sort} onChange={(e) => onFiltersChange({ sort: e.target.value as SortKey })}>
             <option value="name">Nome</option>
             <option value="recent">Mais recentes</option>
           </select>
         </label>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex max-w-full items-center gap-2 text-sm">
           <input type="checkbox" className="size-6" checked={filters.missingBirthYear} onChange={(e) => onFiltersChange({ missingBirthYear: e.target.checked })} />
           Sem ano de nascimento
         </label>
