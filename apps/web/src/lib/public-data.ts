@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import { unstable_rethrow } from 'next/navigation'
 import type { Paginated } from '@birdie-atlas/types'
-import { ApiError, apiFetch } from '@/lib/api'
+import { ApiError, PUBLIC_REVALIDATE_S, apiFetch } from '@/lib/api'
 import type { Loaded, TournamentSummary } from '@/lib/home-data'
 import type { LiveMatch } from '@/lib/live'
 
@@ -25,7 +25,7 @@ async function safe<T>(run: () => Promise<T>): Promise<Loaded<T>> {
 export const loadTournaments = cache((tenant: string) =>
   safe(async () => {
     const list = (status: string, sort: 'asc' | 'desc') =>
-      apiFetch<Paginated<TournamentSummary>>(`/tournaments?public=true&children=true&pageSize=100&status=${status}&sort=${sort}`, { tenant })
+      apiFetch<Paginated<TournamentSummary>>(`/tournaments?public=true&children=true&pageSize=100&status=${status}&sort=${sort}`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
     const pages = await Promise.all([
       list('in_progress', 'desc'), list('in_progress', 'asc'), list('registration_open', 'asc'), list('registration_closed', 'asc'), list('completed', 'desc'),
     ])
@@ -49,7 +49,7 @@ export interface PublicClub {
 }
 
 export const loadClubs = cache((tenant: string) =>
-  safe(async () => (await apiFetch<Paginated<PublicClub>>('/clubs?pageSize=100', { tenant })).data),
+  safe(async () => (await apiFetch<Paginated<PublicClub>>('/clubs?pageSize=100', { tenant, revalidate: PUBLIC_REVALIDATE_S })).data),
 )
 
 export interface AthleteSearchHit {
@@ -64,7 +64,7 @@ export interface AthleteSearchHit {
 export const loadAthleteSearch = cache((tenant: string, query: string, limit: number) =>
   safe(
     async () =>
-      (await apiFetch<Paginated<AthleteSearchHit>>(`/athletes/search?q=${encodeURIComponent(query)}&pageSize=${limit}`, { tenant })).data,
+      (await apiFetch<Paginated<AthleteSearchHit>>(`/athletes/search?q=${encodeURIComponent(query)}&pageSize=${limit}`, { tenant, revalidate: PUBLIC_REVALIDATE_S })).data,
   ),
 )
 
@@ -139,7 +139,7 @@ async function loadBoardsUncached(tenantSlug: string, pageSize: number): Promise
     tenants.map(async (tenant) => {
       // Com tenantSlug a API devolve só rankings ativos e públicos.
       const rankings = (
-        await apiFetch<Paginated<RankingDto>>(`/rankings?tenantSlug=${encodeURIComponent(tenant.slug)}&pageSize=100`, { tenant: tenant.slug })
+        await apiFetch<Paginated<RankingDto>>(`/rankings?tenantSlug=${encodeURIComponent(tenant.slug)}&pageSize=100`, { tenant: tenant.slug, revalidate: PUBLIC_REVALIDATE_S })
       ).data
       return Promise.all(
         rankings.map(async (ranking): Promise<RankingBoard> => {
@@ -152,7 +152,7 @@ async function loadBoardsUncached(tenantSlug: string, pageSize: number): Promise
             tenantName: tenant.name,
           }
           try {
-            const res = await apiFetch<Paginated<EntryDto>>(`/rankings/${ranking.id}/entries?page=1&pageSize=${pageSize}`, { tenant: tenant.slug })
+            const res = await apiFetch<Paginated<EntryDto>>(`/rankings/${ranking.id}/entries?page=1&pageSize=${pageSize}`, { tenant: tenant.slug, revalidate: PUBLIC_REVALIDATE_S })
             return { ...base, entries: res.data.map(toBoardEntry) }
           } catch (err) {
             unstable_rethrow(err)

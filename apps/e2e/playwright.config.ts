@@ -92,6 +92,8 @@ export default defineConfig({
         NEXT_DIST_DIR: WEB_DIST_DIR,
         NEXT_PUBLIC_API_URL: API_URL,
         NEXT_PUBLIC_SITE_URL: WEB_URL,
+        // Sem cache de dados no SSR: os specs leem logo depois de escrever pela API.
+        PUBLIC_REVALIDATE_S: '0',
       },
     },
   ],
