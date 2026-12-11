@@ -18,7 +18,7 @@ import { BrandMark } from '@/components/shared/brand-mark'
 // Telão (TV ou projetor) de um torneio: quadras com o placar ao vivo e a fila de próximas partidas.
 // Leitura pública; tempo real pelo mesmo stream da página do torneio e fila recarregada a cada 15 s.
 
-const QUEUE_REFRESH_MS = 15_000
+const QUEUE_REFRESH_MS = 30_000
 const QUEUE_SHOWN = 8
 
 function Clock() {

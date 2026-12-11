@@ -101,19 +101,19 @@ export function CourtsPanel() {
     queryKey: ['live', tournamentId],
     queryFn: () => apiFetch<LiveMatch[]>(`/tournaments/${tournamentId}/live/matches`),
     enabled: tournamentId !== null,
-    refetchInterval: 10_000,
+    refetchInterval: 30_000,
   })
   const queue = useQuery({
     queryKey: ['live-queue', tournamentId],
     queryFn: () => apiFetch<QueueMatch[]>(`/tournaments/${tournamentId}/live/queue`),
     enabled: tournamentId !== null,
-    refetchInterval: 15_000,
+    refetchInterval: 30_000,
   })
   const courts = useQuery({
     queryKey: ['courts', tournamentId],
     queryFn: () => apiFetch<CourtsResponse>(`/tournaments/${tournamentId}/courts`),
     enabled: tournamentId !== null,
-    refetchInterval: 10_000,
+    refetchInterval: 30_000,
   })
 
   const loading = tournaments.isPending || (tournamentId !== null && (live.isPending || queue.isPending || courts.isPending))

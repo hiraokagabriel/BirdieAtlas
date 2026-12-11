@@ -399,12 +399,12 @@ function CourtPanel({ tournamentId }: { tournamentId: string }) {
   const liveQuery = useQuery({
     queryKey: ['live', tournamentId],
     queryFn: () => apiFetch<LiveMatch[]>(`/tournaments/${tournamentId}/live/matches`),
-    refetchInterval: 3_000,
+    refetchInterval: 8_000,
   })
   const queueQuery = useQuery({
     queryKey: ['live-queue', tournamentId],
     queryFn: () => apiFetch<QueueMatch[]>(`/tournaments/${tournamentId}/live/queue`),
-    refetchInterval: 8_000,
+    refetchInterval: 20_000,
   })
   const actions = useLiveActions(tournamentId, setActionError)
 

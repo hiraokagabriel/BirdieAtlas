@@ -14,7 +14,7 @@ export type Attention = { liveMatches: number; items: AttentionItem[] }
 export const ATTENTION_QUERY = {
   queryKey: ['dashboard', 'attention'],
   queryFn: () => apiFetch<Attention>('/dashboard/attention'),
-  refetchInterval: 30_000,
+  refetchInterval: 60_000,
 } as const
 
 /** Frase da pendência (o número vai ao lado) e o verbo do botão. */
