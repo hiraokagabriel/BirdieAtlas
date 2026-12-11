@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import { BrandMark } from '@/components/shared/brand-mark'
 import { MAIN_CONTENT_ID, SkipLink } from '@/components/shared/skip-link'
 import { ThemeToggle } from '@/components/shared/theme-toggle'
-import { LANDING_ABOUT_ID, LANDING_CARD_ID } from '@/components/landing/ids'
+import { AboutSections } from '@/components/landing/about-sections'
+import { LANDING_CARD_ID } from '@/components/landing/ids'
 import { LandingCard } from '@/components/landing/landing-card'
 import { LandingMotion } from '@/components/landing/landing-motion'
 import { LearnMoreLink } from '@/components/landing/learn-more-link'
@@ -47,13 +48,7 @@ export default async function LandingPage() {
             <LearnMoreLink />
           </section>
           <ProfileList />
-          {/* Frase provisória até a fatia L4 (blocos de apresentação). */}
-          <section aria-labelledby={`${LANDING_ABOUT_ID}-titulo`} className="scroll-mt-4 space-y-3 py-16">
-            <h2 id={`${LANDING_ABOUT_ID}-titulo`} tabIndex={-1} className="text-3xl focus:outline-none">
-              O que faz
-            </h2>
-            <p className="max-w-2xl text-muted-foreground">Inscrições, chaves, agenda, placar ao vivo e ranking de torneios de badminton num lugar só.</p>
-          </section>
+          <AboutSections />
         </main>
         <footer className="border-t border-border">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 px-4 py-2 text-sm text-muted-foreground">
