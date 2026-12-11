@@ -4,9 +4,9 @@ import { loadCourtsState } from '../services/courts.js'
 import { holdsCourt } from '../domain/courts.js'
 import {
   tournaments, tournamentCategories, tournamentRegistrations,
-  draws, matches, matchResults, athletes, tenants,
+  draws, matches, matchResults, athletes, tenants, pairs,
 } from '../db/schema.js'
-import { eq, ne, and, inArray, isNull, isNotNull, asc, desc, count, getTableColumns } from 'drizzle-orm'
+import { eq, ne, and, or, sql, inArray, isNull, isNotNull, asc, desc, count, getTableColumns } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { randomUUID } from 'crypto'
@@ -156,30 +156,61 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     let totalMatches = 0
     let completedMatches = 0
 
-    const categorySummaries = await Promise.all(cats.map(async (cat) => {
-      // Recusadas não competem: não entram nas contagens públicas
-      const regs = await selectRegistrations(
-        and(eq(tournamentRegistrations.categoryId, cat.id), ne(tournamentRegistrations.status, 'rejected')),
-      )
+    // Três consultas para o torneio inteiro, só com as colunas usadas: o loop por categoria
+    // (inscrições, chaves e partidas completas) era o maior consumo de transferência do banco.
+    const catIds = cats.map((c) => c.id)
+    // Recusadas não competem: não entram nas contagens públicas. Vaga sem atleta nem dupla não é inscrição.
+    const regRows = catIds.length
+      ? await db.select({
+          categoryId: tournamentRegistrations.categoryId,
+          athleteId: tournamentRegistrations.athleteId,
+          pairAthlete1Id: pairs.athlete1Id,
+          pairAthlete2Id: pairs.athlete2Id,
+        }).from(tournamentRegistrations)
+          .leftJoin(pairs, eq(pairs.id, tournamentRegistrations.pairId))
+          .where(and(
+            inArray(tournamentRegistrations.categoryId, catIds),
+            ne(tournamentRegistrations.status, 'rejected'),
+            isNull(tournamentRegistrations.deletedAt),
+            or(isNotNull(tournamentRegistrations.athleteId), isNotNull(tournamentRegistrations.pairId)),
+          ))
+      : []
+    const regsByCategory = new Map<string, { count: number; athleteIds: Set<string> }>()
+    for (const r of regRows) {
+      const entry = regsByCategory.get(r.categoryId) ?? { count: 0, athleteIds: new Set<string>() }
+      entry.count += 1
+      const athleteId = r.athleteId ?? r.pairAthlete1Id
+      if (athleteId) entry.athleteIds.add(athleteId)
+      if (r.pairAthlete2Id) entry.athleteIds.add(r.pairAthlete2Id)
+      regsByCategory.set(r.categoryId, entry)
+    }
 
-      const athleteIds = new Set<string>()
-      regs.forEach((r) => {
-        athleteIds.add(r.athleteId)
-        if (r.athlete2Id) athleteIds.add(r.athlete2Id)
-      })
+    const drawRows = catIds.length
+      ? await db.select({ id: draws.id, categoryId: draws.categoryId, published: draws.published })
+          .from(draws).where(inArray(draws.categoryId, catIds)).orderBy(asc(draws.createdAt), asc(draws.id))
+      : []
+    const firstDrawByCategory = new Map<string, { id: string; published: boolean }>()
+    for (const d of drawRows) if (!firstDrawByCategory.has(d.categoryId)) firstDrawByCategory.set(d.categoryId, d)
 
-      const drawList = await db.select().from(draws).where(eq(draws.categoryId, cat.id))
-      let catMatches = 0
-      let catCompleted = 0
-      if (drawList.length) {
-        const matchList = await db.select().from(matches).where(eq(matches.drawId, drawList[0].id))
-        catMatches = matchList.length
-        catCompleted = matchList.filter((m) =>
-          ['completed', 'walkover', 'retired'].includes(m.status)
-        ).length
-      }
+    const drawIds = [...firstDrawByCategory.values()].map((d) => d.id)
+    const matchRows = drawIds.length
+      ? await db.select({
+          drawId: matches.drawId,
+          total: count(),
+          completed: sql<number>`count(*) filter (where ${matches.status} in ('completed', 'walkover', 'retired'))`.mapWith(Number),
+        }).from(matches).where(inArray(matches.drawId, drawIds)).groupBy(matches.drawId)
+      : []
+    const matchCountByDraw = new Map(matchRows.map((m) => [m.drawId, m]))
 
-      totalAthletes += athleteIds.size
+    const categorySummaries = cats.map((cat) => {
+      const regs = regsByCategory.get(cat.id)
+      const draw = firstDrawByCategory.get(cat.id)
+      const matchCounts = draw ? matchCountByDraw.get(draw.id) : undefined
+      const athleteCount = regs?.athleteIds.size ?? 0
+      const catMatches = matchCounts?.total ?? 0
+      const catCompleted = matchCounts?.completed ?? 0
+
+      totalAthletes += athleteCount
       totalMatches += catMatches
       completedMatches += catCompleted
 
@@ -188,13 +219,13 @@ export async function tournamentsRoutes(app: FastifyInstance) {
         name: cat.name,
         discipline: cat.discipline,
         drawType: cat.drawType,
-        registrationCount: regs.length,
-        athleteCount: athleteIds.size,
+        registrationCount: regs?.count ?? 0,
+        athleteCount,
         matchCount: catMatches,
         completedMatchCount: catCompleted,
-        hasPublishedDraw: drawList.length > 0 && drawList[0].published,
+        hasPublishedDraw: draw?.published ?? false,
       }
-    }))
+    })
 
     return {
       tournament: publicTournament,
