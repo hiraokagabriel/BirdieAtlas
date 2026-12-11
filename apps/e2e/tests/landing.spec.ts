@@ -18,13 +18,26 @@ test('o botão de membros leva à lista de perfis', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('link', { name: 'Acesso para membros BirdieAtlas' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Escolha um perfil' })).toBeFocused()
-  await expect(page.locator(`a[href="${PROFILE_PATH}"]`)).toBeVisible()
+  await expect(page.locator(`ul a[href="${PROFILE_PATH}"]`)).toBeVisible()
 })
 
 test('"ou conheça" leva o foco ao título do primeiro bloco', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('link', { name: 'ou conheça o BirdieAtlas' }).click()
-  await expect(page.getByRole('heading', { level: 2, name: 'O que faz' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 2, name: 'Torneios de badminton, do sorteio ao pódio.' })).toBeFocused()
+})
+
+test('a landing apresenta como funciona: recursos com exemplos, passos e chamada final', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  for (const name of ['O que consegue fazer', 'Como é feito', 'Pronto para o próximo torneio?']) {
+    await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
+  }
+  await expect(page.getByRole('img', { name: /Exemplo de chave/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: /Exemplo de placar ao vivo/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: /Exemplo de ranking/ })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Sorteie e publique' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ver um perfil de exemplo' })).toHaveAttribute('href', /\/p\/[^/]+$/)
 })
 
 test('no portal, a seta volta à "/" e o logo vai à home do perfil', async ({ page }) => {
