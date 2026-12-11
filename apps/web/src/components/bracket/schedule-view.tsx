@@ -234,7 +234,7 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
           {hasUnscheduled && <TabsTrigger value={NO_TIME_TAB} className="font-semibold">Sem horário</TabsTrigger>}
         </TabsList>
       )}
-      <div className="space-y-3">
+      {!(readonly && !isPending && !isError && flatMatches.length === 0) && (<div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-48 flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -399,7 +399,7 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
             <Button variant="ghost" size="sm" onClick={clearFilters}>Limpar filtros</Button>
           )}
         </div>
-      </div>
+      </div>)}
 
       {wrapDay(isPending ? (
         <div className="space-y-2" role="status" aria-label="Carregando agenda">

@@ -409,16 +409,15 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'o
       {/* TAB: VISÃO GERAL — números do torneio e todos os jogos em ordem cronológica, uma aba por dia */}
       <TabsContent value="overview" className="mt-0 space-y-6">
         <h2 className="sr-only">Visão geral</h2>
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {/* Categorias e atletas já estão no cabeçalho; aqui só o andamento, em linha (sem grade de cartões). */}
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 border-y border-border py-3 text-sm">
           {[
-            ['Categorias', String(stats.totalCategories)],
-            ['Atletas', String(stats.totalAthletes)],
             ['Jogos concluídos', `${stats.completedMatches} de ${stats.totalMatches}`],
             ...(isLiveTournament ? [['Ao vivo agora', String(liveState.matches.length)]] : [['Jogos restantes', String(stats.totalMatches - stats.completedMatches)]]),
           ].map(([label, value]) => (
-            <div key={label} className="rounded-lg border border-border bg-card px-4 py-3">
-              <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-              <dd className="font-heading text-xl font-semibold tabular-nums">{value}</dd>
+            <div key={label} className="flex items-baseline gap-2">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="font-heading text-lg font-semibold tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>
