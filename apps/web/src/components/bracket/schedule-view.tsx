@@ -70,15 +70,17 @@ function getAthleteLabel(regId: string | null, regs: Registration[]): string {
 }
 
 /** Lado da partida: nomes (com link quando `href` vem) ou "A definir". */
-function SideNames({ regId, regs, href }: { regId: string | null; regs: Registration[]; href: ((id: string) => string) | undefined }) {
+function SideNames({ regId, regs, href, strong = false }: { regId: string | null; regs: Registration[]; href: ((id: string) => string) | undefined; strong?: boolean }) {
+  // `strong`: vencedor da partida encerrada (700 em vez de 500).
+  const weight = strong ? 'font-bold' : 'font-medium'
   const reg = regId ? regs.find((r) => r.id === regId) : undefined
   if (reg && reg.athleteId === null && reg.qualifierLabel) {
-    return <span className="font-medium">{reg.qualifierLabel} <span className="font-normal text-muted-foreground">— a definir</span></span>
+    return <span className={weight}>{reg.qualifierLabel} <span className="font-normal text-muted-foreground">— a definir</span></span>
   }
-  if (!reg || !href || reg.athleteId === null) return <span className="font-medium">{getAthleteLabel(regId, regs)}</span>
+  if (!reg || !href || reg.athleteId === null) return <span className={weight}>{getAthleteLabel(regId, regs)}</span>
   const people = [{ id: reg.athleteId, name: reg.athleteName ?? '?' }, ...(reg.athlete2Id ? [{ id: reg.athlete2Id, name: reg.athlete2Name ?? '?' }] : [])]
   return (
-    <span className="font-medium">
+    <span className={weight}>
       {people.map((p, i) => (
         <span key={p.id}>
           {i > 0 && ' / '}
@@ -497,14 +499,14 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
                     </div>
 
                     <p className={cn('min-w-0 break-words leading-snug', readonly ? 'col-span-2' : undefined)}>
-                      <span className={winner === 1 ? 'font-bold' : winner === 2 ? 'text-muted-foreground' : undefined}>
-                        <SideNames regId={match.registration1Id} regs={match.registrations} href={playerHref} />
+                      <span className={winner === 1 ? 'text-foreground' : winner === 2 ? 'text-muted-foreground' : undefined}>
+                        <SideNames regId={match.registration1Id} regs={match.registrations} href={playerHref} strong={winner === 1} />
                         {winner === 1 && <span className="sr-only"> (vencedor)</span>}
                       </span>
                       {/* Espaço inseparável antes do ×: ele abre a linha seguinte em vez de ficar sozinho no fim. */}
                       <span className="text-muted-foreground">{' × '}</span>
-                      <span className={winner === 2 ? 'font-bold' : winner === 1 ? 'text-muted-foreground' : undefined}>
-                        <SideNames regId={match.registration2Id} regs={match.registrations} href={playerHref} />
+                      <span className={winner === 2 ? 'text-foreground' : winner === 1 ? 'text-muted-foreground' : undefined}>
+                        <SideNames regId={match.registration2Id} regs={match.registrations} href={playerHref} strong={winner === 2} />
                         {winner === 2 && <span className="sr-only"> (vencedor)</span>}
                       </span>
                     </p>
