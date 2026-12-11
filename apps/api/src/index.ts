@@ -2,6 +2,7 @@ import 'dotenv/config'
 import Fastify from 'fastify'
 import { registerErrorHandling } from './http/errors.js'
 import { registerNetwork } from './http/network.js'
+import { registerReadCache } from './http/read-cache.js'
 import { readServerConfig } from './domain/server-config.js'
 import { adminGuardHook, adminSessionRoutes, configureAdminPin, devAdminModeRoutes } from './middleware/admin-guard.js'
 import { tenantScopeHook } from './middleware/tenant-scope.js'
@@ -46,6 +47,8 @@ registerErrorHandling(app)
 app.addHook('onRequest', tenantScopeHook({ directory: tenantDirectory, owners: ownerTenantIds }))
 app.addHook('onRequest', adminGuardHook)
 app.addHook('onRequest', hiddenTournamentHook)
+// Depois dos guards (preHandler): só leitura pública sem admin chega ao cache.
+registerReadCache(app)
 
 // Saúde para o provedor e o keep-alive: não toca o banco (o Neon pode dormir).
 app.get('/health', { config: { rateLimit: false } }, async () => ({ ok: true }))
