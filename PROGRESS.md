@@ -8,7 +8,7 @@
 
 ## Estado atual (12/12/2026)
 
-Tudo mesclado até #176 (landing L1 a L6 e guia na `main`); o flash da escolha guardada está no PR #177, em CI. Abaixo, só o que falta.
+Tudo mesclado até #178 (landing L1 a L6, guia e flash na `main`). Abaixo, só o que falta.
 
 - **Landing page (`/`) — concluída (12/12/2026)** ([`docs/PLANO_LANDING.md`](docs/PLANO_LANDING.md)). Só web, sem migration. Fatias:
   - **L1 (#137):** `/` vira a landing (grupo `app/(landing)`): cartão suspenso, link "conheça", rodapé; seta "‹" no portal e logo indo à home do perfil.
