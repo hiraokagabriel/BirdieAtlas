@@ -158,7 +158,7 @@ export function BracketTree({
         aria-label={categoryName ? `Chave de ${categoryName}` : 'Chave'}
         tabIndex={0}
         className={cn(
-          'relative max-h-[80vh] max-w-full snap-x snap-mandatory overflow-auto overscroll-x-contain rounded-xl border border-border bg-card md:snap-proximity',
+          'relative max-w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-xl border border-border bg-card md:snap-proximity',
           'scroll-pl-4 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring',
           mirrored && 'print:hidden',
         )}

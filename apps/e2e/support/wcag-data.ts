@@ -64,7 +64,13 @@ export async function prepareWcagData(): Promise<WcagData> {
   const champion = athletes.find((a) => a.id === championId)
   if (!champion) throw new Error('Campeão do torneio de teste não encontrado.')
 
-  const runningBase = await prepareTournament({ athleteCount: 4, name: `Em Quadra ${tag}` })
+  const runningBase = await prepareTournament({
+    athleteCount: 4,
+    name: `Em Quadra ${tag}`,
+    // O console ao vivo lista só 100 torneios em andamento, por data decrescente: a data mais tardia garante a vaga no banco cheio do E2E.
+    startDate: '2099-06-01',
+    endDate: '2099-06-02',
+  })
   const semis = runningBase.matches.filter((m) => m.round === 2).sort((a, b) => a.position - b.position)
   const [semi1, semi2] = semis
   if (!semi1 || !semi2) throw new Error('Semifinais não encontradas.')
