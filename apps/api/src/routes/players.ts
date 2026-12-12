@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db/index.js'
 import { draws, matchResults, matches, pairs, tournamentCategories, tournamentRegistrations, tournaments } from '../db/schema.js'
+import { memoRead } from '../http/read-memo.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
 import { selectRegistrations } from '../db/registrations.js'
 import { normalizeSearchText, SEARCH_MIN_LENGTH } from '../domain/athlete-search.js'
@@ -23,7 +24,9 @@ const searchQuery = paginationQuerySchema.extend({
 })
 
 /** Inscrições aprovadas do torneio (as que estão na chave), com o nome de cada lado. */
-async function loadTournamentPlayers(tournamentId: string) {
+const loadTournamentPlayers = (tournamentId: string) => memoRead(`players:${tournamentId}`, () => queryTournamentPlayers(tournamentId))
+
+async function queryTournamentPlayers(tournamentId: string) {
   const categories = await db.select({ id: tournamentCategories.id, name: tournamentCategories.name })
     .from(tournamentCategories)
     .where(and(eq(tournamentCategories.tournamentId, tournamentId), isNull(tournamentCategories.deletedAt)))
@@ -42,6 +45,26 @@ async function loadTournament(id: string) {
   return tournament
 }
 
+/** Chaves publicadas do torneio com suas partidas e sets, só as colunas que a agenda do jogador usa (compartilhado por todos os jogadores). */
+const loadTournamentMatches = (tournamentId: string) => memoRead(`player-matches:${tournamentId}`, async () => {
+  const { categories } = await loadTournamentPlayers(tournamentId)
+  const drawRows = await db.select({ id: draws.id, categoryId: draws.categoryId }).from(draws)
+    // Só chaves publicadas: o sorteio provisório não sai no público (como na página do torneio e nas exportações).
+    .where(and(inArray(draws.categoryId, categories.map((c) => c.id)), eq(draws.published, true)))
+  const matchRows = drawRows.length
+    ? await db.select({
+      id: matches.id, drawId: matches.drawId, round: matches.round, position: matches.position, roundLabel: matches.roundLabel,
+      status: matches.status, registration1Id: matches.registration1Id, registration2Id: matches.registration2Id,
+      nextMatchId: matches.nextMatchId, loserNextMatchId: matches.loserNextMatchId, scheduledAt: matches.scheduledAt, courtNumber: matches.courtNumber,
+    }).from(matches).where(inArray(matches.drawId, drawRows.map((d) => d.id)))
+    : []
+  const results = matchRows.length
+    ? await db.select({ matchId: matchResults.matchId, setNumber: matchResults.setNumber, score1: matchResults.score1, score2: matchResults.score2 })
+      .from(matchResults).where(inArray(matchResults.matchId, matchRows.map((m) => m.id)))
+    : []
+  return { drawRows, matchRows, results }
+})
+
 /** Partidas do jogador no torneio (chaves publicadas, com placar ao vivo); `null` se ele não está inscrito (aprovado). */
 async function loadPlayerSchedule(tournamentId: string, athleteId: string) {
   const { categories, registrations, names } = await loadTournamentPlayers(tournamentId)
@@ -49,13 +72,9 @@ async function loadPlayerSchedule(tournamentId: string, athleteId: string) {
   if (!regIds.size) return null
 
   const categoryName = new Map(categories.map((c) => [c.id, c.name]))
-  const drawRows = await db.select({ id: draws.id, categoryId: draws.categoryId }).from(draws)
-    // Só chaves publicadas: o sorteio provisório não sai no público (como na página do torneio e nas exportações).
-    .where(and(inArray(draws.categoryId, categories.map((c) => c.id)), eq(draws.published, true)))
+  const { drawRows, matchRows, results } = await loadTournamentMatches(tournamentId)
   const drawCategory = new Map(drawRows.map((d) => [d.id, categoryName.get(d.categoryId) ?? '']))
   const drawCategoryId = new Map(drawRows.map((d) => [d.id, d.categoryId]))
-  const matchRows = drawRows.length ? await db.select().from(matches).where(inArray(matches.drawId, drawRows.map((d) => d.id))) : []
-  const results = matchRows.length ? await db.select().from(matchResults).where(inArray(matchResults.matchId, matchRows.map((m) => m.id))) : []
 
   const regById = new Map(registrations.map((r) => [r.id, r]))
   const regName = new Map(registrations.map((r) => [
