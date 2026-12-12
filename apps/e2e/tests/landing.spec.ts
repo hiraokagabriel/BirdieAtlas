@@ -481,7 +481,7 @@ test.describe('guia do modo público', () => {
     await page.getByRole('button', { name: /voltar/ }).click()
     await expect(page.getByRole('heading', { name: GUIDE })).toHaveCount(0)
     // Acesso para membros não abre o caminho do atleta nem o guia.
-    await page.getByRole('link', { name: 'Acesso para membros BirdieAtlas' }).click()
+    await page.getByRole('button', { name: 'Acesso para membros BirdieAtlas' }).click()
     await expect(page.getByRole('heading', { name: GUIDE })).toHaveCount(0)
   })
 })
