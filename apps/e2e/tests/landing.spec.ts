@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PROFILE_PATH } from '../support/env.js'
+import { expandProfileList } from '../support/landing.js'
+import { STALE_MS } from '../../web/src/lib/landing.js'
 import { createAthlete, createTenant, createTournament, uniqueTag } from '../support/factories.js'
 
 // Landing page (docs/PLANO_LANDING.md, L1): cartão em "/" e navegação de volta pelo portal público.
@@ -8,17 +10,25 @@ test('"/" mostra o cartão com as duas opções', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Badminton do sorteio ao pódio' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sou atleta · quero ver resultados' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Acesso para membros BirdieAtlas' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Acesso para membros BirdieAtlas' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'ou conheça o BirdieAtlas' })).toBeVisible()
 })
 
-test('o botão de membros leva à lista de perfis', async ({ page }) => {
-  // A flutuação do cartão (A2) impede o Playwright de ver o botão "estável"; sem movimento ele clica.
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/')
-  await page.getByRole('link', { name: 'Acesso para membros BirdieAtlas' }).click()
-  await expect(page.getByRole('heading', { level: 2, name: 'Escolha um perfil' })).toBeFocused()
-  await expect(page.locator(`ul a[href="${PROFILE_PATH}"]`)).toBeVisible()
+test.describe('hidratação com movimento reduzido', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  // O servidor não conhece a preferência; ler `prefers-reduced-motion` no primeiro render gera texto diferente e o React acusa erro de hidratação (#418).
+  test('"/" hidrata sem erro de console', async ({ page }) => {
+    const errors: string[] = []
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+    page.on('pageerror', (err) => errors.push(err.message))
+    await page.goto('/')
+    await expect(page.getByRole('img', { name: /Exemplo de placar ao vivo/ })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expect(errors).toEqual([])
+  })
 })
 
 test('"ou conheça" leva o foco ao título do primeiro bloco', async ({ page }) => {
@@ -101,8 +111,7 @@ test.describe('caminho "Sou atleta"', () => {
 
   test('lista os perfis, e cada um leva à home do perfil', async ({ page }) => {
     await openAthletePath(page)
-    const more = page.getByRole('button', { name: /Ver todos/ })
-    if (await more.count()) await more.click()
+    await expandProfileList(page)
     await expect(page.locator(`#cartao a[href="${PROFILE_PATH}"]`)).toBeVisible()
   })
 
@@ -180,5 +189,103 @@ test.describe('caminho "Sou atleta"', () => {
   test('a troca é anunciada em uma região aria-live', async ({ page }) => {
     await openAthletePath(page)
     await expect(page.locator('#cartao [aria-live="polite"]').first()).toHaveText('Resultados')
+  })
+})
+
+// Fatia L3: caminho "Acesso para membros" (docs/PLANO_LANDING.md, 5.3 e 5.4) e "Área do organizador" do rodapé.
+test.describe('caminho "Acesso para membros"', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  const MEMBER = 'Acesso para membros BirdieAtlas'
+  const openMemberPath = async (page: Page) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: MEMBER }).click()
+  }
+
+  test('escolhe o perfil e chega à tela de PIN do admin dele', async ({ page }) => {
+    const tenant = await createTenant()
+    await openMemberPath(page)
+    await expect(page.getByRole('button', { name: /voltar/ })).toBeFocused()
+    await expect(page.getByText('Escolha o seu perfil para entrar no painel.')).toBeVisible()
+    await expandProfileList(page)
+    await page.getByRole('link', { name: new RegExp(tenant.name) }).click()
+    await expect(page).toHaveURL(new RegExp(`/p/${tenant.slug}/admin$`))
+    // Só o admin daquele perfil mostra o nome dele no cabeçalho do painel.
+    await expect(page.getByText(tenant.name, { exact: true })).toBeVisible()
+  })
+
+  test('com PIN na API, o link do perfil leva à tela de PIN dele', async ({ page }) => {
+    const tenant = await createTenant()
+    await page.route(/\/admin\/session$/, (route) => route.fulfill({ json: { pinRequired: true, admin: false } }))
+    await openMemberPath(page)
+    await expandProfileList(page)
+    await page.getByRole('link', { name: new RegExp(tenant.name) }).click()
+    await expect(page.getByRole('heading', { name: 'Entrar como admin' })).toBeVisible()
+    await expect(page.getByText(`Perfil: ${tenant.name}`)).toBeVisible()
+    await expect(page.getByLabel('PIN de admin')).toBeVisible()
+  })
+
+  test('"Criar perfil" no fim do cartão abre o diálogo', async ({ page }) => {
+    await openMemberPath(page)
+    await page.locator('#cartao').getByRole('button', { name: 'Criar perfil' }).click()
+    await expect(page.getByRole('dialog', { name: 'Criar perfil' })).toBeVisible()
+  })
+
+  test('a escolha "member" é lembrada e "voltar" a apaga', async ({ page }) => {
+    await openMemberPath(page)
+    expect(await page.evaluate(() => localStorage.getItem('birdie_landing_choice'))).toBe('member')
+    await expect(page.locator('#cartao [aria-live="polite"]').first()).toHaveText('Acesso para membros')
+    await page.reload()
+    await expect(page.getByRole('button', { name: /voltar/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: MEMBER })).toHaveCount(0)
+
+    await page.getByRole('button', { name: /voltar/ }).click()
+    await expect(page.getByRole('button', { name: MEMBER })).toBeFocused()
+    expect(await page.evaluate(() => localStorage.getItem('birdie_landing_choice'))).toBeNull()
+  })
+
+  // Os perfis chegam do servidor e ficam "frescos" por 60 s; adiantar o relógio faz o cartão consultá-los de novo no navegador, onde dá para simular a API.
+  const openWithStaleProfiles = async (page: Page) => {
+    await page.clock.install()
+    await page.goto('/')
+    // A consulta nasce ao abrir o caminho; só depois de criada ela envelhece.
+    await page.getByRole('button', { name: MEMBER }).click()
+    await page.getByRole('button', { name: /voltar/ }).click()
+    await page.clock.fastForward(STALE_MS + 1_000)
+    await page.getByRole('button', { name: MEMBER }).click()
+  }
+
+  test('perfis com erro: mostra o aviso e "Tentar de novo" recupera', async ({ page }) => {
+    await page.route(/\/tenants\?/, (route) => route.fulfill({ status: 500, json: { error: 'detalhe interno' } }))
+    await openWithStaleProfiles(page)
+    await expect(page.locator('#cartao').getByRole('alert')).toHaveText('Não foi possível carregar os perfis.')
+    await page.unroute(/\/tenants\?/)
+    await page.getByRole('button', { name: 'Tentar de novo' }).click()
+    await expect(page.locator('#cartao').getByRole('alert')).toHaveCount(0)
+    await expect(page.locator(`#cartao a[href="${PROFILE_PATH}/admin"]`)).toBeVisible()
+  })
+
+  test('sem perfis: aviso de vazio e "Criar perfil" continua disponível', async ({ page }) => {
+    await page.route(/\/tenants\?/, (route) => route.fulfill({ json: { data: [], pagination: { page: 1, pageSize: 100, total: 0, totalPages: 0 } } }))
+    await openWithStaleProfiles(page)
+    await expect(page.getByText('Nenhum perfil publicado ainda.')).toBeVisible()
+    await expect(page.locator('#cartao').getByRole('button', { name: 'Criar perfil' })).toBeVisible()
+  })
+
+  test.describe('sem JavaScript', () => {
+    test.use({ javaScriptEnabled: false })
+
+    test('o cartão lista os perfis com link para o admin de cada um', async ({ page }) => {
+      await page.goto('/')
+      await expect(page.locator(`#cartao a[href="${PROFILE_PATH}/admin"]`)).toBeVisible()
+    })
+  })
+
+  test('rodapé: "Área do organizador" abre o caminho de membros e rola até o cartão', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('link', { name: 'Área do organizador' }).click()
+    await expect(page.getByRole('button', { name: /voltar/ })).toBeFocused()
+    await expect(page.getByText('Escolha o seu perfil para entrar no painel.')).toBeInViewport()
+    expect(await page.evaluate(() => localStorage.getItem('birdie_landing_choice'))).toBe('member')
   })
 })

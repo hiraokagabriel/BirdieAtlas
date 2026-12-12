@@ -56,7 +56,7 @@ export function publicPages(data: () => WcagData): PageCase[] {
     ready: async (p) => {
       await heading(p, 'Badminton do sorteio ao pódio', 1)
       await expect(p.getByRole('button', { name: 'Sou atleta · quero ver resultados' })).toBeVisible()
-      await expect(p.getByRole('link', { name: 'Acesso para membros BirdieAtlas' })).toBeVisible()
+      await expect(p.getByRole('button', { name: 'Acesso para membros BirdieAtlas' })).toBeVisible()
     },
   },
   {
@@ -158,6 +158,16 @@ export function publicPages(data: () => WcagData): PageCase[] {
     },
   },
   ...landingAthleteCases(),
+  {
+    name: 'landing page (membros)',
+    path: () => '/',
+    ready: async (p) => {
+      await p.getByRole('button', { name: 'Acesso para membros BirdieAtlas' }).click({ force: true })
+      await expect(p.getByText('Escolha o seu perfil para entrar no painel.')).toBeVisible()
+      await expect(p.locator('#cartao ul a').first()).toBeVisible()
+      await expect(p.locator('#cartao').getByRole('button', { name: 'Criar perfil' })).toBeVisible()
+    },
+  },
   ]
 }
 
