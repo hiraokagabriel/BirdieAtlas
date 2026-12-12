@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { isAdminRequest } from '../middleware/admin-guard.js'
+import { bumpWriteEpoch } from './read-memo.js'
 
 /**
  * Cache em memória das leituras públicas: o banco (Supabase Free, 5 GB de saída por ciclo) só é consultado uma vez
@@ -42,6 +43,7 @@ export function registerReadCache(app: FastifyInstance, ttlMs = READ_CACHE_TTL_M
   app.addHook('onSend', async (request, reply, payload) => {
     if (!SAFE_METHODS.has(request.method)) {
       generation++
+      bumpWriteEpoch()
       entries.clear()
       return payload
     }
