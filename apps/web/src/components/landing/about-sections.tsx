@@ -6,9 +6,11 @@ import { m, useReducedMotion } from 'motion/react'
 import { Building2, Radio, Shuffle, Users } from '@/components/icons/ba'
 import { LANDING_ABOUT_ID } from '@/components/landing/ids'
 import { DemoBracket, DemoPodium, DemoRanking, DemoScore } from '@/components/landing/about-demos'
+import { LandingVideo } from '@/components/landing/landing-video'
 import { CreateProfileDialog } from '@/components/public/create-profile-dialog'
 import { Button } from '@/components/ui/button'
 import { profilePath } from '@/lib/profile'
+import { cn } from '@/lib/utils'
 
 // Blocos de apresentação (docs/PLANO_LANDING.md, seção 6). A4: sobem 24 px com opacidade em 400 ms ao entrar na tela;
 // movimento reduzido: já visíveis. A5: os passos acendem em sequência, 120 ms entre eles.
@@ -31,7 +33,7 @@ function Reveal({ children, className }: { children: ReactNode; className?: stri
   )
 }
 
-const FEATURES: { title: string; text: string; demo: ReactNode }[] = [
+const FEATURES: { title: string; text: string; demo: ReactNode; wide?: boolean }[] = [
   {
     title: 'Chaves em cinco formatos',
     text: 'Eliminação simples, dupla, grupos com eliminatória, todos contra todos e suíço. O sorteio respeita cabeças de chave e clubes.',
@@ -50,7 +52,16 @@ const FEATURES: { title: string; text: string; demo: ReactNode }[] = [
   {
     title: 'Imagens e PDF prontos',
     text: 'Pódio para redes sociais e chaves para imprimir, geradas a partir do próprio torneio.',
-    demo: <DemoPodium />,
+    // Gravado em 1280 px: em max-w-md (448 px) o texto ficaria com ~35% do tamanho e ilegível; ocupa a linha toda.
+    wide: true,
+    demo: (
+      <LandingVideo
+        name="landing-podio"
+        label="Demonstração: baixar a imagem com os pódios do torneio"
+        caption="Exemplo com dados fictícios"
+        fallback={<div className="w-full max-w-md"><DemoPodium /></div>}
+      />
+    ),
   },
 ]
 
@@ -76,6 +87,12 @@ export function AboutSections() {
             Inscrições, chaves, agenda, placar ao vivo e ranking num lugar só, para federações, clubes e organizadores.
           </p>
         </Reveal>
+        <LandingVideo
+          name="landing-fluxo"
+          label="Demonstração: criar a categoria, sortear e publicar a chave"
+          caption="Exemplo com dados fictícios"
+          className="max-w-3xl pt-4"
+        />
       </section>
 
       {/* 6.2 O que consegue fazer: demonstração ao lado do texto, alternando o lado no computador. */}
@@ -83,11 +100,11 @@ export function AboutSections() {
         <h2 id="landing-recursos" className="text-3xl">O que consegue fazer</h2>
         {FEATURES.map((f, i) => (
           <Reveal key={f.title} className="grid items-center gap-6 md:grid-cols-2 md:gap-12">
-            <div className={i % 2 === 1 ? 'space-y-2 md:order-2' : 'space-y-2'}>
+            <div className={cn('space-y-2', f.wide ? 'md:col-span-2' : i % 2 === 1 && 'md:order-2')}>
               <h3 className="text-2xl">{f.title}</h3>
               <p className="max-w-md text-muted-foreground">{f.text}</p>
             </div>
-            <div className="mx-auto w-full max-w-md">{f.demo}</div>
+            <div className={cn('w-full', f.wide ? 'md:col-span-2 md:max-w-3xl' : 'mx-auto max-w-md')}>{f.demo}</div>
           </Reveal>
         ))}
       </section>

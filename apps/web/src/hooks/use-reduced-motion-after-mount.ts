@@ -1,13 +1,18 @@
-import { useEffect, useState } from 'react'
-import { useReducedMotion } from 'motion/react'
+import { useSyncExternalStore } from 'react'
 
-/**
- * `useReducedMotion` lê a preferência já no primeiro render do navegador, mas o servidor não a conhece.
- * Se o texto depende dela, a hidratação diverge (React #418). Este hook devolve `false` até montar.
- */
+const QUERY = '(prefers-reduced-motion: reduce)'
+
+function subscribe(onChange: () => void) {
+  const mq = window.matchMedia(QUERY)
+  mq.addEventListener('change', onChange)
+  return () => mq.removeEventListener('change', onChange)
+}
+
+/** `prefers-reduced-motion` sem divergir do HTML do servidor: no servidor e na hidratação vale `false`; o valor real entra logo depois (evita o erro #418). */
 export function useReducedMotionAfterMount(): boolean {
-  const reduce = useReducedMotion()
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
-  return mounted && !!reduce
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(QUERY).matches,
+    () => false,
+  )
 }

@@ -204,28 +204,34 @@ Regras gerais:
 | Arquivo | Conteúdo | Bloco |
 |---|---|---|
 | `landing-fluxo` | Admin: criar categoria → sortear → publicar a chave | 6.1 |
-| `landing-ao-vivo` | Operador lançando pontos e o público vendo o placar mudar | 6.2.2 (opcional, se o componente animado não bastar) |
 | `landing-podio` | Baixar a imagem com todos os pódios | 6.2.4 |
+
+O `landing-ao-vivo` (operador lançando pontos) foi descartado na L5: a demonstração animada do 6.2.2 basta e nenhum componente o usa.
 
 ### 8.2 Como gravar
 
-- **Script:** `apps/web/scripts/record-landing-videos.ts`, rodado por `pnpm --filter web landing:videos`.
-- **Ambiente:** o mesmo do E2E, com banco `birdieatlas_e2e`, API na 3201 e web na 3200. Os dados vêm pelas factories de `apps/e2e/support/factories.ts`, com nomes fictícios fixos. Nunca usa o banco `birdie_atlas` nem dados reais.
-- **Gravação:** Playwright com `recordVideo`, viewport de 1280 x 720, tema claro, cursor visível. Esperas por estado (locators), nunca espera fixa.
-- **Conversão:** `ffmpeg`, se instalado na máquina, para `webm` (VP9) e `mp4` (H.264), sem áudio, 30 fps, 5 a 10 s, até 1 MB cada, mais uma capa `.webp` do primeiro quadro útil. Sem `ffmpeg`, o script para com mensagem clara e não gera arquivo pela metade.
+- **Script:** `apps/e2e/scripts/record-landing-videos.ts` (fica no pacote do E2E para o web não depender de fontes do E2E no type-check e no build), rodado por `pnpm landing:videos` na raiz.
+- **Ambiente:** o mesmo do E2E, com banco `birdieatlas_e2e`, API na 3201 e web na 3200. Os dados vêm pelas factories de `apps/e2e/support/factories.ts`, com um perfil inventado ("Liga Aurora de Badminton", criado por `createTenant`), torneios, local e atletas fictícios, com datas plausíveis. Nunca usa o banco `birdie_atlas` nem dados reais.
+- **Gravação:** Playwright com `recordVideo`, viewport de 1280 x 720, tema claro, cursor visível. Esperas por estado (locators); as únicas pausas fixas são respiros curtos de leitura na gravação, e a rolagem é suave e só acontece quando o alvo está fora da tela. A página é gravada com `zoom` de 1,28 (equivale a um layout de 1000 px), então o vídeo continua 1280 x 720 nativo, sem upscaling, e o texto da UI fica ~28% maior (o `recordVideo` do Playwright ignora `deviceScaleFactor`, por isso o `zoom`). No celular o vídeo é ilustração: o texto continua pequeno e o texto do bloco carrega a informação.
+- **Conversão:** `ffmpeg`, se instalado na máquina, para `webm` (VP9) e `mp4` (H.264), sem áudio, 30 fps, 5 a 10 s, até 1 MB cada, mais uma capa `.webp` do último quadro útil (o resultado: chave publicada, imagem dos pódios; o primeiro quadro do fluxo seria o estado vazio). Sem `ffmpeg`, o script para com mensagem clara e não gera arquivo pela metade.
 - **Saída:** `apps/web/public/landing/` (`landing-fluxo.webm`, `.mp4` e `.webp`, e assim por diante), versionado no Git. Total da pasta até 4 MB.
+- **Como rodar (L5, gravação pronta):** `docker compose up -d` e `ffmpeg`/`ffprobe` no PATH; depois `pnpm landing:videos` (`E2E_SKIP_BUILD=1` reaproveita o build de `.next-e2e`). O script sobe a API (3201) e o web (3200), recria o banco `birdieatlas_e2e` pelo `global-setup` do E2E, grava os dois cenários e só copia para `apps/web/public/landing/` depois de converter tudo e conferir os limites (1 MB por arquivo, 4 MB no total). Recusa banco sem "e2e" no nome, recusa porta ocupada (em 127.0.0.1, localhost e ::1) e, sem `ffmpeg`, para antes de gerar qualquer coisa. Encerra só os processos que subiu (árvore do pid), inclusive no Ctrl+C, e apaga o diretório temporário. O cursor é desenhado na página (o vídeo do Playwright não mostra o ponteiro) e o final do vídeo segura o último quadro por pelo menos 1 s. A conversão procura o menor CRF que fique abaixo de 600 KB por arquivo.
+- **Resultado:** `landing-fluxo` 10 s (webm 343 KB, mp4 424 KB, acelerado 1,1x) e `landing-podio` 5,1 s (webm 94 KB, mp4 62 KB), capas `.webp` de 22 e 17 KB; pasta com cerca de 962 KB, dentro do orçamento de 4 MB.
+- **Limitações conhecidas:** os vídeos são gravados só no tema claro (o site tem modo escuro; não se gravam dois temas). A imagem de pódio é retrato dentro de 16:9: as faixas laterais são preenchidas com o branco do `--card` do tema claro. O build usado na gravação usa `NEXT_PUBLIC_SITE_URL=https://liga-aurora.exemplo` (o rodapé da imagem não mostra `localhost`); por isso o script sobrescreve `.next-e2e`, e rodar o E2E depois exige build novo (sem `E2E_SKIP_BUILD`).
 - **Quando regerar:** quando a tela gravada mudar. O PR que mudar essas telas deve regerar os vídeos ou abrir pendência no `PROGRESS.md`.
 
 ### 8.3 Como exibir
 
 - Componente `LandingVideo` com `<video muted loop playsInline preload="none" poster="…webp">` e `<source>` `webm` e depois `mp4`.
-- **Toca só quando visível:** `IntersectionObserver` dá `play()` ao entrar e `pause()` ao sair.
-- **Movimento reduzido:** não toca. Mostra só a capa, com um botão "Reproduzir" que toca uma vez sem loop.
+- **Toca só quando visível:** `IntersectionObserver` dá `play()` ao entrar e `pause()` ao sair. Um `AbortError` do `play()` (rolagem rápida) é ignorado; só outros erros caem em "erro ao carregar". Se a pessoa pausou, voltar à tela não retoma sozinho.
+- **Pausa (WCAG 2.2.2):** vídeo em loop com mais de 5 s precisa de controle de pausa. Um botão "Pausar"/"Reproduzir" aparece nos dois modos, numa barra sob o quadro (legenda à esquerda, botão à direita, alvo de 44 px), nunca sobre o vídeo, que no celular ficaria 1/3 coberto; ele só troca o rótulo e o ícone, sem desmontar, para não perder o foco do teclado. O `aria-label` começa pelo texto visível (`Pausar <descrição>`, `Reproduzir <descrição>`).
+- **Movimento reduzido:** não toca sozinho e sem loop. Mostra só a capa, com o botão "Reproduzir" que toca uma vez.
+- **Legenda e tamanho:** quando o vídeo substitui uma demonstração, mantém a legenda "Exemplo com dados fictícios" (nos dois vídeos). O espaço acima do vídeo do fluxo (`pt-4`) pertence ao `LandingVideo`: sem capa nada é reservado. Fluxo e pódio ficam no mesmo eixo, à esquerda. O vídeo do pódio (1280 px) ocupa a linha inteira (até `max-w-3xl`), porque em `max-w-md` o texto gravado ficaria ilegível.
 - **Acessibilidade:**
   - `aria-label` descrevendo o que o vídeo mostra (ex.: "Demonstração: sortear e publicar uma chave");
   - o texto do bloco já transmite a informação, então o vídeo é complementar;
   - sem som, portanto sem legenda.
-- **Erro ao carregar:** fica a capa. Sem capa, o bloco mostra só o texto, sem caixa vazia.
+- **Erro ao carregar:** fica a capa, a legenda ganha "· Vídeo indisponível" e o botão some. Sem capa, o bloco mostra só o texto, sem caixa vazia.
 
 ## 9. Desempenho
 
@@ -269,6 +275,7 @@ Cada fatia é um PR próprio, com gates (`pnpm turbo run check-types lint test b
 | L6 | Medição de desempenho (seção 9), ajustes e documentação final | `birdie-verifier` + `birdie-docs` | Metas da seção 9 atingidas e registradas; `ESPECIFICACAO_COMPLETA.md` ("Rotas web") e `PROGRESS.md` atualizados |
 
 Nota de entrega da L3 (11/12/2026): "Acesso para membros" virou botão e transforma o cartão (mesma mecânica A3); a lista de perfis é o mesmo componente do caminho atleta (`profile-picker.tsx`), com links para `/p/<slug>/admin`, e "Criar perfil" fecha o cartão. A escolha `member` é guardada e lembrada (5.4). "Área do organizador" no rodapé dispara um evento que abre o caminho de membros, rola até o cartão e foca o "← voltar". A lista provisória "Escolha um perfil" abaixo do cartão foi removida. Fica de fora a integração com o item 5 do plano de feedback ("Administração" no cabeçalho público), que não é desta fatia. Sem JavaScript, o cartão traz, em `<noscript>`, a lista de perfis com links para `/p/<slug>/admin` (só o caminho de membros; o do atleta exige JavaScript). O clique no rodapé com tecla modificadora segue a âncora `#cartao`.
+Nota de entrega L5 (exibição): `LandingVideo` e o hook `useReducedMotionAfterMount` (valor real só após a hidratação, sem erro #418) entregues. `landing-fluxo` está no bloco 6.1 e `landing-podio` no cartão 6.2.4; `landing-ao-vivo` não é usado porque a demonstração animada do 6.2.2 basta. O vídeo é complementar e não é `inert` (o botão "Reproduzir" precisa de teclado). Sem a capa `.webp`, o bloco mostra só o texto (no 6.2.4, a demonstração animada do pódio).
 
 A ordem L1 → L2 → L3 entrega primeiro a saída rápida, a parte mais usada. L4 e L5 podem andar em paralelo depois de L1, porque não tocam os mesmos arquivos.
 

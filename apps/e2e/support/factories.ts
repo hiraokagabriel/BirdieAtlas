@@ -88,12 +88,13 @@ function tenantOption(tenant: string | undefined): { tenant?: string } {
 }
 
 /** Cria um perfil (tenant) pela API, com slug único e PIN válido. */
-export async function createTenant(options: { slug?: string; type?: Tenant['type'] } = {}): Promise<Tenant> {
+export async function createTenant(options: { slug?: string; type?: Tenant['type']; name?: string } = {}): Promise<Tenant> {
   const tag = uniqueTag()
   const slug = options.slug ?? `perfil-e2e-${tag}`
   const type = options.type ?? 'club'
-  const created = await api.post<{ id: string }>('/tenants', { name: `Perfil E2E ${tag}`, slug, type, pin: '12345678' })
-  return { id: created.id, name: `Perfil E2E ${tag}`, slug, type }
+  const name = options.name ?? `Perfil E2E ${tag}`
+  const created = await api.post<{ id: string }>('/tenants', { name, slug, type, pin: '12345678' })
+  return { id: created.id, name, slug, type }
 }
 
 export interface TenantLink {
@@ -180,6 +181,8 @@ export async function affiliate(athleteId: string, clubId: string): Promise<void
 }
 
 export interface CreateTournamentOptions {
+  city?: string
+  location?: string
   name?: string
   level?: TournamentLevel
   startDate?: string
@@ -203,9 +206,9 @@ export async function createTournament(options: CreateTournamentOptions = {}): P
     slug: options.slug ?? `torneio-e2e-${tag}`,
     level: options.level ?? 'state',
     ...(options.kind ? { kind: options.kind } : {}),
-    city: 'São Paulo',
+    city: options.city ?? 'São Paulo',
     state: 'SP',
-    location: 'Ginásio E2E',
+    location: options.location ?? 'Ginásio E2E',
     startDate: options.startDate ?? '2098-03-10',
     endDate: options.endDate ?? '2098-03-12',
   }, tenantOption(options.tenant))
