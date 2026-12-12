@@ -101,20 +101,57 @@ test.describe('grupos + eliminatória (API)', () => {
     const expected = standings.groups.flatMap((g) => g.rows.slice(0, 2).map((r) => r.registrationId))
     expect(inSemis).toEqual(new Set(expected))
 
-    // Resultado de grupo não muda mais.
+    // Corrigir um resultado de grupo sem mudar os classificados é livre, mesmo com as vagas já preenchidas.
     const groupMatch = all.find((m) => m.stage === 'group')!
-    const locked = await apiCall<{ code: string }>('POST', `/draws/matches/${groupMatch.id}/result`, {
+    const same = await apiCall('POST', `/draws/matches/${groupMatch.id}/result`, {
       sets: [{ setNumber: 1, score1: 21, score2: 0 }, { setNumber: 2, score1: 21, score2: 0 }],
       status: 'completed',
     })
-    expect(locked.status).toBe(409)
-    expect(locked.body.code).toBe('GROUPS_LOCKED')
+    expect(same.status).toBe(200)
 
     await playWholeDraw(p.draw.id)
     await finalizeTournament(p.tournament.id)
     const regs = await api.get<{ finalPlacement: number | null }[]>(`/tournaments/categories/${p.category.id}/registrations`)
     // Campeão, vice, 3º e 4º (disputa de 3º lugar, 8 inscritos) e quatro eliminados nos grupos (5º: como quem cai nas quartas de uma chave de 8).
     expect(regs.map((r) => r.finalPlacement).sort()).toEqual([1, 2, 3, 4, 5, 5, 5, 5])
+  })
+
+  test('corrigir resultado de grupo que muda um classificado exige confirmar o ressorteio da eliminatória', async () => {
+    const p = await prepared()
+    const win = (slot: 1 | 2) => [{ setNumber: 1, score1: slot === 1 ? 21 : 0, score2: slot === 1 ? 0 : 21 }, { setNumber: 2, score1: slot === 1 ? 21 : 0, score2: slot === 1 ? 0 : 21 }]
+    // Quem tem o menor id vence: a classificação de cada grupo fica sem empates (3, 2, 1 e 0 vitórias).
+    for (const m of (await matchesOf(p.draw.id)).filter((x) => x.stage === 'group')) {
+      await api.post(`/draws/matches/${m.id}/result`, { status: 'completed', sets: win(m.registration1Id! < m.registration2Id! ? 1 : 2) })
+    }
+    const before = await api.get<GroupStandings>(`/draws/${p.draw.id}/standings`)
+    const groupA = before.groups.find((g) => g.key === 'A')!.rows
+    const [second, third] = [groupA[1]!.registrationId, groupA[2]!.registrationId]
+    let all = await matchesOf(p.draw.id)
+    const knockoutWith = (reg: string) => all.find((m) => m.stage === 'knockout' && m.round === 2 && (m.registration1Id === reg || m.registration2Id === reg))!
+    // O 2º do grupo A já jogou a semifinal; o resultado dela deve cair junto com a vaga.
+    const semi = knockoutWith(second)
+    await api.post(`/draws/matches/${semi.id}/result`, { status: 'completed', sets: win(1) })
+
+    // Inverte o jogo entre o 2º e o 3º do grupo A: o 3º passa a se classificar no lugar do 2º.
+    const duel = all.find((m) => m.stage === 'group' && m.groupKey === 'A' && [m.registration1Id, m.registration2Id].includes(second) && [m.registration1Id, m.registration2Id].includes(third))!
+    const flipped = win(duel.registration1Id === third ? 1 : 2)
+    const refused = await apiCall<{ code: string }>('POST', `/draws/matches/${duel.id}/result`, { status: 'completed', sets: flipped })
+    expect(refused.status).toBe(409)
+    expect(refused.body.code).toBe('GROUPS_RESEED_REQUIRED')
+    // Recusado, nada mudou: a vaga e o resultado da semifinal continuam.
+    all = await matchesOf(p.draw.id)
+    expect(all.find((m) => m.id === semi.id)!.status).toBe('completed')
+
+    const ok = await apiCall('POST', `/draws/matches/${duel.id}/result`, { status: 'completed', sets: flipped, reseed: true })
+    expect(ok.status).toBe(200)
+    all = await matchesOf(p.draw.id)
+    const after = all.find((m) => m.id === semi.id)!
+    expect(after.status).toBe('pending')
+    expect([after.registration1Id, after.registration2Id]).toContain(third)
+    expect([after.registration1Id, after.registration2Id]).not.toContain(second)
+    const inSemis = new Set(all.filter((m) => m.stage === 'knockout' && m.round === 2).flatMap((m) => [m.registration1Id, m.registration2Id]))
+    const now = await api.get<GroupStandings>(`/draws/${p.draw.id}/standings`)
+    expect(inSemis).toEqual(new Set(now.groups.flatMap((g) => g.rows.slice(0, 2).map((r) => r.registrationId))))
   })
 
   test('chave antiga sem eliminatória: gera as vagas sem refazer e preenche as dos grupos já terminados', async () => {

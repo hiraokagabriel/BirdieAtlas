@@ -7,7 +7,7 @@ import {
 import { openQualifierSlotIds } from '../db/qualifier-slots.js'
 import { getSlotForPosition } from '../domain/bracket.js'
 import { syncQualifierSlots } from './qualifier-slots.js'
-import { fillGroupSlots } from './knockout-slots.js'
+import { fillGroupSlots, planGroupReseed, type GroupReseedChange } from './knockout-slots.js'
 import { runAutoSchedule, startAtNotBefore } from './schedule.js'
 import { DEFAULT_SCORING, scoringOfMatch as scoringOfMatchRule, validateSets, type ScoringRule } from '@birdie-atlas/validators'
 
@@ -96,7 +96,11 @@ export type SaveResultOutcome =
  * resultado, placar ao vivo e início/fim de partida da mesma partida se serializam.
  */
 /** `body` nulo cancela o resultado: a partida volta a pendente e a cascata desfaz o que dependia dele. */
-export async function saveMatchResult(ex: Executor, matchId: string, body: ResultInput | null, source: ResultSource): Promise<SaveResultOutcome> {
+export async function saveMatchResult(
+  ex: Executor, matchId: string, body: ResultInput | null, source: ResultSource,
+  /** `reseed`: aceita mudar os classificados já colocados na eliminatória (as partidas afetadas voltam a pendente). */
+  options: { reseed?: boolean } = {},
+): Promise<SaveResultOutcome> {
   const [match] = await ex.select().from(matches).where(eq(matches.id, matchId)).for('update')
   if (!match) return { ok: false, status: 404, error: 'Match not found' }
 
@@ -117,22 +121,22 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
     await ex.select({ id: draws.id }).from(draws).where(eq(draws.id, match.drawId)).for('update')
   }
 
-  // Grupos + eliminatória: depois que as vagas de um grupo foram preenchidas, mudar um resultado dele desatualizaria o classificado.
+  // Grupos + eliminatória: dá para corrigir um resultado de grupo depois de as vagas estarem preenchidas. Se isso muda um
+  // classificado, é preciso confirmar (`reseed`): a vaga é esvaziada, o que dependia dela volta a pendente e a vaga é preenchida de novo.
   // Eliminatória legada (sem origem de vaga): qualquer resultado de grupo fica travado, como antes.
+  let reseedChanges: GroupReseedChange[] = []
   if (match.stage === 'group' && match.groupKey) {
-    const knockoutRows = await ex.select({
-      slot1Source: matches.slot1Source, slot2Source: matches.slot2Source,
-      registration1Id: matches.registration1Id, registration2Id: matches.registration2Id,
-    }).from(matches).where(and(eq(matches.drawId, match.drawId), eq(matches.stage, 'knockout')))
-    const legacy = knockoutRows.length > 0 && knockoutRows.every((k) => k.slot1Source === null && k.slot2Source === null)
-    const groupFilled = knockoutRows.some((k) =>
-      (k.slot1Source?.groupKey === match.groupKey && k.registration1Id !== null) ||
-      (k.slot2Source?.groupKey === match.groupKey && k.registration2Id !== null))
-    if (legacy) {
+    const knockoutRows = await ex.select({ slot1Source: matches.slot1Source, slot2Source: matches.slot2Source })
+      .from(matches).where(and(eq(matches.drawId, match.drawId), eq(matches.stage, 'knockout')))
+    if (knockoutRows.length > 0 && knockoutRows.every((k) => k.slot1Source === null && k.slot2Source === null)) {
       return { ok: false, status: 409, error: 'A eliminatória já foi gerada. Refaça a chave para alterar resultados dos grupos.', code: 'GROUPS_LOCKED' }
     }
-    if (groupFilled) {
-      return { ok: false, status: 409, error: `As vagas do Grupo ${match.groupKey} já foram preenchidas na eliminatória. Refaça a chave para alterar resultados deste grupo.`, code: 'GROUPS_LOCKED' }
+    reseedChanges = await planGroupReseed(ex, match.drawId, match.groupKey, { matchId, status: body?.status ?? 'pending', sets: body?.sets ?? [] })
+    if (reseedChanges.length > 0 && !options.reseed) {
+      return {
+        ok: false, status: 409, code: 'GROUPS_RESEED_REQUIRED',
+        error: `Esta alteração muda os classificados do Grupo ${match.groupKey}: ${reseedChanges.length === 1 ? '1 vaga' : `${reseedChanges.length} vagas`} da eliminatória será ressorteada e as partidas dela voltam a pendente.`,
+      }
     }
   }
 
@@ -202,6 +206,9 @@ export async function saveMatchResult(ex: Executor, matchId: string, body: Resul
     if (newWinner) await syncGrandFinalReset(ex, match, newWinner, resetMatchIds, undoneMatchIds)
     else await clearResetMatch(ex, match.drawId, resetMatchIds, undoneMatchIds)
   }
+
+  // Ressorteio: o classificado antigo sai da vaga (e do que dependia dele); o preenchimento abaixo põe o novo.
+  for (const change of reseedChanges) await cascadeReset(ex, change.matchId, change.registrationId, resetMatchIds, undoneMatchIds)
 
   // Grupo terminou com este resultado: o classificado de cada colocação entra na eliminatória (mesma transação).
   const filled = match.stage === 'group' && match.groupKey ? await fillGroupSlots(ex, match.drawId, match.groupKey) : []

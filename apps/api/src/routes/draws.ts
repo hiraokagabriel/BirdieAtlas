@@ -32,6 +32,8 @@ import { getLiveMatchView, liveBus } from '../services/live-match.js'
 const upsertMatchResultSchema = z.object({
   sets: z.array(z.object({ setNumber: z.number(), score1: z.number(), score2: z.number() })),
   status: z.enum(['completed', 'walkover', 'retired']),
+  // Confirma o ressorteio da eliminatória quando a correção muda um classificado de grupo.
+  reseed: z.boolean().optional(),
 })
 
 const scheduleMatchSchema = z.object({
@@ -530,7 +532,7 @@ export async function drawsRoutes(app: FastifyInstance) {
     const { matchId } = matchIdParams.parse(request.params)
     const body = upsertMatchResultSchema.parse(request.body)
 
-    const saved = await db.transaction((tx) => saveMatchResult(tx, matchId, body, 'dialog'))
+    const saved = await db.transaction((tx) => saveMatchResult(tx, matchId, { sets: body.sets, status: body.status }, 'dialog', { reseed: body.reseed }))
     if (!saved.ok) return reply.status(saved.status).send({ error: saved.error, ...(saved.code ? { code: saved.code } : {}) })
 
     // Quem acompanha o torneio ao vivo atualiza a chave (e some o placar provisório, se havia).
@@ -544,7 +546,8 @@ export async function drawsRoutes(app: FastifyInstance) {
   // Cancela o resultado: a partida volta a pendente e a cascata desfaz o que dependia dele (mesmas travas da gravação).
   app.delete('/draws/matches/:matchId/result', async (request, reply) => {
     const { matchId } = matchIdParams.parse(request.params)
-    const saved = await db.transaction((tx) => saveMatchResult(tx, matchId, null, 'dialog'))
+    const { reseed } = z.object({ reseed: z.enum(['true']).optional() }).parse(request.query)
+    const saved = await db.transaction((tx) => saveMatchResult(tx, matchId, null, 'dialog', { reseed: reseed === 'true' }))
     if (!saved.ok) return reply.status(saved.status).send({ error: saved.error, ...(saved.code ? { code: saved.code } : {}) })
     if (saved.tournamentId) {
       liveBus.publish(saved.tournamentId, { type: 'match-ended', matchId, reason: 'cancelled' })

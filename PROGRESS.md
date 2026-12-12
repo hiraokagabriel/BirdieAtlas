@@ -204,6 +204,7 @@ Depois do plano: `finalPlacement` gravado no encerramento (PR #18) e lint do web
 | Estatísticas e histórico de atletas | ✅ |
 | Head-to-head | ✅ |
 | Aba "Visão geral" do torneio (padrão): números e todos os jogos em ordem cronológica, com uma aba por dia de jogo (e "Sem horário") quando há mais de um dia; `?aba=chaves` ou `?categoria=` abrem o chaveamento | ✅ |
+| Corrigir resultado de grupo depois de a eliminatória estar preenchida; se muda um classificado, pede confirmação e ressorteia a eliminatória (`GROUPS_RESEED_REQUIRED`, `reseed: true`) | ✅ |
 
 ## Phase 7 — Admin
 

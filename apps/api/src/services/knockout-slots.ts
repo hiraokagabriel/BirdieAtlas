@@ -39,3 +39,35 @@ export async function fillGroupSlots(ex: Executor, drawId: string, groupKey: str
   }
   return filled
 }
+
+/** Vaga já preenchida da eliminatória cujo classificado mudaria se o grupo ficasse como em `override`. */
+export interface GroupReseedChange { matchId: string; registrationId: string }
+
+/**
+ * Vagas da eliminatória que hoje têm um classificado diferente do que a classificação do grupo daria, com o resultado
+ * de `override` já aplicado (grupo ainda incompleto: toda vaga preenchida mudaria). Lê o estado atual; não grava.
+ */
+export async function planGroupReseed(
+  ex: Executor, drawId: string, groupKey: string,
+  override: { matchId: string; status: string; sets: { score1: number; score2: number }[] },
+): Promise<GroupReseedChange[]> {
+  const groupMatches = (await ex.select().from(matches)
+    .where(and(eq(matches.drawId, drawId), eq(matches.stage, 'group'), eq(matches.groupKey, groupKey))))
+    .map((m) => (m.id === override.matchId ? { ...m, status: override.status as typeof m.status } : m))
+  const setRows = groupMatches.length ? await ex.select().from(matchResults).where(inArray(matchResults.matchId, groupMatches.map((m) => m.id))) : []
+  const setsByMatchId = new Map<string, { score1: number; score2: number }[]>()
+  for (const s of setRows) if (s.matchId !== override.matchId) setsByMatchId.set(s.matchId, [...(setsByMatchId.get(s.matchId) ?? []), s])
+  setsByMatchId.set(override.matchId, override.sets)
+  const complete = groupMatches.length > 0 && !groupMatches.some(isPending)
+  const rows = complete ? computeGroupStandings(groupMatches, setsByMatchId)[0]?.rows ?? [] : []
+
+  const knockout = await ex.select().from(matches).where(and(eq(matches.drawId, drawId), eq(matches.stage, 'knockout')))
+  const changes: GroupReseedChange[] = []
+  for (const m of knockout) {
+    for (const [source, current] of [[m.slot1Source, m.registration1Id], [m.slot2Source, m.registration2Id]] as const) {
+      if (source?.groupKey !== groupKey || current === null) continue
+      if (rows[source.rank - 1]?.registrationId !== current) changes.push({ matchId: m.id, registrationId: current })
+    }
+  }
+  return changes
+}
