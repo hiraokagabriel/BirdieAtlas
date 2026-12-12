@@ -4,7 +4,7 @@ import { api, apiCall } from '../support/api.js'
 import { expectNoViolations } from '../support/axe.js'
 import { settle, THEMES, useTheme } from '../support/wcag-page.js'
 import {
-  affiliate, createAthlete, createCategory, createClub, createTournament, generateDraw, registerApproved, uniqueTag,
+  affiliate, createAthlete, createCategory, createClub, createTournament, generateDraw, prepareTournament, registerApproved, uniqueTag,
 } from '../support/factories.js'
 
 // Edição simplificada de inscrições: remanejar de categoria, trocar parceiro(a), substituir atleta,
@@ -124,7 +124,7 @@ test.describe('editar inscrição (API)', () => {
     expect(cleared.body.seed).toBeNull()
   })
 
-  test('na chave: amistoso aceita substituição, oficial não; remanejar sempre exige refazer a chave', async () => {
+  test('na chave: substituição vale em amistoso e oficial; remanejar sempre exige refazer a chave', async () => {
     for (const kind of ['friendly', 'official'] as const) {
       const t = await createTournament({ kind, status: 'registration_open' })
       const cat = await createCategory(t.id, { name: 'Simples', discipline: 'MS' })
@@ -136,17 +136,37 @@ test.describe('editar inscrição (API)', () => {
 
       const substitute = await createAthlete({ gender: 'M' })
       const swap = await patch(regs[0]!.id, { athleteId: substitute.id })
-      if (kind === 'friendly') {
-        expect(swap.status).toBe(200)
-        expect(swap.body.athleteId).toBe(substitute.id)
-      } else {
-        expect(swap.status).toBe(409)
-        expect(swap.body.code).toBe('REGISTRATION_IN_DRAW')
-      }
+      expect(swap.status).toBe(200)
+      expect(swap.body.athleteId).toBe(substitute.id)
       const move = await patch(regs[1]!.id, { categoryId: other.id })
       expect(move.status).toBe(409)
       expect(move.body.code).toBe('REGISTRATION_IN_DRAW')
     }
+  })
+
+  test('troca só a inscrição de simples: a dupla do mesmo atleta fica como está; oficial recusa depois de jogar', async () => {
+    const p = await prepareTournament({ kind: 'official', status: 'in_progress', athleteCount: 4 })
+    const [a] = p.athletes
+    const doubles = await createCategory(p.tournament.id, { name: 'Duplas', discipline: 'MD' })
+    const partner = await createAthlete({ gender: 'M' })
+    const doublesReg = await register(doubles.id, a!.id, partner.id)
+
+    const f = await createAthlete({ gender: 'M' })
+    const simplesReg = p.registrations[0]!
+    const swap = await patch(simplesReg.id, { athleteId: f.id })
+    expect(swap.status).toBe(200)
+    expect(swap.body.athleteId).toBe(f.id)
+    const after = await listRegs(p.tournament.id)
+    expect(after.find((r) => r.id === doublesReg.id)!.athleteName).not.toBeNull()
+    expect([after.find((r) => r.id === doublesReg.id)!.athleteId, after.find((r) => r.id === doublesReg.id)!.athlete2Id].sort()).toEqual([a!.id, partner.id].sort())
+
+    // Quem já jogou não troca mais: o resultado passaria para outra pessoa.
+    const played = p.matches.find((m) => m.registration1Id && m.registration2Id)!
+    await api.post(`/draws/matches/${played.id}/result`, { status: 'completed', sets: [{ setNumber: 1, score1: 21, score2: 0 }, { setNumber: 2, score1: 21, score2: 0 }] })
+    const playedReg = p.registrations.find((r) => r.id === played.registration1Id)!
+    const blocked = await patch(playedReg.id, { athleteId: (await createAthlete({ gender: 'M' })).id })
+    expect(blocked.status).toBe(409)
+    expect(blocked.body.code).toBe('REGISTRATION_PLAYED')
   })
 
   test('reabrir recusada respeita a elegibilidade (não duplica inscrição)', async () => {

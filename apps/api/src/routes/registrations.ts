@@ -169,6 +169,17 @@ async function isInDraw(registrationId: string): Promise<boolean> {
   return row !== undefined
 }
 
+/** Partida com os dois lados definidos que já começou ou terminou (bye e partida pendente não contam). */
+async function hasPlayedMatch(registrationId: string): Promise<boolean> {
+  const [row] = await db.select({ id: matches.id }).from(matches)
+    .where(and(
+      or(eq(matches.registration1Id, registrationId), eq(matches.registration2Id, registrationId)),
+      isNotNull(matches.registration1Id), isNotNull(matches.registration2Id), ne(matches.status, 'pending'),
+    ))
+    .limit(1)
+  return row !== undefined
+}
+
 async function loadTournament(id: string) {
   const [tournament] = await db.select().from(tournaments).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt)))
   return tournament
@@ -388,11 +399,15 @@ export async function registrationsRoutes(app: FastifyInstance) {
     }
 
     // Quem já está numa chave só pode ser recusado ou movido depois de refazer a chave.
-    // Trocar só os atletas (substituição) mantém o lugar na chave: liberado em torneio amistoso.
+    // Trocar só os atletas (substituição) mantém o lugar na chave e vale só para esta inscrição (as outras do atleta ficam como estão).
     const leavesDraw = changesCategory || (changesStatus && nextStatus !== 'approved')
     if ((leavesDraw || changesParticipants) && (await isInDraw(registrationId))) {
-      if (leavesDraw || tournament.kind !== 'friendly') {
+      if (leavesDraw) {
         return reply.status(409).send({ error: 'A inscrição já está em uma chave. Refaça ou remova a chave antes.', code: 'REGISTRATION_IN_DRAW' })
+      }
+      // Torneio oficial: só antes de jogar; depois, o resultado e a pontuação passariam para outra pessoa.
+      if (tournament.kind !== 'friendly' && (await hasPlayedMatch(registrationId))) {
+        return reply.status(409).send({ error: 'A inscrição já tem partida jogada ou em andamento: não dá mais para trocar o atleta.', code: 'REGISTRATION_PLAYED' })
       }
     }
 
