@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { m, useInView, useReducedMotion } from 'motion/react'
+import { useReducedMotionAfterMount } from '@/hooks/use-reduced-motion-after-mount'
 import { cn } from '@/lib/utils'
 
 // Demonstrações da landing (docs/PLANO_LANDING.md, 6.2 e 7.3: A6, A7, A8). Dados fictícios e fixos; altura reservada
@@ -104,7 +105,7 @@ const START = 26
 const scoreAt = (n: number) => ({ a: SEQUENCE.slice(0, n).filter((s) => s === 'a').length, b: SEQUENCE.slice(0, n).filter((s) => s === 'b').length })
 
 export function DemoScore() {
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotionAfterMount()
   const { ref, t } = useVisibleTicker(1500, !reduce)
   // Soma de START até 38 e segura o placar final por 3 batidas antes de recomeçar.
   const n = reduce ? 38 : Math.min(START + (t % 15), 38)
@@ -148,7 +149,7 @@ const RANKING = [
 ]
 
 export function DemoRanking() {
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotionAfterMount()
   const { ref, t } = useVisibleTicker(1600, !reduce)
   const done = reduce || t >= 1
   const rows = RANKING.map((r) => ({ ...r, points: done ? r.after : r.before }))

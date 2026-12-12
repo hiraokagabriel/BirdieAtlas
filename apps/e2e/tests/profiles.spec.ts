@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { PROFILE_PATH, TENANT_SLUG } from '../support/env.js'
+import { expandProfileList } from '../support/landing.js'
 import { createAthlete, createTenant, createTournament, uniqueTag, type Athlete, type Tenant, type Tournament } from '../support/factories.js'
 
 // Perfis na web (A3): lista em `/`, redirects das rotas antigas, isolamento entre perfis e criação pela tela.
@@ -21,12 +22,14 @@ test.beforeAll(async () => {
   athleteB = await createAthlete({ name: `Atleta do Perfil B ${uniqueTag()}`, tenant: tenantB.slug })
 })
 
-test('a lista de perfis em "/" mostra o perfil padrão e o perfil B', async ({ page }) => {
+test('o caminho de membros em "/" lista o perfil padrão e o perfil B, com link para o admin', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 2, name: 'Escolha um perfil' })).toBeVisible()
-  await expect(page.getByRole('link', { name: new RegExp(tenantB.name) })).toHaveAttribute('href', `/p/${tenantB.slug}`)
-  await expect(page.locator(`ul a[href="${PROFILE_PATH}"]`)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Criar perfil' }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Acesso para membros BirdieAtlas' }).click()
+  await expandProfileList(page)
+  await expect(page.getByRole('link', { name: new RegExp(tenantB.name) })).toHaveAttribute('href', `/p/${tenantB.slug}/admin`)
+  await expect(page.locator(`#cartao a[href="${PROFILE_PATH}/admin"]`)).toBeVisible()
+  await expect(page.locator('#cartao').getByRole('button', { name: 'Criar perfil' })).toHaveCount(1)
 })
 
 test.describe('redirects das rotas antigas', () => {
@@ -79,7 +82,9 @@ test('"Criar perfil" pela tela leva ao novo perfil', async ({ page }) => {
   const tag = uniqueTag()
   const slug = `criado-${tag}`
   await page.goto('/')
-  await page.getByRole('button', { name: 'Criar perfil' }).first().click()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('button', { name: 'Acesso para membros BirdieAtlas' }).click()
+  await page.locator('#cartao').getByRole('button', { name: 'Criar perfil' }).click()
   const dialog = page.getByRole('dialog', { name: 'Criar perfil' })
   await dialog.getByLabel('Nome').fill(`Criado pela Tela ${tag}`)
   await expect(dialog.getByLabel(/Endereço/)).toHaveValue(slug.replace(/^criado-/, 'criado-pela-tela-'))

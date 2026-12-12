@@ -1,44 +1,34 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useRef, useState, type Ref } from 'react'
+import { useCallback, useState, type Ref } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import type { Paginated } from '@birdie-atlas/types'
 import { freshLiveMatches } from '@birdie-atlas/validators'
 import { User } from '@/components/icons/ba'
+import { ProfilePicker, errorText, useLandingProfiles } from '@/components/landing/profile-picker'
 import { EmptyNotice, ErrorNotice } from '@/components/public/notices'
 import { ROWS, ROW_LINK } from '@/components/public/rows'
 import { Button } from '@/components/ui/button'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ApiError, apiFetch } from '@/lib/api'
+import { apiFetch } from '@/lib/api'
 import type { TournamentSummary } from '@/lib/home-data'
 import type { LiveMatch } from '@/lib/live'
+import { STALE_MS } from '@/lib/landing'
 import { DEFAULT_PROFILE_SLUG, profilePath } from '@/lib/profile'
-import { TYPE_LABEL, type Tenant } from '@/lib/public-data'
+import type { Tenant } from '@/lib/public-data'
 import { cn } from '@/lib/utils'
 
-const VISIBLE_PROFILES = 6
 /** shortcut: varre até 20 perfis, 4 de cada vez (1 + N consultas por perfil); troque por um endpoint agregado (`GET /live/now`) quando houver mais perfis ou lentidão. */
 const LIVE_SCAN_LIMIT = 20
 const LIVE_CONCURRENCY = 4
-const STALE_MS = 60_000
 const MIN_LENGTH = 2
 
 type Hit = { id: string; publicCode: number; name: string; clubName: string | null }
 type Search = { status: 'idle' } | { status: 'loading' } | { status: 'error'; message: string } | { status: 'done'; hits: Hit[]; total: number; query: string; slug: string }
 type LiveLink = { slug: string; tournamentSlug: string; tournamentName: string }
-
-/** Erro de validação (4xx) explica o problema; falha do servidor ou da rede não diz nada útil ao torcedor. */
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof ApiError && err.status < 500 ? err.message : fallback
-}
-
-/** Só 5xx e rede merecem nova tentativa automática. */
-function retryable(count: number, err: unknown): boolean {
-  return count < 1 && !(err instanceof ApiError && err.status < 500)
-}
 
 /** Primeira partida ao vivo de verdade do perfil; falha de uma consulta só pula aquele torneio ou perfil. */
 async function liveOf(tenant: Tenant, signal: AbortSignal): Promise<LiveLink | null> {
@@ -92,13 +82,7 @@ function searchStatusText(search: Search): string {
 
 /** Caminho "Sou atleta" do cartão (docs/PLANO_LANDING.md, 5.2). `initialTenants` vem do servidor; sem ele o cartão busca no navegador. */
 export function AthletePath({ onBack, backRef, initialTenants }: { onBack: () => void; backRef: Ref<HTMLButtonElement>; initialTenants: Tenant[] | null }) {
-  const profiles = useQuery({
-    queryKey: ['landing', 'profiles'],
-    queryFn: async ({ signal }) => (await apiFetch<Paginated<Tenant>>('/tenants?pageSize=100', { signal })).data,
-    initialData: initialTenants ?? undefined,
-    staleTime: STALE_MS,
-    retry: retryable,
-  })
+  const profiles = useLandingProfiles(initialTenants)
   const tenants = profiles.data ?? []
   const liveQuery = useQuery({
     queryKey: ['landing', 'live', tenants.slice(0, LIVE_SCAN_LIMIT).map((t) => t.slug)],
@@ -109,12 +93,10 @@ export function AthletePath({ onBack, backRef, initialTenants }: { onBack: () =>
   })
   const live = liveQuery.data ?? null
 
-  const [expanded, setExpanded] = useState(false)
   const [chosen, setChosen] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [search, setSearch] = useState<Search>({ status: 'idle' })
-  const profilesTitle = useRef<HTMLHeadingElement>(null)
 
   const slug = pickSlug(chosen, tenants)
 
@@ -133,13 +115,6 @@ export function AthletePath({ onBack, backRef, initialTenants }: { onBack: () =>
       setSearch({ status: 'error', message: errorText(err, 'Não foi possível buscar agora.') })
     }
   }, [query, slug])
-
-  const shown = expanded ? tenants : tenants.slice(0, VISIBLE_PROFILES)
-  const retryProfiles = () => {
-    // O botão some durante a nova consulta; o foco vai para o título da seção.
-    profilesTitle.current?.focus()
-    void profiles.refetch()
-  }
 
   return (
     <div className="space-y-4">
@@ -243,45 +218,7 @@ export function AthletePath({ onBack, backRef, initialTenants }: { onBack: () =>
         )}
       </div>
 
-      <section aria-labelledby="landing-perfis-titulo" className="space-y-2">
-        <h3 ref={profilesTitle} id="landing-perfis-titulo" tabIndex={-1} className="text-sm font-semibold focus:outline-none">
-          Perfis
-        </h3>
-        {profiles.isPending && (
-          <div data-testid="landing-perfis-carregando" className="space-y-2">
-            <p className="sr-only">Carregando perfis…</p>
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-14 w-full" />
-            ))}
-          </div>
-        )}
-        {profiles.isError && (
-          <div className="space-y-2">
-            <ErrorNotice>{errorText(profiles.error, 'Não foi possível carregar os perfis.')}</ErrorNotice>
-            <Button type="button" variant="outline" className="w-full" onClick={retryProfiles}>
-              Tentar de novo
-            </Button>
-          </div>
-        )}
-        {profiles.isSuccess && tenants.length === 0 && <EmptyNotice>Nenhum perfil publicado ainda.</EmptyNotice>}
-        {shown.length > 0 && (
-          <ul className={ROWS}>
-            {shown.map((t) => (
-              <li key={t.id} className="min-w-0">
-                <Link href={profilePath(t.slug)} className={cn('flex min-h-14 items-center gap-3 px-4 py-2 font-medium', ROW_LINK)}>
-                  <span className="min-w-0 flex-1 break-words">{t.name}</span>
-                  <span className="shrink-0 text-xs font-normal text-muted-foreground">{TYPE_LABEL[t.type]}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        {tenants.length > VISIBLE_PROFILES && (
-          <Button type="button" variant="ghost" aria-expanded={expanded} className="-ml-2 h-11 px-2" onClick={() => setExpanded((v) => !v)}>
-            {expanded ? 'Ver menos' : `Ver todos (${tenants.length})`}
-          </Button>
-        )}
-      </section>
+      <ProfilePicker profiles={profiles} href={profilePath} />
     </div>
   )
 }

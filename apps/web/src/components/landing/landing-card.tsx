@@ -1,12 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import { AthletePath } from '@/components/landing/athlete-path'
-import { LANDING_CARD_ID, LANDING_PROFILES_ID } from '@/components/landing/ids'
+import { LANDING_CARD_ID } from '@/components/landing/ids'
+import { MemberPath } from '@/components/landing/member-path'
+import { ROWS, ROW_LINK } from '@/components/public/rows'
 import { Button } from '@/components/ui/button'
-import { LANDING_CHOICE_KEY, parseLandingChoice } from '@/lib/landing'
+import { LANDING_CHOICE_KEY, LANDING_OPEN_MEMBER_EVENT, parseLandingChoice, type LandingChoice } from '@/lib/landing'
+import { profilePath } from '@/lib/profile'
 import type { Tenant } from '@/lib/public-data'
+import { cn } from '@/lib/utils'
 
 const BIG_BUTTON = 'h-auto min-h-14 w-full text-base'
 /** A3: 250 ms no total, metade para sair e metade para entrar. */
@@ -14,18 +19,18 @@ const SWAP_S = 0.125
 /** Respiro do wrapper (`-m-1 p-1`, 4 px por lado): `height` é border-box, então entra na conta (senão corta a base). */
 const WRAP_PADDING = 8
 
-type View = 'start' | 'athlete'
+type View = 'start' | LandingChoice
+const ANNOUNCE: Record<LandingChoice, string> = { athlete: 'Resultados', member: 'Acesso para membros' }
 
 function readChoice(): View {
   try {
-    // 'member' só ganha caminho na fatia L3.
-    return parseLandingChoice(localStorage.getItem(LANDING_CHOICE_KEY)) === 'athlete' ? 'athlete' : 'start'
+    return parseLandingChoice(localStorage.getItem(LANDING_CHOICE_KEY)) ?? 'start'
   } catch {
     return 'start'
   }
 }
 
-function writeChoice(choice: 'athlete' | null) {
+function writeChoice(choice: LandingChoice | null) {
   try {
     if (choice) localStorage.setItem(LANDING_CHOICE_KEY, choice)
     else localStorage.removeItem(LANDING_CHOICE_KEY)
@@ -48,16 +53,23 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
   const [instant, setInstant] = useState(false)
   const [announce, setAnnounce] = useState('')
   const [height, setHeight] = useState<number | 'auto'>('auto')
-  const pendingFocus = useRef<'back' | 'opener' | null>(null)
+  const pendingFocus = useRef<'back' | LandingChoice | null>(null)
+  const backEl = useRef<HTMLButtonElement | null>(null)
+  const viewRef = useRef<View>('start')
   const content = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     // Restaura a escolha guardada, sem animação e sem roubar o foco.
-    if (readChoice() === 'athlete') {
+    const saved = readChoice()
+    if (saved !== 'start') {
       setInstant(true)
-      setView('athlete')
+      setView(saved)
     }
   }, [])
+
+  useEffect(() => {
+    viewRef.current = view
+  }, [view])
 
   useEffect(() => {
     const el = content.current
@@ -67,29 +79,49 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
     return () => observer.disconnect()
   }, [])
 
-  const open = () => {
+  const open = useCallback((choice: LandingChoice) => {
     pendingFocus.current = 'back'
     setInstant(false)
-    writeChoice('athlete')
-    setAnnounce('Resultados')
-    setView('athlete')
-  }
+    writeChoice(choice)
+    setAnnounce(ANNOUNCE[choice])
+    setView(choice)
+  }, [])
   const back = () => {
-    pendingFocus.current = 'opener'
+    pendingFocus.current = view === 'start' ? null : view
     setInstant(false)
     writeChoice(null)
     setAnnounce('')
     setView('start')
   }
 
+  // Rodapé: abre o caminho de membros, rola até o cartão e leva o foco ao "← voltar".
+  useEffect(() => {
+    const onOpenMember = (ev: Event) => {
+      ev.preventDefault()
+      document.getElementById(LANDING_CARD_ID)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+      if (viewRef.current === 'member') backEl.current?.focus({ preventScroll: true })
+      else open('member')
+    }
+    window.addEventListener(LANDING_OPEN_MEMBER_EVENT, onOpenMember)
+    return () => window.removeEventListener(LANDING_OPEN_MEMBER_EVENT, onOpenMember)
+  }, [open, reduce])
+
   const backRef = useCallback((el: HTMLButtonElement | null) => {
+    backEl.current = el
     if (el && pendingFocus.current === 'back') {
+      pendingFocus.current = null
+      el.focus({ preventScroll: true })
+    }
+  }, [])
+  // Refs estáveis: um ref novo a cada render seria chamado de novo (null e depois o elemento) e roubaria o foco.
+  const athleteOpenerRef = useCallback((el: HTMLButtonElement | null) => {
+    if (el && pendingFocus.current === 'athlete') {
       pendingFocus.current = null
       el.focus()
     }
   }, [])
-  const openerRef = useCallback((el: HTMLButtonElement | null) => {
-    if (el && pendingFocus.current === 'opener') {
+  const memberOpenerRef = useCallback((el: HTMLButtonElement | null) => {
+    if (el && pendingFocus.current === 'member') {
       pendingFocus.current = null
       el.focus()
     }
@@ -126,15 +158,32 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
               >
                 {view === 'start' ? (
                   <div className="space-y-3">
-                    <Button ref={openerRef} type="button" size="lg" className={BIG_BUTTON} onClick={open}>
+                    <Button ref={athleteOpenerRef} type="button" size="lg" className={BIG_BUTTON} onClick={() => open('athlete')}>
                       Sou atleta · quero ver resultados
                     </Button>
-                    <Button asChild size="lg" variant="outline" className={BIG_BUTTON}>
-                      <a href={`#${LANDING_PROFILES_ID}-titulo`}>Acesso para membros BirdieAtlas</a>
+                    <Button ref={memberOpenerRef} type="button" size="lg" variant="outline" className={BIG_BUTTON} onClick={() => open('member')}>
+                      Acesso para membros BirdieAtlas
                     </Button>
+                    {/* Sem JavaScript os botões não abrem nada: os perfis (já carregados no servidor) ficam como links para o admin (5.3). */}
+                    {initialTenants && initialTenants.length > 0 && (
+                      <noscript>
+                        <h2 className="pt-2 text-sm font-semibold">Acesso para membros: escolha o perfil</h2>
+                        <ul className={ROWS}>
+                          {initialTenants.map((t) => (
+                            <li key={t.id} className="min-w-0">
+                              <Link href={profilePath(t.slug, '/admin')} className={cn('flex min-h-14 items-center px-4 py-2 font-medium', ROW_LINK)}>
+                                <span className="min-w-0 break-words">{t.name}</span>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </noscript>
+                    )}
                   </div>
-                ) : (
+                ) : view === 'athlete' ? (
                   <AthletePath onBack={back} backRef={backRef} initialTenants={initialTenants} />
+                ) : (
+                  <MemberPath onBack={back} backRef={backRef} initialTenants={initialTenants} />
                 )}
               </m.div>
             </AnimatePresence>

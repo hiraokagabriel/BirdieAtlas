@@ -268,6 +268,8 @@ Cada fatia é um PR próprio, com gates (`pnpm turbo run check-types lint test b
 | L5 | Script de gravação, vídeos e capas em `public/landing/`; componente `LandingVideo` | `birdie-e2e-writer` (script) + `birdie-web-coder` (componente) | Vídeos até 1 MB cada; tocam só visíveis; capa com movimento reduzido |
 | L6 | Medição de desempenho (seção 9), ajustes e documentação final | `birdie-verifier` + `birdie-docs` | Metas da seção 9 atingidas e registradas; `ESPECIFICACAO_COMPLETA.md` ("Rotas web") e `PROGRESS.md` atualizados |
 
+Nota de entrega da L3 (11/12/2026): "Acesso para membros" virou botão e transforma o cartão (mesma mecânica A3); a lista de perfis é o mesmo componente do caminho atleta (`profile-picker.tsx`), com links para `/p/<slug>/admin`, e "Criar perfil" fecha o cartão. A escolha `member` é guardada e lembrada (5.4). "Área do organizador" no rodapé dispara um evento que abre o caminho de membros, rola até o cartão e foca o "← voltar". A lista provisória "Escolha um perfil" abaixo do cartão foi removida. Fica de fora a integração com o item 5 do plano de feedback ("Administração" no cabeçalho público), que não é desta fatia. Sem JavaScript, o cartão traz, em `<noscript>`, a lista de perfis com links para `/p/<slug>/admin` (só o caminho de membros; o do atleta exige JavaScript). O clique no rodapé com tecla modificadora segue a âncora `#cartao`.
+
 A ordem L1 → L2 → L3 entrega primeiro a saída rápida, a parte mais usada. L4 e L5 podem andar em paralelo depois de L1, porque não tocam os mesmos arquivos.
 
 ## 12. Fora do escopo

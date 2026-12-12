@@ -3,11 +3,10 @@ import { BrandMark } from '@/components/shared/brand-mark'
 import { MAIN_CONTENT_ID, SkipLink } from '@/components/shared/skip-link'
 import { ThemeToggle } from '@/components/shared/theme-toggle'
 import { AboutSections } from '@/components/landing/about-sections'
-import { LANDING_CARD_ID } from '@/components/landing/ids'
 import { LandingCard } from '@/components/landing/landing-card'
 import { LandingMotion } from '@/components/landing/landing-motion'
 import { LearnMoreLink } from '@/components/landing/learn-more-link'
-import { ProfileList } from '@/components/landing/profile-list'
+import { OrganizerLink } from '@/components/landing/organizer-link'
 import { loadTenantList } from '@/lib/public-data'
 
 // Perfis mudam sem deploy; renderiza por requisição (também mantém o ano do rodapé atual).
@@ -47,15 +46,12 @@ export default async function LandingPage() {
             <LandingCard initialTenants={tenants.ok ? tenants.data : null} />
             <LearnMoreLink />
           </section>
-          <ProfileList />
           <AboutSections />
         </main>
         <footer className="border-t border-border">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 px-4 py-2 text-sm text-muted-foreground">
             <span>BirdieAtlas · {new Date().getFullYear()}</span>
-            <a href={`#${LANDING_CARD_ID}`} className="inline-flex min-h-11 items-center rounded-md px-2 font-semibold transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-              Área do organizador
-            </a>
+            <OrganizerLink />
           </div>
         </footer>
       </div>
