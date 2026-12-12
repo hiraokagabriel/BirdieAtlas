@@ -4,7 +4,6 @@ import { MAIN_CONTENT_ID, SkipLink } from '@/components/shared/skip-link'
 import { ThemeToggle } from '@/components/shared/theme-toggle'
 import { AboutSections } from '@/components/landing/about-sections'
 import { LandingCard } from '@/components/landing/landing-card'
-import { LandingMotion } from '@/components/landing/landing-motion'
 import { LearnMoreLink } from '@/components/landing/learn-more-link'
 import { OrganizerLink } from '@/components/landing/organizer-link'
 import { loadTenantList } from '@/lib/public-data'
@@ -26,7 +25,6 @@ export const metadata: Metadata = {
 export default async function LandingPage() {
   const tenants = await loadTenantList()
   return (
-    <LandingMotion>
       <div className="min-h-screen bg-background">
         <SkipLink />
         <header className="border-b border-border bg-background">
@@ -56,6 +54,5 @@ export default async function LandingPage() {
           </div>
         </footer>
       </div>
-    </LandingMotion>
   )
 }

@@ -2,21 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import { AthletePath } from '@/components/landing/athlete-path'
 import { LANDING_CARD_ID } from '@/components/landing/ids'
 import { MemberPath } from '@/components/landing/member-path'
 import { ROWS, ROW_LINK } from '@/components/public/rows'
 import { PublicGuide } from '@/components/landing/public-guide'
 import { Button } from '@/components/ui/button'
+import { useReducedMotionAfterMount } from '@/hooks/use-reduced-motion-after-mount'
 import { LANDING_CHOICE_KEY, LANDING_OPEN_MEMBER_EVENT, parseLandingChoice, type LandingChoice } from '@/lib/landing'
 import { profilePath } from '@/lib/profile'
 import type { Tenant } from '@/lib/public-data'
 import { cn } from '@/lib/utils'
 
 const BIG_BUTTON = 'h-auto min-h-14 w-full text-base'
-/** A3: 250 ms no total, metade para sair e metade para entrar. */
-const SWAP_S = 0.125
+/** A3: 250 ms no total, metade para sair e metade para entrar (as classes `ba-swap*` de `globals.css` usam os mesmos 125 ms). */
+const SWAP_MS = 125
 /** Respiro do wrapper (`-m-1 p-1`, 4 px por lado): `height` é border-box, então entra na conta (senão corta a base). */
 const WRAP_PADDING = 8
 
@@ -45,12 +45,14 @@ function writeChoice(choice: LandingChoice | null) {
  * A1: entrada subindo 16 px em 400 ms, sem opacidade, para o h1 (LCP) já sair visível do servidor (ver 7.3).
  * A2: flutuação de 4 px, 6 s por ciclo, desligada com movimento reduzido.
  * A3: troca de estado com saída e entrada de 250 ms e altura animada. A altura é medida com ResizeObserver e
- * animada em `height` (o `layout` do Motion exige o pacote `domMax` e distorce o texto durante a troca).
+ * animada em `height` por transição CSS. Tudo em CSS, sem Motion (7.3).
  * O servidor sempre renderiza o estado inicial; a escolha guardada só é lida depois da hidratação (5.4).
  */
 export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | null }) {
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotionAfterMount()
   const [view, setView] = useState<View>('start')
+  const [shown, setShown] = useState<View>('start')
+  const [entering, setEntering] = useState(false)
   const [instant, setInstant] = useState(false)
   const [announce, setAnnounce] = useState('')
   const [height, setHeight] = useState<number | 'auto'>('auto')
@@ -128,37 +130,46 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
     }
   }, [])
 
-  const swap = reduce || instant ? 0 : SWAP_S
+  const swap = reduce || instant ? 0 : SWAP_MS
+  // O guia monta quando o navegador estiver ocioso: a busca e os perfis do cartão têm prioridade no mesmo gesto.
+  const [guideReady, setGuideReady] = useState(false)
+  useEffect(() => {
+    if (view !== 'athlete') {
+      setGuideReady(false)
+      return
+    }
+    const id = window.setTimeout(() => setGuideReady(true), 300)
+    return () => window.clearTimeout(id)
+  }, [view])
+  // Sai o conteúdo antigo (125 ms) e só então entra o novo; sem animação a troca é imediata.
+  useEffect(() => {
+    if (shown === view) return
+    if (!swap) {
+      setEntering(false)
+      setShown(view)
+      return
+    }
+    const id = window.setTimeout(() => {
+      setEntering(true)
+      setShown(view)
+    }, swap)
+    return () => window.clearTimeout(id)
+  }, [view, shown, swap])
+  const current = swap ? shown : view
+  const leaving = swap > 0 && shown !== view
   return (
     <>
-    <m.div
-      id={LANDING_CARD_ID}
-      initial={{ y: 16 }}
-      animate={{ y: 0 }}
-      transition={{ duration: 0.4, ease: 'easeOut' }}
-      className="w-full max-w-md scroll-mt-24"
-    >
-      <m.div
-        animate={{ y: [0, -4, 0] }}
-        transition={{ duration: 6, ease: 'easeInOut', repeat: Infinity }}
-        className="rounded-2xl border border-border bg-card p-6 shadow-raised md:p-8"
-      >
+    <div id={LANDING_CARD_ID} className="ba-card-in w-full max-w-md scroll-mt-24">
+      <div className="ba-float rounded-2xl border border-border bg-card p-6 shadow-raised md:p-8">
         <p className="sr-only" aria-live="polite">
           {announce}
         </p>
         {/* Margem negativa com preenchimento: o overflow da animação de altura não corta o anel de foco. */}
         <h1 className="mb-6 text-balance text-center text-4xl">Badminton do sorteio ao pódio</h1>
-        <m.div initial={false} animate={{ height }} transition={{ duration: swap }} className="-m-1 overflow-hidden p-1">
+        <div style={{ height, transition: swap ? `height ${swap}ms ease-in-out` : undefined }} className="-m-1 overflow-hidden p-1">
           <div ref={content}>
-            <AnimatePresence mode="wait" initial={false}>
-              <m.div
-                key={view}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: swap }}
-              >
-                {view === 'start' ? (
+            <div key={current} className={cn('ba-swap', leaving ? 'ba-swap-out' : entering && 'ba-swap-in')}>
+                {current === 'start' ? (
                   <div className="space-y-3">
                     <Button ref={athleteOpenerRef} type="button" size="lg" className={BIG_BUTTON} onClick={() => open('athlete')}>
                       Sou atleta · quero ver resultados
@@ -182,22 +193,21 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
                       </noscript>
                     )}
                   </div>
-                ) : view === 'athlete' ? (
+                ) : current === 'athlete' ? (
                   <AthletePath onBack={back} backRef={backRef} initialTenants={initialTenants} />
                 ) : (
                   <MemberPath onBack={back} backRef={backRef} initialTenants={initialTenants} />
                 )}
-              </m.div>
-            </AnimatePresence>
+            </div>
           </div>
-        </m.div>
-      </m.div>
-    </m.div>
+        </div>
+      </div>
+    </div>
     {/* A4: o guia entra com o estado do atleta, fora do cartão; não atrasa a busca nem os perfis. O atraso de uma troca evita o salto enquanto o cartão ainda cresce. */}
-    {view === 'athlete' && (
-      <m.div initial={reduce || instant ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut', delay: swap ? SWAP_S : 0 }} className="mt-8 flex w-full justify-center">
+    {view === 'athlete' && guideReady && (
+      <div className={cn('mt-8 flex w-full justify-center', !reduce && !instant && 'ba-rise')} style={undefined}>
         <PublicGuide />
-      </m.div>
+      </div>
     )}
     </>
   )

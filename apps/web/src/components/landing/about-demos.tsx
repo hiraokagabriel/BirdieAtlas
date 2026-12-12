@@ -1,14 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { m, useInView, useReducedMotion } from 'motion/react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useInView, useReveal } from '@/hooks/use-in-view'
 import { useReducedMotionAfterMount } from '@/hooks/use-reduced-motion-after-mount'
 import { cn } from '@/lib/utils'
 
 // Demonstrações da landing (docs/PLANO_LANDING.md, 6.2 e 7.3: A6, A7, A8). Dados fictícios e fixos; altura reservada
 // para não haver pulo de layout. Movimento reduzido: tudo já no estado final.
-
-const EASE = [0.22, 1, 0.36, 1] as const
 
 function DemoFrame({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
@@ -22,7 +20,7 @@ function DemoFrame({ label, children, className }: { label: string; children: Re
 /** Roda `tick` a cada `ms` só com o bloco visível e a aba em primeiro plano. Sem movimento: nunca roda. */
 function useVisibleTicker(ms: number, enabled: boolean) {
   const ref = useRef<HTMLDivElement>(null)
-  const inView = useInView(ref, { amount: 0.4 })
+  const inView = useInView(ref, 0.4)
   const [t, setT] = useState(0)
   useEffect(() => {
     if (!enabled || !inView) return
@@ -52,39 +50,29 @@ const LINES = [
 ]
 
 export function DemoBracket() {
-  const reduce = useReducedMotion()
+  const ref = useReveal(0.4)
   return (
     <DemoFrame label="Exemplo de chave de eliminação simples com quatro atletas, da semifinal ao campeão.">
-      <m.svg
-        viewBox="0 0 360 160"
-        className="h-auto w-full"
-        initial={reduce ? false : 'hidden'}
-        whileInView="show"
-        viewport={{ once: true, amount: 0.4 }}
-      >
+      <svg ref={ref} viewBox="0 0 360 160" className="ba-draw h-auto w-full">
         {LINES.map((l) => (
-          <m.path
+          <path
             key={l.d}
             d={l.d}
+            pathLength={1}
             fill="none"
             strokeWidth="1.5"
-            className="stroke-court-line"
-            style={{ stroke: 'var(--primary)', opacity: 0.55 }}
-            variants={{ hidden: { pathLength: 0 }, show: { pathLength: 1, transition: { delay: 0.3 * l.round, duration: 0.3, ease: EASE } } }}
+            style={{ stroke: 'var(--primary)', opacity: 0.55, '--r': l.round } as CSSProperties}
           />
         ))}
         {BOXES.map((b) => (
-          <m.g
-            key={`${b.x}-${b.y}`}
-            variants={{ hidden: { opacity: 0 }, show: { opacity: 1, transition: { delay: 0.3 * b.round, duration: 0.3 } } }}
-          >
+          <g key={`${b.x}-${b.y}`} style={{ '--r': b.round } as CSSProperties}>
             <rect x={b.x} y={b.y} width="100" height="24" rx="4" className={b.champion ? 'fill-primary' : 'fill-muted'} />
             <text x={b.x + 8} y={b.y + 16} fontSize="11" fontWeight="600" className={b.champion ? 'fill-primary-foreground' : 'fill-foreground'}>
               {b.name}
             </text>
-          </m.g>
+          </g>
         ))}
-      </m.svg>
+      </svg>
     </DemoFrame>
   )
 }
@@ -120,15 +108,12 @@ export function DemoScore() {
         ].map((row) => (
           <div key={row.name} className="flex items-center justify-between border-t border-border py-2 first:border-t-0">
             <span className={cn('text-lg', row.lead ? 'font-bold' : 'text-muted-foreground')}>{row.name}</span>
-            <m.span
+            <span
               key={row.score}
-              initial={reduce ? false : { opacity: 0.2, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.15, ease: EASE }}
-              className={cn('font-heading text-4xl font-bold tabular-nums', row.lead ? 'text-primary' : 'text-muted-foreground')}
+              className={cn('ba-tick font-heading text-4xl font-bold tabular-nums', row.lead ? 'text-primary' : 'text-muted-foreground')}
             >
               {row.score}
-            </m.span>
+            </span>
           </div>
         ))}
       </DemoFrame>
@@ -137,7 +122,7 @@ export function DemoScore() {
 }
 
 // ---------------------------------------------------------------------------
-// A8: duas linhas trocam de posição uma vez (deslocamento em y; `layout` exigiria domMax).
+// A8: duas linhas trocam de posição uma vez (deslocamento em y por CSS).
 // ---------------------------------------------------------------------------
 const ROW_H = 44
 const RANKING = [
@@ -161,18 +146,15 @@ export function DemoRanking() {
           {rows.map((r) => {
             const pos = order.indexOf(r.name)
             return (
-              <m.li
+              <li
                 key={r.name}
-                initial={false}
-                animate={{ y: pos * ROW_H }}
-                transition={{ duration: reduce ? 0 : 0.4, ease: EASE }}
-                className="absolute inset-x-0 top-0 flex items-center gap-3 border-b border-border"
-                style={{ height: ROW_H }}
+                className="ba-slide absolute inset-x-0 top-0 flex items-center gap-3 border-b border-border"
+                style={{ height: ROW_H, transform: `translateY(${pos * ROW_H}px)` }}
               >
                 <span className="w-6 font-heading text-lg font-bold tabular-nums text-muted-foreground">{pos + 1}º</span>
                 <span className="flex-1 font-medium">{r.name}</span>
                 <span className="font-heading text-lg font-bold tabular-nums">{r.points}</span>
-              </m.li>
+              </li>
             )
           })}
         </ol>
@@ -235,16 +217,10 @@ export function DemoSearch() {
         <ul className="mt-2 divide-y divide-border rounded-md border border-border" style={{ minHeight: 2 * 56 + 2 }}>
           {showHits &&
             SEARCH_HITS.map((h, i) => (
-              <m.li
-                key={h.name}
-                initial={reduce ? false : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, delay: i * 0.1, ease: EASE }}
-                className="px-4 py-2"
-              >
+              <li key={h.name} className="ba-hit px-4 py-2" style={{ '--i': i } as CSSProperties}>
                 <span className="block font-medium">{h.name}</span>
                 <span className="block text-xs text-muted-foreground">{h.meta}</span>
-              </m.li>
+              </li>
             ))}
         </ul>
       </DemoFrame>
