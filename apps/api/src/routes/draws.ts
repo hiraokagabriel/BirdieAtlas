@@ -309,7 +309,8 @@ export async function drawsRoutes(app: FastifyInstance) {
     const { drawId } = drawIdParams.parse(request.params)
     const [draw] = await db.select().from(draws).where(eq(draws.id, drawId))
     if (!draw) return reply.status(404).send({ error: 'Draw not found', code: 'DRAW_NOT_FOUND' })
-    const [category] = await db.select({ drawType: tournamentCategories.drawType }).from(tournamentCategories).where(eq(tournamentCategories.id, draw.categoryId))
+    const [category] = await db.select({ drawType: tournamentCategories.drawType, drawConfig: tournamentCategories.drawConfig }).from(tournamentCategories).where(eq(tournamentCategories.id, draw.categoryId))
+    const tiebreak = category?.drawConfig?.tiebreak ?? 'bwf'
     if (category?.drawType !== 'round_robin' && category?.drawType !== 'group_then_elimination' && category?.drawType !== 'swiss') {
       return { rows: [], groups: [] }
     }
@@ -322,7 +323,7 @@ export async function drawsRoutes(app: FastifyInstance) {
     for (const s of setRows) setsByMatchId.set(s.matchId, [...(setsByMatchId.get(s.matchId) ?? []), s])
 
     if (category.drawType === 'group_then_elimination') {
-      return { rows: [], groups: computeGroupStandings(drawMatches, setsByMatchId) }
+      return { rows: [], groups: computeGroupStandings(drawMatches, setsByMatchId, tiebreak) }
     }
     const regIds = [...new Set(drawMatches.flatMap((m) => [m.registration1Id, m.registration2Id]).filter((v): v is string => v !== null))]
     if (category.drawType === 'swiss') {
@@ -330,7 +331,7 @@ export async function drawsRoutes(app: FastifyInstance) {
       const total = (draw.config as { rounds?: number } | null)?.rounds ?? 0
       return { rows: swissRows, groups: [], rounds: swissProgress(drawMatches, total) }
     }
-    const rows = computeRoundRobinStandings(regIds, drawMatches, setsByMatchId).map((row, i) => ({ position: i + 1, ...row }))
+    const rows = computeRoundRobinStandings(regIds, drawMatches, setsByMatchId, tiebreak).map((row, i) => ({ position: i + 1, ...row }))
     return { rows, groups: [] }
   })
 

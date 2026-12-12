@@ -110,3 +110,28 @@ describe('computeRoundRobinPlacements', () => {
     expect(placements.get('a')).toBe(2)
   })
 })
+
+describe('computeRoundRobinStandings: critério de desempate', () => {
+  // Ciclo a>b, b>c, c>a, todos 2x0 em sets: o confronto direto e o saldo de sets empatam, decide o critério.
+  const matches = [
+    { id: 'm1', registration1Id: 'a', registration2Id: 'b' },
+    { id: 'm2', registration1Id: 'b', registration2Id: 'c' },
+    { id: 'm3', registration1Id: 'c', registration2Id: 'a' },
+  ]
+  const sets = new Map([
+    ['m1', [{ score1: 21, score2: 10 }, { score1: 21, score2: 10 }]],
+    ['m2', [{ score1: 21, score2: 19 }, { score1: 21, score2: 19 }]],
+    ['m3', [{ score1: 21, score2: 17 }, { score1: 21, score2: 17 }]],
+  ])
+  const order = (rule?: 'bwf' | 'points_for' | 'points_diff') =>
+    computeRoundRobinStandings(['a', 'b', 'c'], matches, sets, rule).map((r) => r.registrationId)
+
+  it('padrão e saldo de pontos: quem tem melhor saldo de pontos', () => {
+    expect(order()).toEqual(['a', 'c', 'b'])
+    expect(order('points_diff')).toEqual(['a', 'c', 'b'])
+  })
+
+  it('pontos totais feitos: quem fez mais pontos fica na frente, mesmo com saldo pior', () => {
+    expect(order('points_for')).toEqual(['c', 'a', 'b'])
+  })
+})

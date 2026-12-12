@@ -304,7 +304,7 @@ async function syncGrandFinalReset(ex: Executor, final: MatchRow, winnerSlot: 1 
     .where(eq(matches.id, reset.id))
 }
 
-async function cascadeReset(ex: Executor, matchId: string, regIdToRemove: string | null, resetMatchIds: string[], undoneMatchIds: string[]): Promise<void> {
+export async function cascadeReset(ex: Executor, matchId: string, regIdToRemove: string | null, resetMatchIds: string[], undoneMatchIds: string[]): Promise<void> {
   const [match] = await ex.select().from(matches).where(eq(matches.id, matchId))
   if (!match) return
   const isSlot1 = match.registration1Id === regIdToRemove

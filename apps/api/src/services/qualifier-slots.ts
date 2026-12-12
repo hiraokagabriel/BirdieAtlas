@@ -63,7 +63,7 @@ async function originState(ex: Executor, source: Category): Promise<{ originFini
   for (const row of setRows) {
     setsByMatchId.set(row.matchId, [...(setsByMatchId.get(row.matchId) ?? []), { score1: row.score1, score2: row.score2 }])
   }
-  const placementByReg = computeDrawPlacements(source.drawType, drawMatches, setsByMatchId)
+  const placementByReg = computeDrawPlacements(source.drawType, drawMatches, setsByMatchId, source.drawConfig?.tiebreak)
 
   const regs = new Map((await selectRegistrations(eq(tournamentRegistrations.categoryId, source.id), { executor: ex })).map((r) => [r.id, r]))
   const names = await athleteNames(ex, [...regs.values()].flatMap(athleteIdsOf))

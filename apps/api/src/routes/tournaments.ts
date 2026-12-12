@@ -22,6 +22,7 @@ import {
   roundScoringSchema,
   scoringRuleSchema,
   categoryDrawConfigSchema,
+  tiebreakRuleSchema,
   qualifierSlotsSchema,
   type ScoringRule,
   courtCountSchema, categoryCourtsSchema,
@@ -31,13 +32,14 @@ import { categoryChangeBlock, qualifierDemandOf } from '../domain/category-confi
 import { diffQualifierPlacements, validateQualifierConfig, type CategoryRef } from '../domain/qualifier-slots.js'
 import { qualifierLabels } from '../db/qualifier-slots.js'
 import { syncQualifierSlots } from '../services/qualifier-slots.js'
-import { isTournamentLocked } from '../services/match-result.js'
 import { selectRegistrations } from '../db/registrations.js'
 import { isAdminRequest } from '../middleware/admin-guard.js'
 import { createSnapshot, deleteSnapshot, duplicateTournament, importFromTournament, listSnapshots, restoreSnapshot, type CopyOutcome } from '../services/tournament-copy.js'
 import { acceptedChildTenantIds } from '../services/tenant-links.js'
 import { paginate } from '../domain/pagination.js'
 import { computeDrawPlacements, DRAW_FORMATS } from '../domain/placements.js'
+import { applyTiebreak } from '../services/tiebreak.js'
+import { isTournamentLocked, TOURNAMENT_LOCKED_MESSAGE } from '../services/match-result.js'
 import { isDrawFinished } from '../domain/groups.js'
 import { recalculateParentRankings, revokeTournamentPoints } from '../services/ranking-engine.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
@@ -91,6 +93,8 @@ const createCategorySchema = categoryFieldsSchema
 const updateCategorySchema = categoryFieldsSchema.omit({ discipline: true }).extend({ qualifierSlots: qualifierSlotsSchema.nullable() }).partial().strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Informe ao menos um campo.' })
 const categoryParamsSchema = z.object({ categoryId: z.string().trim().min(1) })
+const tiebreakBodySchema = z.object({ tiebreak: tiebreakRuleSchema }).strict()
+const TIEBREAK_DRAW_TYPES = ['round_robin', 'group_then_elimination'] as const
 const tournamentParamsSchema = z.object({ id: z.string().trim().min(1) })
 
 /** Campos do corpo da categoria no formato das colunas (`scoring` vira as três colunas da regra). */
@@ -454,6 +458,42 @@ export async function tournamentsRoutes(app: FastifyInstance) {
     return reply.status(result.status).send(result.body)
   })
 
+  // Critério de desempate (todos contra todos e grupos): troca na categoria e ressorteia a eliminatória ainda não jogada.
+  app.put('/tournaments/categories/:categoryId/tiebreak', async (request, reply) => {
+    const { categoryId } = categoryParamsSchema.parse(request.params)
+    const { tiebreak } = tiebreakBodySchema.parse(request.body)
+    const result = await db.transaction(async (tx) => {
+      const [cat] = await tx.select({ tournamentId: tournamentCategories.tournamentId, drawType: tournamentCategories.drawType })
+        .from(tournamentCategories).where(and(eq(tournamentCategories.id, categoryId), isNull(tournamentCategories.deletedAt)))
+      if (!cat) return { status: 404 as const, body: { error: 'Categoria não encontrada.', code: 'CATEGORY_NOT_FOUND' } }
+      const [t] = await tx.select({ status: tournaments.status }).from(tournaments).where(and(eq(tournaments.id, cat.tournamentId), isNull(tournaments.deletedAt)))
+      if (!t || isTournamentLocked(t.status)) return { status: 409 as const, body: { error: TOURNAMENT_LOCKED_MESSAGE, code: 'TOURNAMENT_LOCKED' } }
+      if (!(TIEBREAK_DRAW_TYPES as readonly string[]).includes(cat.drawType)) {
+        return { status: 422 as const, body: { error: 'O desempate só vale para todos contra todos e grupos + eliminatória.', code: 'TIEBREAK_NOT_APPLICABLE' } }
+      }
+      return { status: 200 as const, body: { tiebreak, categories: [await applyTiebreak(tx, categoryId, tiebreak)] } }
+    })
+    return reply.status(result.status).send(result.body)
+  })
+
+  // O mesmo para o campeonato inteiro: aplica em todas as categorias de todos contra todos e de grupos.
+  app.put('/tournaments/:id/tiebreak', async (request, reply) => {
+    const { id } = tournamentParamsSchema.parse(request.params)
+    const { tiebreak } = tiebreakBodySchema.parse(request.body)
+    const result = await db.transaction(async (tx) => {
+      const [t] = await tx.select({ status: tournaments.status }).from(tournaments).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt)))
+      if (!t) return { status: 404 as const, body: { error: 'Torneio não encontrado.', code: 'TOURNAMENT_NOT_FOUND' } }
+      if (isTournamentLocked(t.status)) return { status: 409 as const, body: { error: TOURNAMENT_LOCKED_MESSAGE, code: 'TOURNAMENT_LOCKED' } }
+      const cats = await tx.select({ id: tournamentCategories.id }).from(tournamentCategories)
+        .where(and(eq(tournamentCategories.tournamentId, id), isNull(tournamentCategories.deletedAt), inArray(tournamentCategories.drawType, [...TIEBREAK_DRAW_TYPES])))
+        .orderBy(asc(tournamentCategories.id))
+      const categories = []
+      for (const c of cats) categories.push(await applyTiebreak(tx, c.id, tiebreak))
+      return { status: 200 as const, body: { tiebreak, categories } }
+    })
+    return reply.status(result.status).send(result.body)
+  })
+
   // Exclui (soft delete) a categoria sem chave e sem inscrições ativas. Suas vagas de outra categoria saem junto.
   app.delete('/tournaments/categories/:categoryId', async (request, reply) => {
     const { categoryId } = categoryParamsSchema.parse(request.params)
@@ -627,7 +667,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
         if (match.registration1Id === null && match.registration2Id === null) continue
         setsByMatchId.set(match.id, await db.select().from(matchResults).where(eq(matchResults.matchId, match.id)))
       }
-      const placementByReg = computeDrawPlacements(cat.drawType, allMatches, setsByMatchId)
+      const placementByReg = computeDrawPlacements(cat.drawType, allMatches, setsByMatchId, cat.drawConfig?.tiebreak)
       for (const [regId, placement] of placementByReg) allPlacements.set(regId, placement)
       const top4 = [...placementByReg.entries()].sort((a, b) => a[1] - b[1]).slice(0, 4)
       if (!top4.length) continue

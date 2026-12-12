@@ -1,3 +1,4 @@
+import type { TiebreakRule } from '@birdie-atlas/validators'
 import { computeRoundRobinPlacements } from './round-robin.js'
 import { computeGroupKnockoutPlacements } from './groups.js'
 import { computeSwissPlacements } from './swiss.js'
@@ -91,8 +92,9 @@ export function computeDrawPlacements(
   format: DrawFormat,
   matches: PlacementMatch[],
   setsByMatchId: Map<string, PlacementSet[]>,
+  tiebreak: TiebreakRule = 'bwf',
 ): Map<string, number> {
-  if (format === 'round_robin') return computeRoundRobinPlacements(matches, setsByMatchId)
+  if (format === 'round_robin') return computeRoundRobinPlacements(matches, setsByMatchId, tiebreak)
   if (format === 'group_then_elimination') return computeGroupKnockoutPlacements(matches, setsByMatchId)
   if (format === 'double_elimination') return computeDoubleEliminationPlacements(matches, setsByMatchId)
   if (format === 'swiss') return computeSwissPlacements(matches, setsByMatchId)

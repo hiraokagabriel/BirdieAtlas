@@ -143,7 +143,7 @@ async function recalculateRankingNow(rankingId: string) {
         if (match.registration1Id === null && match.registration2Id === null) continue
         setsByMatchId.set(match.id, await db.select().from(matchResults).where(eq(matchResults.matchId, match.id)))
       }
-      const placementByReg = computeDrawPlacements(category.drawType, allMatches, setsByMatchId)
+      const placementByReg = computeDrawPlacements(category.drawType, allMatches, setsByMatchId, category.drawConfig?.tiebreak)
 
       const regIds = [...placementByReg.keys()]
       if (!regIds.length) continue

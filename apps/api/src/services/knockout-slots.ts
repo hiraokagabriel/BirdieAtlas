@@ -1,10 +1,19 @@
 import { and, eq, inArray } from 'drizzle-orm'
-import { matches, matchResults } from '../db/schema.js'
+import type { TiebreakRule } from '@birdie-atlas/validators'
+import { draws, matches, matchResults, tournamentCategories } from '../db/schema.js'
 import { computeGroupStandings, isPending } from '../domain/groups.js'
 import type { Executor } from './match-result.js'
 
 // Vagas da eliminatória que vêm de um grupo (slot1Source / slot2Source). Quando o grupo termina, o
 // classificado de cada colocação entra no lado vazio. Roda dentro da transação que gravou o resultado.
+
+/** Critério de desempate da categoria da chave (`drawConfig.tiebreak`; padrão: saldo de sets). */
+export async function drawTiebreak(ex: Executor, drawId: string): Promise<TiebreakRule> {
+  const [row] = await ex.select({ config: tournamentCategories.drawConfig }).from(draws)
+    .innerJoin(tournamentCategories, eq(tournamentCategories.id, draws.categoryId))
+    .where(eq(draws.id, drawId))
+  return row?.config?.tiebreak ?? 'bwf'
+}
 
 /** Preenche as vagas de `groupKey` na eliminatória. Devolve as partidas alteradas (vazio se o grupo não terminou). */
 export async function fillGroupSlots(ex: Executor, drawId: string, groupKey: string): Promise<string[]> {
@@ -15,7 +24,7 @@ export async function fillGroupSlots(ex: Executor, drawId: string, groupKey: str
   const setRows = await ex.select().from(matchResults).where(inArray(matchResults.matchId, groupMatches.map((m) => m.id)))
   const setsByMatchId = new Map<string, { score1: number; score2: number }[]>()
   for (const s of setRows) setsByMatchId.set(s.matchId, [...(setsByMatchId.get(s.matchId) ?? []), s])
-  const [standings] = computeGroupStandings(groupMatches, setsByMatchId)
+  const [standings] = computeGroupStandings(groupMatches, setsByMatchId, await drawTiebreak(ex, drawId))
   if (!standings) return []
 
   const knockout = await ex.select().from(matches).where(and(eq(matches.drawId, drawId), eq(matches.stage, 'knockout')))
@@ -59,7 +68,7 @@ export async function planGroupReseed(
   for (const s of setRows) if (s.matchId !== override.matchId) setsByMatchId.set(s.matchId, [...(setsByMatchId.get(s.matchId) ?? []), s])
   setsByMatchId.set(override.matchId, override.sets)
   const complete = groupMatches.length > 0 && !groupMatches.some(isPending)
-  const rows = complete ? computeGroupStandings(groupMatches, setsByMatchId)[0]?.rows ?? [] : []
+  const rows = complete ? computeGroupStandings(groupMatches, setsByMatchId, await drawTiebreak(ex, drawId))[0]?.rows ?? [] : []
 
   const knockout = await ex.select().from(matches).where(and(eq(matches.drawId, drawId), eq(matches.stage, 'knockout')))
   const changes: GroupReseedChange[] = []
@@ -70,4 +79,31 @@ export async function planGroupReseed(
     }
   }
   return changes
+}
+
+/**
+ * Vagas da eliminatória cujo classificado mudaria se o critério de desempate fosse `tiebreak`, com os resultados de
+ * hoje. Só olha grupos já terminados (os outros não preencheram vaga). `groupKeys` são os grupos terminados. Não grava.
+ */
+export async function planTiebreakReseed(
+  ex: Executor, drawId: string, tiebreak: TiebreakRule,
+): Promise<{ changes: (GroupReseedChange & { status: string })[]; groupKeys: string[] }> {
+  const groupMatches = await ex.select().from(matches).where(and(eq(matches.drawId, drawId), eq(matches.stage, 'group')))
+  const setRows = groupMatches.length ? await ex.select().from(matchResults).where(inArray(matchResults.matchId, groupMatches.map((m) => m.id))) : []
+  const setsByMatchId = new Map<string, { score1: number; score2: number }[]>()
+  for (const s of setRows) setsByMatchId.set(s.matchId, [...(setsByMatchId.get(s.matchId) ?? []), s])
+  const unfinished = new Set(groupMatches.filter(isPending).map((m) => m.groupKey))
+  const standings = computeGroupStandings(groupMatches, setsByMatchId, tiebreak).filter((g) => !unfinished.has(g.key))
+  const rowsByGroup = new Map(standings.map((g) => [g.key, g.rows]))
+
+  const knockout = await ex.select().from(matches).where(and(eq(matches.drawId, drawId), eq(matches.stage, 'knockout')))
+  const changes: (GroupReseedChange & { status: string })[] = []
+  for (const m of knockout) {
+    for (const [source, current] of [[m.slot1Source, m.registration1Id], [m.slot2Source, m.registration2Id]] as const) {
+      const rows = source ? rowsByGroup.get(source.groupKey) : undefined
+      if (!source || !rows || current === null) continue
+      if (rows[source.rank - 1]?.registrationId !== current) changes.push({ matchId: m.id, registrationId: current, status: m.status })
+    }
+  }
+  return { changes, groupKeys: standings.map((g) => g.key) }
 }

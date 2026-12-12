@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto'
+import type { TiebreakRule } from '@birdie-atlas/validators'
 import type { MatchDef } from './bracket.js'
 
 // Todos contra todos (round robin). Funções puras.
@@ -89,15 +90,26 @@ function outcomeOf(match: RoundRobinMatch, sets: readonly RoundRobinSet[]): Outc
     : { winner: r2, loser: r1, setsWinner: w2, setsLoser: w1, pointsWinner: p2, pointsLoser: p1 }
 }
 
+const setsDiff = (r: RoundRobinRow) => r.setsFor - r.setsAgainst
+const pointsDiff = (r: RoundRobinRow) => r.pointsFor - r.pointsAgainst
+
+function tiebreakOrder(a: RoundRobinRow, b: RoundRobinRow, tiebreak: TiebreakRule): number {
+  if (tiebreak === 'points_for') return b.pointsFor - a.pointsFor || setsDiff(b) - setsDiff(a) || pointsDiff(b) - pointsDiff(a)
+  if (tiebreak === 'points_diff') return pointsDiff(b) - pointsDiff(a) || setsDiff(b) - setsDiff(a)
+  return setsDiff(b) - setsDiff(a) || pointsDiff(b) - pointsDiff(a)
+}
+
 /**
  * Classificação do todos contra todos. Desempate entre inscrições com as mesmas vitórias, nesta ordem:
- * vitórias no confronto entre as empatadas (com duas, é o confronto direto), saldo de sets, saldo de
- * pontos e, por fim, o id (só para a ordem ser estável).
+ * vitórias no confronto entre as empatadas (com duas, é o confronto direto) e depois o critério da categoria
+ * (`tiebreak`): padrão = saldo de sets e saldo de pontos; `points_for` = pontos totais feitos e saldo de sets;
+ * `points_diff` = saldo de pontos e saldo de sets. Por fim, o id (só para a ordem ser estável).
  */
 export function computeRoundRobinStandings(
   registrationIds: readonly string[],
   matches: readonly RoundRobinMatch[],
   setsByMatchId: ReadonlyMap<string, readonly RoundRobinSet[]>,
+  tiebreak: TiebreakRule = 'bwf',
 ): RoundRobinRow[] {
   const rows = new Map<string, RoundRobinRow>(
     registrationIds.map((id) => [
@@ -145,8 +157,7 @@ export function computeRoundRobinStandings(
       group.sort(
         (a, b) =>
           (miniWins.get(b.registrationId) ?? 0) - (miniWins.get(a.registrationId) ?? 0) ||
-          b.setsFor - b.setsAgainst - (a.setsFor - a.setsAgainst) ||
-          b.pointsFor - b.pointsAgainst - (a.pointsFor - a.pointsAgainst) ||
+          tiebreakOrder(a, b, tiebreak) ||
           a.registrationId.localeCompare(b.registrationId),
       )
     }
@@ -160,9 +171,10 @@ export function computeRoundRobinStandings(
 export function computeRoundRobinPlacements(
   matches: readonly RoundRobinMatch[],
   setsByMatchId: ReadonlyMap<string, readonly RoundRobinSet[]>,
+  tiebreak: TiebreakRule = 'bwf',
 ): Map<string, number> {
   const ids = [...new Set(matches.flatMap((m) => [m.registration1Id, m.registration2Id]).filter((v): v is string => v !== null))]
   const placements = new Map<string, number>()
-  computeRoundRobinStandings(ids, matches, setsByMatchId).forEach((row, i) => placements.set(row.registrationId, i + 1))
+  computeRoundRobinStandings(ids, matches, setsByMatchId, tiebreak).forEach((row, i) => placements.set(row.registrationId, i + 1))
   return placements
 }
