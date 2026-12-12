@@ -21,12 +21,15 @@ import {
 interface GkoMatch {
   id: string
   round: number
+  position: number
   roundLabel: string | null
   groupKey: string | null
   stage: 'group' | 'knockout' | null
   status: string
   registration1Id: string | null
   registration2Id: string | null
+  slot1Source?: { groupKey: string; rank: number } | null
+  slot2Source?: { groupKey: string; rank: number } | null
 }
 
 interface GroupStandings {
@@ -206,6 +209,66 @@ test.describe('grupos + eliminatória (API)', () => {
     expect((await matchesOf(p.draw.id)).find((m) => m.id === semi.id)!.status).toBe('completed')
     const after = await api.get<{ id: string; drawConfig: { tiebreak?: string } | null }[]>(`/tournaments/${p.tournament.id}/categories`)
     expect(after.find((x) => x.id === p.category.id)!.drawConfig?.tiebreak).toBe('points_for')
+  })
+
+  test('editar as vagas da eliminatória com os grupos terminados refaz os classificados; depois de um jogo, recusa', async () => {
+    const p = await prepared()
+    const winSets = (slot: 1 | 2) => [1, 2].map((setNumber) => ({ setNumber, score1: slot === 1 ? 21 : 0, score2: slot === 1 ? 0 : 21 }))
+    for (const m of (await matchesOf(p.draw.id)).filter((x) => x.stage === 'group')) {
+      await api.post(`/draws/matches/${m.id}/result`, { status: 'completed', sets: winSets(m.registration1Id! < m.registration2Id! ? 1 : 2) })
+    }
+    const standings = await api.get<GroupStandings>(`/draws/${p.draw.id}/standings`)
+    const regOf = (src: { groupKey: string; rank: number }) => standings.groups.find((g) => g.key === src.groupKey)!.rows[src.rank - 1]!.registrationId
+
+    // Troca os dois lados da primeira semifinal pelos da segunda (ordem da chave: lado 1 de p = índice p-1, lado 2 = n-p).
+    const byPosition = (await matchesOf(p.draw.id)).filter((m) => m.stage === 'knockout' && m.round === 2).sort((a, b) => a.position - b.position)
+    const [top, bottom] = byPosition as [GkoMatch, GkoMatch]
+    const next = [bottom.slot1Source, top.slot1Source, top.slot2Source, bottom.slot2Source]
+    const ok = await apiCall<{ code?: string }>('PUT', `/draws/${p.draw.id}/knockout/layout`, { slots: next })
+    expect(ok.status).toBe(200)
+    const after = (await matchesOf(p.draw.id)).filter((m) => m.stage === 'knockout' && m.round === 2).sort((a, b) => a.position - b.position)
+    expect(after[0]!.slot1Source).toEqual(bottom.slot1Source)
+    expect(after[0]!.registration1Id).toBe(regOf(bottom.slot1Source!))
+    expect(after[1]!.registration1Id).toBe(regOf(top.slot1Source!))
+    expect(after[1]!.slot2Source).toEqual(next[2])
+    expect(after.every((m) => m.status === 'pending')).toBe(true)
+
+    // Com um jogo da eliminatória começado, a chave trava.
+    await api.post(`/draws/matches/${after[0]!.id}/result`, { status: 'completed', sets: winSets(1) })
+    const locked = await apiCall<{ code?: string }>('PUT', `/draws/${p.draw.id}/knockout/layout`, { slots: [next[1], next[0], next[2], next[3]] })
+    expect(locked.status).toBe(409)
+    expect(locked.body.code).toBe('KNOCKOUT_STARTED')
+  })
+
+  test('o admin edita as vagas direto na chave, com um prompt para seguir e outro para salvar', async ({ page }) => {
+    const p = await prepared()
+    const slotsOf = async () => (await matchesOf(p.draw.id)).filter((m) => m.stage === 'knockout' && m.round === 2).sort((a, b) => a.position - b.position)
+    const [top, bottom] = (await slotsOf()) as [GkoMatch, GkoMatch]
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${p.tournament.id}`)
+    await page.getByRole('tab', { name: 'Chaveamento' }).click()
+
+    // Recusar o primeiro prompt não abre a edição.
+    page.once('dialog', (dialog) => { expect(dialog.message()).toContain('Quer seguir'); void dialog.dismiss() })
+    await page.getByRole('button', { name: 'Editar vagas na chave' }).click()
+    await expect(page.getByRole('button', { name: 'Salvar alterações' })).toHaveCount(0)
+
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.getByRole('button', { name: 'Editar vagas na chave' }).click()
+    const wanted = `${bottom.slot1Source!.groupKey}:${bottom.slot1Source!.rank}`
+    await page.getByLabel('Partida 1, lado 1').selectOption(wanted)
+    // Nada foi gravado antes de confirmar o salvamento.
+    expect((await slotsOf())[0]!.slot1Source).toEqual(top.slot1Source)
+
+    // Recusar o prompt de salvar mantém o rascunho e não grava.
+    page.once('dialog', (dialog) => { expect(dialog.message()).toContain('Salvar as alterações'); void dialog.dismiss() })
+    await page.getByRole('button', { name: /^Salvar alterações/ }).click()
+    expect((await slotsOf())[0]!.slot1Source).toEqual(top.slot1Source)
+
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.getByRole('button', { name: /^Salvar alterações/ }).click()
+    await expect(page.getByRole('button', { name: 'Editar vagas na chave' })).toBeVisible()
+    expect((await slotsOf())[0]!.slot1Source).toEqual(bottom.slot1Source)
+    expect((await slotsOf())[1]!.slot1Source).toEqual(top.slot1Source)
   })
 
   test('chave antiga sem eliminatória: gera as vagas sem refazer e preenche as dos grupos já terminados', async () => {

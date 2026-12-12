@@ -1,12 +1,14 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { Swords } from '@/components/icons/ba'
 import { ErrorNotice, EmptyNotice } from '@/components/public/notices'
 import { ApiError, apiFetch } from '@/lib/api'
 import { describeSlot, indexEntries, slotLabel, type BracketEntry, type BracketMatch, type SetScore } from '@/lib/bracket'
 import type { LiveMatch } from '@/lib/live'
+import { emptyPositions, layoutChanges, layoutOf, layoutOptions, sameGroupPositions, setSlot, type LayoutSlot } from '@/lib/knockout-layout'
 import { Button } from '@/components/ui/button'
 import { BracketTree } from './bracket-tree'
 import { KnockoutByesDialog } from './knockout-byes-dialog'
@@ -41,6 +43,12 @@ export function GroupKnockoutDraw({
   const [generateError, setGenerateError] = useState<string | null>(null)
   const [byesOpen, setByesOpen] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<LayoutSlot[]>([])
+  const saveLayout = useMutation({
+    mutationFn: () => apiFetch(`/draws/${drawId}/knockout/layout`, { method: 'PUT', json: { slots: draft } }),
+    onSuccess: () => { setEditing(false); onKnockoutGenerated?.() },
+  })
 
   if (matches.length === 0) return <EmptyNotice>Nenhuma partida nesta chave.</EmptyNotice>
 
@@ -48,13 +56,39 @@ export function GroupKnockoutDraw({
   const knockoutMatches = matches.filter((m) => m.stage === 'knockout' || m.stage === 'third_place')
   const groupKeys = [...new Set(groupMatches.map((m) => m.groupKey ?? ''))].filter(Boolean).sort()
   const canGenerate = !!onKnockoutGenerated && knockoutMatches.length === 0
-  // A chave só muda antes de a eliminatória começar (a API recusa depois): sem inscritos nem resultado. Horário e quadra podem existir.
+  // A chave só muda antes de a eliminatória começar (a API recusa depois): nenhuma partida dela em andamento ou com resultado.
+  // Vaga já preenchida pelos grupos, horário e quadra podem existir (a edição refaz as vagas).
   const treeMatches = knockoutMatches.filter((m) => m.stage === 'knockout')
   const firstRoundNo = Math.max(0, ...treeMatches.map((m) => m.round))
   const firstRound = treeMatches.filter((m) => m.round === firstRoundNo)
   const canEdit = !!onKnockoutGenerated && firstRound.length > 1 &&
-    treeMatches.every((m) => !m.registration1Id && !m.registration2Id && m.status !== 'completed' && m.status !== 'in_progress' && m.status !== 'retired')
+    treeMatches.every((m) => m.status !== 'completed' && m.status !== 'in_progress' && m.status !== 'retired' && !(m.status === 'walkover' && m.registration1Id && m.registration2Id))
   const canChangeByes = canEdit && firstRound.some((m) => m.status === 'walkover')
+
+  const original = layoutOf(firstRound)
+  const draftChanges = layoutChanges(original, draft)
+  const draftEmpty = emptyPositions(draft)
+  const draftSameGroup = sameGroupPositions(draft)
+  const hasFilledSlots = firstRound.some((m) => m.registration1Id || m.registration2Id)
+
+  function startEditing() {
+    const ok = window.confirm(
+      'Quer seguir e editar as vagas da eliminatória?\n\nAs mudanças só valem depois de salvar. ' +
+      (hasFilledSlots ? 'Os classificados que já entraram na chave serão colocados de novo nas vagas escolhidas.' : 'As vagas ainda estão vazias: só a origem de cada uma muda.'),
+    )
+    if (!ok) return
+    saveLayout.reset()
+    setDraft(original)
+    setEditing(true)
+  }
+
+  function requestSave() {
+    const ok = window.confirm(
+      `Salvar as alterações na chave?\n\n${draftChanges.length} ${draftChanges.length === 1 ? 'vaga muda' : 'vagas mudam'} de lugar. ` +
+      (hasFilledSlots ? 'Os classificados já colocados serão refeitos conforme a nova ordem.' : ''),
+    )
+    if (ok) saveLayout.mutate()
+  }
 
   async function generateKnockout() {
     setGenerating(true)
@@ -106,8 +140,23 @@ export function GroupKnockoutDraw({
 
       <section className="space-y-4">
         <h3 className="text-lg font-semibold">Eliminatória</h3>
-        {canEdit && (
+        {canEdit && editing && (
+          <div className="space-y-2 rounded-lg border border-primary/40 p-3">
+            <p className="text-sm">Edição das vagas liberada: escolha, em cada partida da primeira fase, de onde vem cada lado. Escolher uma vaga já usada troca os dois lados.</p>
+            {draftEmpty.length > 0 && <p role="alert" className="text-sm text-destructive">A partida {draftEmpty.join(', ')} ficou sem nenhuma vaga (BYE contra BYE). Ajuste antes de salvar.</p>}
+            {draftSameGroup.length > 0 && <p role="status" className="text-sm text-warning">Partida {draftSameGroup.join(', ')}: colegas do mesmo grupo se enfrentam na primeira fase.</p>}
+            {saveLayout.error && <p role="alert" className="text-sm text-destructive">{saveLayout.error.message}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={requestSave} disabled={draftChanges.length === 0 || draftEmpty.length > 0 || saveLayout.isPending}>
+                {saveLayout.isPending ? 'Salvando...' : `Salvar alterações${draftChanges.length > 0 ? ` (${draftChanges.length})` : ''}`}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setEditing(false)} disabled={saveLayout.isPending}>Cancelar edição</Button>
+            </div>
+          </div>
+        )}
+        {canEdit && !editing && (
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={startEditing}>Editar vagas na chave</Button>
             {canChangeByes && <Button variant="outline" size="sm" onClick={() => setByesOpen(true)}>Alterar W.O.</Button>}
             <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>Editar chave manualmente</Button>
             {editorOpen && (
@@ -138,6 +187,15 @@ export function GroupKnockoutDraw({
             onSelectMatch={onSelectMatch}
             linkAthletes={linkAthletes}
             live={live}
+            {...(editing && canEdit ? {
+              slotEditor: {
+                firstRound: firstRoundNo,
+                slots: draft,
+                options: layoutOptions(original),
+                disabled: saveLayout.isPending,
+                onChange: (index: number, key: string) => { saveLayout.reset(); setDraft((current) => setSlot(current, index, key)) },
+              },
+            } : {})}
           />
         ) : canGenerate ? (
           <div className="space-y-3 rounded-xl border border-dashed border-border p-6">
