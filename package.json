@@ -9,6 +9,7 @@
     "check-types": "turbo run check-types",
     "test": "turbo run test",
     "e2e": "pnpm --filter @birdie-atlas/validators build && pnpm --filter @birdie-atlas/e2e e2e",
+    "landing:videos": "pnpm --filter @birdie-atlas/validators build && pnpm --filter @birdie-atlas/e2e landing:videos",
     "e2e:install": "pnpm --filter @birdie-atlas/e2e exec playwright install chromium",
     "db:backup": "node scripts/db-backup.mjs",
     "db:restore": "node scripts/db-restore.mjs",

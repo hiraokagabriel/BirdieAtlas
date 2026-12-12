@@ -80,6 +80,121 @@ test.describe('movimento reduzido', () => {
   })
 })
 
+// Fatia L5: vídeos curtos (docs/PLANO_LANDING.md, 8.3). As capas vêm de um PNG mínimo, para o teste não depender dos arquivos gravados.
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
+async function mockCovers(page: Page) {
+  await page.route('**/landing/*.webp', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }))
+}
+
+// React 19 reporta o erro #418 de hidratação como pageerror (não como console.error); escuta os dois.
+function watchHydration(page: Page) {
+  const errors: string[] = []
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  page.on('pageerror', (e) => errors.push(e.message))
+  return () => errors.filter((e) => /418|hydrat/i.test(e))
+}
+
+const FLUXO = 'Demonstração: criar a categoria, sortear e publicar a chave'
+
+test.describe('vídeos da landing', () => {
+  test('com movimento: o vídeo existe, não pré-carrega e tem o botão "Pausar"', async ({ page }) => {
+    const hydrationErrors = watchHydration(page)
+    await mockCovers(page)
+    await page.goto('/')
+    const video = page.getByLabel(FLUXO, { exact: true })
+    await expect(video).toHaveAttribute('preload', 'none')
+    await expect(video).toHaveJSProperty('muted', true)
+    await expect(video).toHaveJSProperty('loop', true)
+    await expect(page.getByRole('button', { name: /^(Pausar|Reproduzir) Demonstração/ }).first()).toBeVisible()
+    expect(hydrationErrors()).toEqual([])
+  })
+
+  test('nenhum vídeo é baixado antes de rolar; toca só visível e pausa ao sair', async ({ page }) => {
+    const media: string[] = []
+    page.on('request', (r) => /\/landing\/[^/]+\.(webm|mp4)(\?|$)/.test(r.url()) && media.push(r.url()))
+    await mockCovers(page)
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1, name: 'Badminton do sorteio ao pódio' })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expect(media).toEqual([])
+
+    const video = page.getByLabel(FLUXO, { exact: true })
+    await video.scrollIntoViewIfNeeded()
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false)
+    expect(media.length).toBeGreaterThan(0)
+
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  })
+
+  test('o botão alterna "Pausar" e "Reproduzir" pelo teclado, sem perder o foco', async ({ page }) => {
+    await mockCovers(page)
+    await page.goto('/')
+    const video = page.getByLabel(FLUXO, { exact: true })
+    await video.scrollIntoViewIfNeeded()
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false)
+
+    const pause = page.getByRole('button', { name: `Pausar ${FLUXO}` })
+    await pause.focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+    const play = page.getByRole('button', { name: `Reproduzir ${FLUXO}` })
+    await expect(play).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false)
+    await expect(page.getByRole('button', { name: `Pausar ${FLUXO}` })).toBeFocused()
+  })
+
+  test('o botão fica fora do quadro do vídeo e a legenda "Exemplo com dados fictícios" aparece no fluxo', async ({ page }) => {
+    await mockCovers(page)
+    await page.goto('/')
+    const video = page.getByLabel(FLUXO, { exact: true })
+    await video.scrollIntoViewIfNeeded()
+    const button = page.getByRole('button', { name: new RegExp(`^(Pausar|Reproduzir) ${FLUXO}$`) })
+    const [v, b] = await Promise.all([video.boundingBox(), button.boundingBox()])
+    expect(b!.y).toBeGreaterThanOrEqual(v!.y + v!.height)
+    expect(b!.height).toBeGreaterThanOrEqual(44)
+    const block = page.locator('section').filter({ has: video })
+    await expect(block.getByText('Exemplo com dados fictícios')).toBeVisible()
+    await expect(block.getByText('Vídeo indisponível')).toHaveCount(0)
+  })
+
+  test('falha do vídeo: mantém a capa e avisa "Vídeo indisponível" sem o botão', async ({ page }) => {
+    await mockCovers(page)
+    await page.route(/\/landing\/[^/]+\.(webm|mp4)(\?|$)/, (route) => route.abort())
+    await page.goto('/')
+    const video = page.getByLabel(FLUXO, { exact: true })
+    await video.scrollIntoViewIfNeeded()
+    await expect(page.getByText('Exemplo com dados fictícios · Vídeo indisponível').first()).toBeVisible()
+    await expect(video).toBeVisible()
+    await expect(page.getByRole('button', { name: new RegExp(`^(Pausar|Reproduzir) ${FLUXO}$`) })).toHaveCount(0)
+  })
+
+  test.describe('movimento reduzido', () => {
+    test.use({ reducedMotion: 'reduce' })
+
+    test('mostra a capa e o botão "Reproduzir", sem loop e sem tocar sozinho', async ({ page }) => {
+      const hydrationErrors = watchHydration(page)
+      await mockCovers(page)
+      await page.goto('/')
+      const video = page.getByLabel(FLUXO, { exact: true })
+      await video.scrollIntoViewIfNeeded()
+      await expect(video).toHaveJSProperty('loop', false)
+      await expect(video).toHaveJSProperty('paused', true)
+      await expect(page.getByRole('button', { name: `Reproduzir ${FLUXO}` })).toBeVisible()
+      expect(hydrationErrors()).toEqual([])
+    })
+  })
+
+  test('sem capa: o bloco mostra só o texto, sem vídeo, e o pódio volta à demonstração', async ({ page }) => {
+    await page.route('**/landing/*.webp', (route) => route.abort())
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 2, name: 'Torneios de badminton, do sorteio ao pódio.' })).toBeVisible()
+    await expect(page.locator('video')).toHaveCount(0)
+    await expect(page.getByRole('img', { name: /Exemplo de imagem de pódio/ })).toBeVisible()
+  })
+})
+
 // Fatia L2: caminho "Sou atleta" (docs/PLANO_LANDING.md, 5.2 e 5.4).
 // A flutuação do cartão (A2) impede o Playwright de ver o botão "estável"; sem movimento ele clica.
 test.describe('caminho "Sou atleta"', () => {
