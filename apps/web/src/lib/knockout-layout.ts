@@ -167,3 +167,22 @@ export function conflictText(c: ScheduleConflict): string {
   if (c.kind === 'court') return `${when}: a quadra ${c.court} já tem outra partida nesse horário (${matches}).`
   return `${when}: ${matches} recebe(m) atletas do Grupo ${c.groupKey}, que ainda tem jogo nesse horário.`
 }
+
+/** Partida que já começou: em andamento, com resultado ou W.O. lançado (os dois lados presentes; W.O. de chave tem um lado só). */
+export function isStartedMatch(m: Pick<BracketMatch, 'status' | 'registration1Id' | 'registration2Id'>): boolean {
+  return m.status === 'in_progress' || m.status === 'completed' || m.status === 'retired' ||
+    (m.status === 'walkover' && !!m.registration1Id && !!m.registration2Id)
+}
+
+/**
+ * Posições da primeira fase que não podem mudar: a partida já começou ou a da rodada seguinte que ela alimenta
+ * (as duas posições vizinhas dão na mesma partida) já começou. Mesma regra da API.
+ */
+export function lockedPositions(treeMatches: readonly BracketMatch[], firstRound: number): number[] {
+  const first = treeMatches.filter((m) => m.round === firstRound)
+  const second = treeMatches.filter((m) => m.round === firstRound - 1)
+  return first
+    .filter((m) => isStartedMatch(m) || second.some((n) => n.position === Math.ceil(m.position / 2) && isStartedMatch(n)))
+    .map((m) => m.position)
+    .sort((a, b) => a - b)
+}

@@ -178,7 +178,7 @@ export function BracketTree({
                   <li key={match.id} data-bracket-cell="" className={cn('flex flex-1 items-center', CELL_MIN_HEIGHT)}>
                     {/* A célula estica para alinhar com a rodada seguinte; no papel ela pode se partir entre páginas (print.css). */}
                     <div className="my-2 min-w-0 flex-1">
-                      {slotEditor && round === slotEditor.firstRound ? (
+                      {slotEditor && round === slotEditor.firstRound && !slotEditor.locked?.has(match.position) ? (
                         <SlotEditorCard match={match} editor={slotEditor} />
                       ) : (
                       <MatchCard

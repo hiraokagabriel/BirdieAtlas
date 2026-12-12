@@ -10,6 +10,8 @@ export type SlotEditor = {
   firstRound: number
   slots: readonly LayoutSlot[]
   options: readonly { key: string; label: string }[]
+  /** Posições da primeira fase que não mudam (já começaram): ficam como cartão normal, fora da edição. */
+  locked?: ReadonlySet<number>
   disabled?: boolean
   onChange: (index: number, key: string) => void
 }
