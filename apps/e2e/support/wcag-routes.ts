@@ -41,6 +41,8 @@ function landingAthleteCases(): PageCase[] {
   })
   return [
     state('carregado', async () => undefined, (p) => expect(p.locator('#cartao ul a').first()).toBeVisible()),
+    // Guia "Como usar o modo público" (5.2.1): abas e demonstrações animadas (sem os vídeos).
+    state('com o guia', (p) => p.route('**/landing/publico-*.webp', (route) => route.abort()), (p) => expect(p.getByRole('heading', { name: 'Como usar o modo público' })).toBeVisible()),
     // Os perfis vêm do servidor; os estados abaixo são os da busca, que roda no navegador.
     state('busca carregando', (p) => p.route(/\/athletes\/search/, () => new Promise(() => undefined)), (p) => submit(p, 'Zzqxwv', () => expect(p.getByRole('button', { name: 'Buscar', exact: true })).toBeDisabled())),
     state('busca com erro', (p) => p.route(/\/athletes\/search/, (route) => route.fulfill({ status: 422, json: { error: 'Termo inválido.' } })), (p) => submit(p, 'Zzqxwv', () => expect(p.locator('#cartao').getByRole('alert')).toHaveText('Termo inválido.'))),

@@ -106,6 +106,15 @@ Estados obrigatórios (`docs/DESIGN.md` e regra do projeto):
 - **Nenhum perfil:** "Nenhum perfil publicado ainda." e, para membros, "Criar perfil".
 - **Sem nada ao vivo:** o atalho não aparece, sem mensagem.
 
+### 5.2.1 Guia "Como usar o modo público" (fatia do guia do atleta)
+
+Decisão: o caminho do atleta continua com a busca, os perfis e "Ao vivo agora" no cartão, sem atrasar a saída rápida. **Fora do cartão**, abaixo dele e na mesma coluna (`max-w-3xl`), aparece a seção "Como usar o modo público", junto com a troca de estado (animação A4: entrada subindo 16 px com opacidade em 400 ms; sem animação com movimento reduzido ou com a escolha restaurada do `localStorage`). "← voltar" remove a seção; o caminho de membros não a mostra.
+
+- Componente `Tabs` do projeto, quatro abas (título curto, 1 frase de até 25 palavras e uma demonstração por aba): "Buscar um atleta" (vídeo `publico-busca`; fallback `DemoSearch`, campo digitando um nome e resultados aparecendo), "Ver a chave e os jogos" (`publico-chave`; fallback `DemoBracket`), "Acompanhar ao vivo" (`publico-ao-vivo`; fallback `DemoScore`) e "Ranking e pódio" (`DemoRanking` e `DemoPodium`, sem vídeo).
+- Vídeos pelo `LandingVideo` (8.3): só a aba ativa monta (Radix desmonta as outras), então só o vídeo dela é requisitado (`preload="none"`). Sem capa: fallback animado. Vídeo com erro: capa e "Vídeo indisponível". **Abaixo de `md` (768 px) o vídeo nem monta** (`useWideScreen`, `matchMedia`, snapshot de servidor `false`): em 375 px o player fica com ~340 px e o texto gravado tem 3 a 4 px, então a aba mostra só o fallback animado (`DemoSearch`, `DemoBracket`, `DemoScore`) e nenhum `.webm`/`.mp4`/capa é requisitado. O guia entra com atraso de uma troca (`SWAP_S`) para não saltar enquanto o cartão cresce, com `mt-8` e centralizado como o cartão.
+- Abas por teclado (setas, Home e End). Movimento reduzido: nada anima sozinho.
+- Os arquivos `publico-*.{webm,mp4,webp}` em `public/landing` são gravados à parte; sem eles a página não quebra.
+
 ### 5.3 Caminho "Acesso para membros BirdieAtlas" (Q11)
 
 O cartão se transforma em:
@@ -205,6 +214,9 @@ Regras gerais:
 |---|---|---|
 | `landing-fluxo` | Admin: criar categoria → sortear → publicar a chave | 6.1 |
 | `landing-podio` | Baixar a imagem com todos os pódios | 6.2.4 |
+| `publico-busca` | Público: na `/`, "Sou atleta · quero ver resultados", escolhe o perfil, digita um nome, vê o resultado e abre a página do atleta (estatísticas) | guia do atleta |
+| `publico-chave` | Público: home do perfil, abre um torneio, escolhe a categoria, vê a chave e a agenda dos jogos (rolagem suave) | guia do atleta |
+| `publico-ao-vivo` | Público: página do torneio com "Ao vivo agora" e o placar subindo ponto a ponto (o operador lança os pontos pela API nos bastidores; a tela do operador não aparece) | guia do atleta |
 
 O `landing-ao-vivo` (operador lançando pontos) foi descartado na L5: a demonstração animada do 6.2.2 basta e nenhum componente o usa.
 
@@ -217,6 +229,8 @@ O `landing-ao-vivo` (operador lançando pontos) foi descartado na L5: a demonstr
 - **Saída:** `apps/web/public/landing/` (`landing-fluxo.webm`, `.mp4` e `.webp`, e assim por diante), versionado no Git. Total da pasta até 4 MB.
 - **Como rodar (L5, gravação pronta):** `docker compose up -d` e `ffmpeg`/`ffprobe` no PATH; depois `pnpm landing:videos` (`E2E_SKIP_BUILD=1` reaproveita o build de `.next-e2e`). O script sobe a API (3201) e o web (3200), recria o banco `birdieatlas_e2e` pelo `global-setup` do E2E, grava os dois cenários e só copia para `apps/web/public/landing/` depois de converter tudo e conferir os limites (1 MB por arquivo, 4 MB no total). Recusa banco sem "e2e" no nome, recusa porta ocupada (em 127.0.0.1, localhost e ::1) e, sem `ffmpeg`, para antes de gerar qualquer coisa. Encerra só os processos que subiu (árvore do pid), inclusive no Ctrl+C, e apaga o diretório temporário. O cursor é desenhado na página (o vídeo do Playwright não mostra o ponteiro) e o final do vídeo segura o último quadro por pelo menos 1 s. A conversão procura o menor CRF que fique abaixo de 600 KB por arquivo.
 - **Resultado:** `landing-fluxo` 10 s (webm 343 KB, mp4 424 KB, acelerado 1,1x) e `landing-podio` 5,1 s (webm 94 KB, mp4 62 KB), capas `.webp` de 22 e 17 KB; pasta com cerca de 962 KB, dentro do orçamento de 4 MB.
+- **Gravar só alguns (`--only`):** `pnpm landing:videos --only publico-busca,publico-chave` grava só os cenários listados (nome completo ou sufixo: `busca`, `fluxo`; sem a opção grava todos). Os arquivos dos outros cenários não são tocados, e o limite de 4 MB conta a pasta inteira. Dados determinísticos por nome (atletas e torneios fictícios próprios de cada cenário público, para a busca achar um atleta só). O cartão da landing flutua o tempo todo, então os cliques nele usam `force` (o Playwright nunca o vê estável).
+- **Resultado dos cenários públicos:** `publico-busca` 7,7 s (webm 229 KB, mp4 233 KB), `publico-chave` 10 s (webm 244 KB, mp4 286 KB, acelerado), `publico-ao-vivo` 8,4 s (webm 85 KB, mp4 69 KB); capas `.webp` de 19 a 21 KB; pasta com cerca de 2,2 MB no total (5 vídeos), dentro de 4 MB.
 - **Limitações conhecidas:** os vídeos são gravados só no tema claro (o site tem modo escuro; não se gravam dois temas). A imagem de pódio é retrato dentro de 16:9: as faixas laterais são preenchidas com o branco do `--card` do tema claro. O build usado na gravação usa `NEXT_PUBLIC_SITE_URL=https://liga-aurora.exemplo` (o rodapé da imagem não mostra `localhost`); por isso o script sobrescreve `.next-e2e`, e rodar o E2E depois exige build novo (sem `E2E_SKIP_BUILD`).
 - **Quando regerar:** quando a tela gravada mudar. O PR que mudar essas telas deve regerar os vídeos ou abrir pendência no `PROGRESS.md`.
 
@@ -227,6 +241,7 @@ O `landing-ao-vivo` (operador lançando pontos) foi descartado na L5: a demonstr
 - **Pausa (WCAG 2.2.2):** vídeo em loop com mais de 5 s precisa de controle de pausa. Um botão "Pausar"/"Reproduzir" aparece nos dois modos, numa barra sob o quadro (legenda à esquerda, botão à direita, alvo de 44 px), nunca sobre o vídeo, que no celular ficaria 1/3 coberto; ele só troca o rótulo e o ícone, sem desmontar, para não perder o foco do teclado. O `aria-label` começa pelo texto visível (`Pausar <descrição>`, `Reproduzir <descrição>`).
 - **Movimento reduzido:** não toca sozinho e sem loop. Mostra só a capa, com o botão "Reproduzir" que toca uma vez.
 - **Legenda e tamanho:** quando o vídeo substitui uma demonstração, mantém a legenda "Exemplo com dados fictícios" (nos dois vídeos). O espaço acima do vídeo do fluxo (`pt-4`) pertence ao `LandingVideo`: sem capa nada é reservado. Fluxo e pódio ficam no mesmo eixo, à esquerda. O vídeo do pódio (1280 px) ocupa a linha inteira (até `max-w-3xl`), porque em `max-w-md` o texto gravado ficaria ilegível.
+- **Telas estreitas:** quem usa `LandingVideo` com texto gravado pequeno (guia do público) monta o vídeo só a partir de `md`; abaixo disso entra o `fallback` direto, sem requisição de mídia (5.2.1).
 - **Acessibilidade:**
   - `aria-label` descrevendo o que o vídeo mostra (ex.: "Demonstração: sortear e publicar uma chave");
   - o texto do bloco já transmite a informação, então o vídeo é complementar;
