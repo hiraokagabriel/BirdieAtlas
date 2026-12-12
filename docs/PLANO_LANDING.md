@@ -5,7 +5,7 @@ Decidido com o usuário em 02/12/2026, em duas rodadas de perguntas (Q1 a Q14). 
 Relação com outros planos:
 
 - [`docs/PLANO_FEEDBACK_CLIENTE.md`](PLANO_FEEDBACK_CLIENTE.md): o item 7 de lá ("página de apresentação na raiz") foi recusado naquela forma. Esta landing page é a versão aprovada e o substitui.
-- Item 5 do mesmo plano ("Administração" sai do cabeçalho público): combina com o botão "Acesso para membros" desta página. Entregar o item 5 antes ou junto com a fatia L3.
+- Item 5 do mesmo plano ("Administração" sai do cabeçalho público): combina com o botão "Acesso para membros" desta página. A L3 foi entregue sem o item 5, que segue aberto.
 
 ## 1. Objetivo
 
@@ -33,7 +33,7 @@ O texto dos blocos de apresentação fala com o organizador (Q3). Atletas e pais
 
 - A landing page substitui a página atual "Escolha um perfil" em `apps/web/src/app/(public)/page.tsx` (Q1).
 - A lista de perfis deixa de ser a página inteira e passa a aparecer dentro do cartão suspenso, nos dois caminhos (atleta e membros).
-- `metadata`: título `BirdieAtlas · Torneios de badminton do sorteio ao pódio` e descrição de uma frase sobre o produto. Imagem Open Graph: a mesma identidade das imagens de compartilhamento atuais (`lib/share-image/brand`).
+- `metadata`: título `BirdieAtlas · Torneios de badminton do sorteio ao pódio` e descrição de uma frase sobre o produto. Imagem Open Graph: a mesma identidade das imagens de compartilhamento atuais (`lib/share-image/brand`); entregue na L6 (`app/(landing)/opengraph-image.tsx`, 1200x630).
 - Continua `dynamic = 'force-dynamic'` só para os dados vivos (perfis e "Ao vivo agora"). Os blocos de apresentação são estáticos e não chamam a API.
 
 ### 3.2 Redirects existentes
@@ -259,7 +259,7 @@ Metas medidas com trace do Chrome DevTools, em celular simulado (4G lento, CPU 4
 | JS a mais da landing page | < 60 KB comprimido (componentes e hooks; sem Motion) |
 | Vídeos | `preload="none"`, nenhum baixado antes de rolar |
 
-- Componentes de demonstração pesados (chave e ranking) carregam com `next/dynamic` quando o bloco se aproxima da tela.
+- Componentes de demonstração: sem `next/dynamic` (o ganho medido foi de ~3 KB gz); depois da L6 as demonstrações são CSS e só animam dentro da tela (IntersectionObserver).
 - Fontes e tokens são os já usados pelo site. Nenhuma fonte nova.
 - O PR registra antes e depois (LCP, CLS, TBT e bytes de JS) com as condições da medição.
 
@@ -298,19 +298,25 @@ Tentativas anteriores, descartadas quando o Motion ainda estava na landing: (1) 
 
 Cada fatia é um PR próprio, com gates (`pnpm turbo run check-types lint test build`), spec WCAG verde e revisão do `birdie-designer` (UI) e do `birdie-reviewer`.
 
-| Fatia | Conteúdo | Agente principal | Pronto quando |
-|---|---|---|---|
-| L1 | Esqueleto (o Motion previsto aqui saiu na L6, ver 7.1) da página em `/` com cabeçalho mínimo, cartão (estado inicial, A1, A2), link "conheça" e rodapé; exceção no `DESIGN.md`; seta "‹" e logo do portal (seção 3.3) | `birdie-web-coder` | `/` mostra o cartão; a seta volta à `/`; o logo vai à home do perfil; E2E de navegação; WCAG verde |
-| L2 | Caminho "Sou atleta" (seção 5.2) com estados, A3 e a escolha guardada (5.4); a decisão da busca resolvida | `birdie-web-coder` (+ `birdie-coder` se houver endpoint novo) | E2E: atleta busca e chega ao perfil em 1 clique; estados de erro, vazio e carregando cobertos |
-| L3 | Caminho "Membros" (seção 5.3) e "Área do organizador" no rodapé; integração com o item 5 do plano de feedback | `birdie-web-coder` | E2E: membro chega à tela de PIN do perfil escolhido; "Criar perfil" abre o diálogo |
-| L4 | Blocos 6.1 a 6.4 com textos, componentes de demonstração (A4 a A8) e dados fictícios fixos | `birdie-web-coder` | Blocos visíveis com e sem movimento reduzido; CLS < 0,1 |
-| L5 | Script de gravação, vídeos e capas em `public/landing/`; componente `LandingVideo` | `birdie-e2e-writer` (script) + `birdie-web-coder` (componente) | Vídeos até 1 MB cada; tocam só visíveis; capa com movimento reduzido |
-| L6 | Medição de desempenho (seção 9), ajustes e documentação final | `birdie-verifier` + `birdie-docs` | Metas da seção 9 atingidas e registradas; `ESPECIFICACAO_COMPLETA.md` ("Rotas web") e `PROGRESS.md` atualizados |
+| Fatia | Conteúdo | Agente principal | Pronto quando | Status |
+|---|---|---|---|---|
+| L1 | Esqueleto (o Motion previsto aqui saiu na L6, ver 7.1) da página em `/` com cabeçalho mínimo, cartão (estado inicial, A1, A2), link "conheça" e rodapé; exceção no `DESIGN.md`; seta "‹" e logo do portal (seção 3.3) | `birdie-web-coder` | `/` mostra o cartão; a seta volta à `/`; o logo vai à home do perfil; E2E de navegação; WCAG verde | Feita (#137) |
+| L2 | Caminho "Sou atleta" (seção 5.2) com estados, A3 e a escolha guardada (5.4); a decisão da busca resolvida | `birdie-web-coder` (+ `birdie-coder` se houver endpoint novo) | E2E: atleta busca e chega ao perfil em 1 clique; estados de erro, vazio e carregando cobertos | Feita (chegou à `main` com o #172) |
+| L3 | Caminho "Membros" (seção 5.3) e "Área do organizador" no rodapé; integração com o item 5 do plano de feedback | `birdie-web-coder` | E2E: membro chega à tela de PIN do perfil escolhido; "Criar perfil" abre o diálogo | Feita (#173); integração com o item 5 do plano de feedback ficou de fora |
+| L4 | Blocos 6.1 a 6.4 com textos, componentes de demonstração (A4 a A8) e dados fictícios fixos | `birdie-web-coder` | Blocos visíveis com e sem movimento reduzido; CLS < 0,1 | Feita (#172) |
+| L5 | Script de gravação, vídeos e capas em `public/landing/`; componente `LandingVideo` | `birdie-e2e-writer` (script) + `birdie-web-coder` (componente) | Vídeos até 1 MB cada; tocam só visíveis; capa com movimento reduzido | Feita (#174); guia do modo público e vídeos `publico-*` em #175 |
+| L6 | Medição de desempenho (seção 9), ajustes e documentação final | `birdie-verifier` + `birdie-docs` | Metas da seção 9 atingidas e registradas; `ESPECIFICACAO_COMPLETA.md` ("Rotas web") e `PROGRESS.md` atualizados | Feita (#176); TBT fora da meta (seção 9); flash da escolha guardada em #177 (em CI) |
 
-Nota de entrega da L3 (11/12/2026): "Acesso para membros" virou botão e transforma o cartão (mesma mecânica A3); a lista de perfis é o mesmo componente do caminho atleta (`profile-picker.tsx`), com links para `/p/<slug>/admin`, e "Criar perfil" fecha o cartão. A escolha `member` é guardada e lembrada (5.4). "Área do organizador" no rodapé dispara um evento que abre o caminho de membros, rola até o cartão e foca o "← voltar". A lista provisória "Escolha um perfil" abaixo do cartão foi removida. Fica de fora a integração com o item 5 do plano de feedback ("Administração" no cabeçalho público), que não é desta fatia. Sem JavaScript, o cartão traz, em `<noscript>`, a lista de perfis com links para `/p/<slug>/admin` (só o caminho de membros; o do atleta exige JavaScript). O clique no rodapé com tecla modificadora segue a âncora `#cartao`.
-Nota de entrega L5 (exibição): `LandingVideo` e o hook `useReducedMotionAfterMount` (valor real só após a hidratação, sem erro #418) entregues. `landing-fluxo` está no bloco 6.1 e `landing-podio` no cartão 6.2.4; `landing-ao-vivo` não é usado porque a demonstração animada do 6.2.2 basta. O vídeo é complementar e não é `inert` (o botão "Reproduzir" precisa de teclado). Sem a capa `.webp`, o bloco mostra só o texto (no 6.2.4, a demonstração animada do pódio).
+### Registro de entrega
 
-Nota de entrega da L6 (12/12/2026): imagem Open Graph da raiz (`app/(landing)/opengraph-image.tsx`, 1200x630, `FallbackCard` de `lib/share-image` com o título "Badminton do sorteio ao pódio", sem dados reais) e `twitter: summary_large_image` na metadata. Desempenho medido (seção 9): LCP e CLS dentro da meta; TBT e JS a mais **fora da meta**, sem ajuste que funcionasse; fica pendente.
+- **L1 (#137):** esqueleto da `/` (cartão, A1, A2, link "conheça", rodapé), exceção no `DESIGN.md`, seta "‹" e logo do portal (3.3).
+- **L2 (chegou à `main` com o #172):** caminho "Sou atleta" (5.2), A3 e escolha guardada (5.4).
+- **L3 (#173, 11/12/2026):** "Acesso para membros" virou botão e transforma o cartão (mesma mecânica A3); a lista de perfis é o mesmo componente do caminho atleta (`profile-picker.tsx`), com links para `/p/<slug>/admin`, e "Criar perfil" fecha o cartão. A escolha `member` é guardada (5.4). "Área do organizador" no rodapé abre o caminho de membros, rola até o cartão e foca o "← voltar". A lista provisória "Escolha um perfil" abaixo do cartão foi removida. Sem JavaScript, o cartão traz em `<noscript>` a lista de perfis com links para `/p/<slug>/admin` (o caminho do atleta exige JavaScript). Clique no rodapé com tecla modificadora segue a âncora `#cartao`. **Fora da fatia:** a integração com o item 5 do plano de feedback ("Administração" no cabeçalho público), ainda aberta.
+- **L4 (#172):** blocos 6.1 a 6.4 com demonstrações animadas (A4 a A8) e dados fictícios.
+- **L5 (#174, 11/12/2026):** `LandingVideo` e `useReducedMotionAfterMount` (valor real só após a hidratação, sem erro #418). `landing-fluxo` está no bloco 6.1 e `landing-podio` no 6.2.4; `landing-ao-vivo` não é usado. O vídeo é complementar e não é `inert` (o botão precisa de teclado). Sem capa `.webp`, o bloco mostra só o texto (no 6.2.4, a demonstração animada do pódio). Gravação em 8.2.
+- **Guia do modo público (#175):** seção 5.2.1 e vídeos `publico-*` (8.1 e 8.2).
+- **L6 (#176, 12/12/2026):** imagem Open Graph da raiz (`app/(landing)/opengraph-image.tsx`, 1200x630, `FallbackCard` de `lib/share-image` com o título "Badminton do sorteio ao pódio", sem dados reais) e `twitter: summary_large_image`; Motion removido (7.1). Desempenho na seção 9: LCP, CLS e JS a mais dentro da meta; **TBT fora da meta**, pendente. A dependência `motion` segue no `package.json` de `apps/web`, sem uso.
+- **Flash da escolha guardada (#177, em CI, 12/12/2026):** script inline e reserva de altura (5.4).
 
 A ordem L1 → L2 → L3 entrega primeiro a saída rápida, a parte mais usada. L4 e L5 podem andar em paralelo depois de L1, porque não tocam os mesmos arquivos.
 
@@ -320,7 +326,7 @@ A ordem L1 → L2 → L3 entrega primeiro a saída rápida, a parte mais usada. 
 - Login de membros (fase 6 do plano online). Até lá, membros entram pelo PIN do perfil.
 - Personalização da landing page por perfil (logo e cor do cliente).
 - Tradução para outros idiomas.
-- Bibliotecas de animação além do Motion.
+- Bibliotecas de animação (o Motion previsto foi removido na L6, 7.1).
 
 ## 13. Registro das decisões
 
@@ -337,6 +343,6 @@ A ordem L1 → L2 → L3 entrega primeiro a saída rápida, a parte mais usada. 
 | Q9 | Cartão não bloqueante, com "ou conheça o BirdieAtlas ↓" abaixo |
 | Q10 | "Sou atleta" transforma o cartão em busca, perfis e "Ao vivo agora", com "← voltar" |
 | Q11 | "Membros": perfil → PIN, com "Criar perfil" no fim; login quando existir a fase 6 |
-| Q12 | Vídeos de 5 a 10 s, `webm` + `mp4`, até 1 MB, gravados pelo Playwright no ambiente do E2E, por script em `apps/web/scripts` |
+| Q12 | Vídeos de 5 a 10 s, `webm` + `mp4`, até 1 MB, gravados pelo Playwright no ambiente do E2E, por script em `apps/e2e/scripts` (decisão revisada na L5, 8.2) |
 | Q13 | Última escolha guardada em `localStorage`, com "← voltar" sempre disponível |
 | Q14 | Seta discreta "‹" à esquerda do logo, só no portal público; o logo passa a ir à home do perfil |
