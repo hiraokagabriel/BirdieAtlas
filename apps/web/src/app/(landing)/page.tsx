@@ -6,6 +6,7 @@ import { AboutSections } from '@/components/landing/about-sections'
 import { LandingCard } from '@/components/landing/landing-card'
 import { LearnMoreLink } from '@/components/landing/learn-more-link'
 import { OrganizerLink } from '@/components/landing/organizer-link'
+import { LANDING_CHOICE_SCRIPT, reservedCardHeights } from '@/lib/landing'
 import { loadTenantList } from '@/lib/public-data'
 
 // Perfis mudam sem deploy; renderiza por requisição (também mantém o ano do rodapé atual).
@@ -26,6 +27,8 @@ export default async function LandingPage() {
   const tenants = await loadTenantList()
   return (
       <div className="min-h-screen bg-background">
+        {/* Só com perfis suficientes para estimar a altura do estado restaurado (5.4); senão nada é escondido. */}
+        {tenants.ok && reservedCardHeights(tenants.data.length) && <script dangerouslySetInnerHTML={{ __html: LANDING_CHOICE_SCRIPT }} />}
         <SkipLink />
         <header className="border-b border-border bg-background">
           <div className="mx-auto flex h-15 max-w-6xl items-center gap-2 px-4 md:gap-6">
