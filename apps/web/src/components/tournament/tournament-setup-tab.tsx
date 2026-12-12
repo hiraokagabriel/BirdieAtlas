@@ -11,6 +11,7 @@ import { apiFetch } from '@/lib/api'
 import { Save, Plus, Check, AlertTriangle, Pencil, Trash2 } from 'lucide-react'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
 import { Button } from '@/components/ui/button'
+import { TiebreakDialog, usesTiebreak } from './tiebreak-dialog'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   CategoryFormFields, DISCIPLINE_LABELS, DRAW_TYPE_LABELS, emptyCategoryForm, fromCategory, toCategoryBody,
@@ -97,6 +98,7 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
 
   const [editing, setEditing] = useState<Category | null>(null)
   const [deleting, setDeleting] = useState<Category | null>(null)
+  const [tiebreakOpen, setTiebreakOpen] = useState(false)
 
   return (
     <div className="space-y-8 max-w-2xl">
@@ -178,7 +180,12 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
 
       {/* ── Categorias ── */}
       <section aria-labelledby="setup-categories" className="space-y-4">
-        <h3 id="setup-categories" className="text-lg">Categorias</h3>
+        <div className="flex items-center justify-between gap-3">
+          <h3 id="setup-categories" className="text-lg">Categorias</h3>
+          {categories.some(usesTiebreak) && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setTiebreakOpen(true)}>Critério de desempate</Button>
+          )}
+        </div>
 
         {categories.length === 0 && (
           <p className="text-sm text-muted-foreground">Nenhuma categoria ainda. Adicione a primeira abaixo.</p>
@@ -231,6 +238,7 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
           </div>
         </div>
         <EditCategoryDialog category={editing} categories={categories} tournamentId={tournament.id} courtCount={tournament.courtCount ?? null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onRefresh() }} />
+        <TiebreakDialog open={tiebreakOpen} onClose={() => setTiebreakOpen(false)} tournamentId={tournament.id} categories={categories} onApplied={onRefresh} />
         <DeleteCategoryDialog category={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); onRefresh() }} />
       </section>
 

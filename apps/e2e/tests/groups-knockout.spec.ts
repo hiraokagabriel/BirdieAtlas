@@ -154,6 +154,60 @@ test.describe('grupos + eliminatória (API)', () => {
     expect(inSemis).toEqual(new Set(now.groups.flatMap((g) => g.rows.slice(0, 2).map((r) => r.registrationId))))
   })
 
+  test('critério de desempate por categoria e pelo campeonato: ressorteia a eliminatória não jogada e protege a jogada', async () => {
+    const p = await prepared()
+    const groupA = (await api.get<GroupStandings>(`/draws/${p.draw.id}/standings`)).groups.find((g) => g.key === 'A')!.rows.map((r) => r.registrationId).sort()
+    const [a, b, c, d] = groupA as [string, string, string, string]
+    // Resultado de cada jogo do grupo A: [vencedor, perdedor, pontos do perdedor em cada set].
+    // a vence todos (3 vitórias); b>c, c>d, d>b formam um ciclo: o desempate de 2º a 4º é por pontos.
+    // Saldo de pontos: d (-4) à frente de c (-8). Pontos feitos: c (114) à frente de d (80).
+    const plan: [string, string, number][] = [[a, b, 0], [a, d, 0], [a, c, 17], [d, b, 0], [b, c, 19], [c, d, 19]]
+    const sets = (m: GkoMatch, winner: string, loserPoints: number) => [1, 2].map((setNumber) => (
+      m.registration1Id === winner ? { setNumber, score1: 21, score2: loserPoints } : { setNumber, score1: loserPoints, score2: 21 }
+    ))
+    let all = await matchesOf(p.draw.id)
+    for (const [winner, loser, loserPoints] of plan) {
+      const m = all.find((x) => x.stage === 'group' && x.groupKey === 'A' && [x.registration1Id, x.registration2Id].includes(winner) && [x.registration1Id, x.registration2Id].includes(loser))!
+      await api.post(`/draws/matches/${m.id}/result`, { status: 'completed', sets: sets(m, winner, loserPoints) })
+    }
+    for (const m of all.filter((x) => x.stage === 'group' && x.groupKey === 'B')) {
+      await api.post(`/draws/matches/${m.id}/result`, { status: 'completed', sets: sets(m, m.registration1Id! < m.registration2Id! ? m.registration1Id! : m.registration2Id!, 0) })
+    }
+    const inSemis = async () => new Set((await matchesOf(p.draw.id)).filter((m) => m.stage === 'knockout' && m.round === 2).flatMap((m) => [m.registration1Id, m.registration2Id]))
+    expect(await inSemis()).toContain(d)
+    expect(await inSemis()).not.toContain(c)
+
+    type TiebreakResult = { tiebreak: string; categories: { status: string; reseeded: number }[]; code?: string }
+    // Valor fora da lista e formato sem desempate são recusados.
+    expect((await apiCall('PUT', `/tournaments/categories/${p.category.id}/tiebreak`, { tiebreak: 'sorteio' })).status).toBe(400)
+    const single = await createCategory(p.tournament.id, { name: 'Eliminatória', drawType: 'single_elimination' })
+    expect((await apiCall<TiebreakResult>('PUT', `/tournaments/categories/${single.id}/tiebreak`, { tiebreak: 'points_for' })).body.code).toBe('TIEBREAK_NOT_APPLICABLE')
+
+    // Pelo campeonato inteiro: troca para pontos feitos, a classificação e a eliminatória seguem o novo critério.
+    const whole = await apiCall<TiebreakResult>('PUT', `/tournaments/${p.tournament.id}/tiebreak`, { tiebreak: 'points_for' })
+    expect(whole.status).toBe(200)
+    expect(whole.body.categories).toEqual([expect.objectContaining({ status: 'applied', reseeded: 1 })])
+    expect(await inSemis()).toContain(c)
+    expect(await inSemis()).not.toContain(d)
+    const standings = await api.get<GroupStandings>(`/draws/${p.draw.id}/standings`)
+    expect(standings.groups.find((g) => g.key === 'A')!.rows.map((r) => r.registrationId)).toEqual([a, c, d, b])
+    const cats = await api.get<{ id: string; drawConfig: { tiebreak?: string } | null }[]>(`/tournaments/${p.tournament.id}/categories`)
+    expect(cats.find((x) => x.id === p.category.id)!.drawConfig?.tiebreak).toBe('points_for')
+    // Repetir o mesmo critério não muda nada.
+    expect((await apiCall<TiebreakResult>('PUT', `/tournaments/categories/${p.category.id}/tiebreak`, { tiebreak: 'points_for' })).body.categories[0]!.status).toBe('unchanged')
+
+    // Com a semifinal do 2º colocado já jogada, voltar ao critério antigo trocaria a vaga: recusa e não altera nada.
+    all = await matchesOf(p.draw.id)
+    const semi = all.find((m) => m.stage === 'knockout' && m.round === 2 && [m.registration1Id, m.registration2Id].includes(c))!
+    await api.post(`/draws/matches/${semi.id}/result`, { status: 'completed', sets: [{ setNumber: 1, score1: 21, score2: 0 }, { setNumber: 2, score1: 21, score2: 0 }] })
+    const back = await apiCall<TiebreakResult>('PUT', `/tournaments/categories/${p.category.id}/tiebreak`, { tiebreak: 'bwf' })
+    expect(back.status).toBe(200)
+    expect(back.body.categories[0]).toMatchObject({ status: 'blocked', reseeded: 0 })
+    expect((await matchesOf(p.draw.id)).find((m) => m.id === semi.id)!.status).toBe('completed')
+    const after = await api.get<{ id: string; drawConfig: { tiebreak?: string } | null }[]>(`/tournaments/${p.tournament.id}/categories`)
+    expect(after.find((x) => x.id === p.category.id)!.drawConfig?.tiebreak).toBe('points_for')
+  })
+
   test('chave antiga sem eliminatória: gera as vagas sem refazer e preenche as dos grupos já terminados', async () => {
     const p = await prepared()
     const groupMatches = (await matchesOf(p.draw.id)).filter((m) => m.stage === 'group')
@@ -225,6 +279,42 @@ test.describe('grupos + eliminatória (interface)', () => {
     await expect(page.getByRole('region', { name: /^Chave de/ })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Gerar eliminatória' })).toHaveCount(0)
   })
+
+  test('o admin troca o critério de desempate de uma categoria pela aba Configurações', async ({ page }) => {
+    const tag = uniqueTag()
+    const tournament = await createTournament({ status: 'in_progress', name: `Desempate UI ${tag}` })
+    const category = await createCategory(tournament.id, { drawType: 'group_then_elimination', name: `Grupos ${tag}` })
+    await registerApproved(category.id, await createAthletes(8, { gender: 'M', prefix: 'DESUI' }))
+
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
+    await page.getByRole('tab', { name: 'Configurações' }).click()
+    await page.getByRole('button', { name: 'Critério de desempate' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Critério de desempate' })
+    await expect(dialog.getByText('a eliminatória que ainda não foi jogada é ressorteada')).toBeVisible()
+    await dialog.getByLabel('Aplicar em').selectOption({ label: `Grupos ${tag}` })
+    await dialog.getByText('Pontos totais feitos', { exact: true }).click()
+    await dialog.getByRole('button', { name: 'Aplicar e ressortear' }).click()
+    await expect(dialog.getByRole('status')).toContainText('Critério “Pontos totais feitos” aplicado.')
+    await expect(dialog.getByRole('status')).toContainText(`Grupos ${tag}`)
+    const [cat] = await api.get<{ drawConfig: { tiebreak?: string } | null }[]>(`/tournaments/${tournament.id}/categories`)
+    expect(cat?.drawConfig?.tiebreak).toBe('points_for')
+    await dialog.getByRole('button', { name: 'Fechar' }).first().click()
+    await expect(dialog).toBeHidden()
+  })
+
+  for (const theme of THEMES) {
+    test(`diálogo do critério de desempate sem violações de acessibilidade (${theme})`, async ({ page }) => {
+      const tournament = await createTournament({ status: 'in_progress', name: `Desempate A11y ${uniqueTag()}` })
+      await createCategory(tournament.id, { drawType: 'round_robin', name: 'Todos contra todos' })
+      await useTheme(page, theme)
+      await page.goto(`${PROFILE_PATH}/admin/tournaments/${tournament.id}`)
+      await page.getByRole('tab', { name: 'Configurações' }).click()
+      await page.getByRole('button', { name: 'Critério de desempate' }).click()
+      await expect(page.getByRole('dialog', { name: 'Critério de desempate' })).toBeVisible()
+      await settle(page)
+      await expectNoViolations(page, `critério de desempate [${theme}]`)
+    })
+  }
 
   test('o formato "Grupos + eliminatória" aparece no cadastro de categorias', async ({ page }) => {
     const tournament = await createTournament({ status: 'draft' })

@@ -101,8 +101,20 @@ export function validateSets(sets: readonly { score1: number; score2: number }[]
  * no formato dele; o sorteio usa estes valores quando o corpo não traz os seus. Limites finos (grupos que cabem
  * nos inscritos etc.) são conferidos no sorteio, quando o número de inscritos é conhecido.
  */
+export const TIEBREAK_RULES = ["bwf", "points_for", "points_diff"] as const;
+export const tiebreakRuleSchema = z.enum(TIEBREAK_RULES);
+export type TiebreakRule = z.infer<typeof tiebreakRuleSchema>;
+export const DEFAULT_TIEBREAK: TiebreakRule = "bwf";
+/** Texto do critério de desempate (todos contra todos e grupos). Sempre vem antes: vitórias e confronto direto entre as empatadas. */
+export const TIEBREAK_LABELS: Record<TiebreakRule, { label: string; hint: string }> = {
+  bwf: { label: "Padrão (saldo de sets)", hint: "Confronto direto, saldo de sets e saldo de pontos." },
+  points_for: { label: "Pontos totais feitos", hint: "Confronto direto, pontos totais feitos e saldo de sets." },
+  points_diff: { label: "Saldo de pontos", hint: "Confronto direto, saldo de pontos e saldo de sets." },
+};
+
 export const categoryDrawConfigSchema = z
   .object({
+    tiebreak: tiebreakRuleSchema.optional(),
     groupCount: z.number().int().min(1).max(26).optional(),
     advancePerGroup: z.number().int().min(1).max(16).optional(),
     swissRounds: z.number().int().min(1).max(20).optional(),

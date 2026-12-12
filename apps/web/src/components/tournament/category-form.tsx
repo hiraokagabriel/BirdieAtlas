@@ -2,7 +2,7 @@
 
 import {
   DEFAULT_SCORING, GROUPS_SCORING_KEY, SCORING_PRESETS, scoringLabel, scoringRuleSchema,
-  type CategoryDrawConfig, type RoundScoring, type ScoringRule,
+  type CategoryDrawConfig, type RoundScoring, type ScoringRule, type TiebreakRule,
 } from '@birdie-atlas/validators'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
 
@@ -35,6 +35,8 @@ export interface CategoryFormValue {
   advancePerGroup: string
   swissRounds: string
   doubleEliminationReset: boolean
+  /** Critério de desempate da categoria; não é editado aqui (tem diálogo próprio que ressorteia), só preservado ao salvar. */
+  tiebreak: TiebreakRule | ''
   /** Pontuação própria por fase (`groups` ou número da rodada): id de modelo, `custom:{json}` (mantida) ou vazio (segue a categoria). */
   phaseScoring: Record<string, string>
 }
@@ -73,6 +75,7 @@ export function fromCategory(cat: CategoryLike): CategoryFormValue {
     advancePerGroup: cfg.advancePerGroup !== undefined ? String(cfg.advancePerGroup) : '',
     swissRounds: cfg.swissRounds !== undefined ? String(cfg.swissRounds) : '',
     doubleEliminationReset: cfg.doubleEliminationReset ?? true,
+    tiebreak: cfg.tiebreak ?? '',
     phaseScoring: Object.fromEntries(Object.entries(cat.roundScoring ?? {}).map(([key, r]) => {
       const id = presetOf(r)
       return [key, id === 'custom' ? `custom:${JSON.stringify(r)}` : id]
@@ -114,6 +117,7 @@ export function toCategoryBody(v: CategoryFormValue): { ok: true; body: Record<s
   }
   if (v.drawType === 'swiss' && int(v.swissRounds) !== undefined) drawConfig.swissRounds = int(v.swissRounds)!
   if (v.drawType === 'double_elimination') drawConfig.doubleEliminationReset = v.doubleEliminationReset
+  if (v.tiebreak && (v.drawType === 'round_robin' || v.drawType === 'group_then_elimination')) drawConfig.tiebreak = v.tiebreak
   return {
     ok: true,
     body: {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto'
+import type { TiebreakRule } from '@birdie-atlas/validators'
 import { buildMatchDefs, buildSlots, seedRankSlots, type MatchDef } from './bracket.js'
 import { swissProgress } from './swiss.js'
 import { computePlacements, type PlacementMatch, type PlacementSet } from './placements.js'
@@ -156,6 +157,7 @@ export interface GroupStandings {
 export function computeGroupStandings(
   matches: readonly GroupMatchLike[],
   setsByMatchId: ReadonlyMap<string, readonly PlacementSet[]>,
+  tiebreak: TiebreakRule = 'bwf',
 ): GroupStandings[] {
   const byGroup = new Map<string, GroupMatchLike[]>()
   for (const m of matches) {
@@ -166,7 +168,7 @@ export function computeGroupStandings(
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([key, list]) => {
       const ids = [...new Set(list.flatMap((m) => [m.registration1Id, m.registration2Id]).filter((v): v is string => v !== null))]
-      return { key, rows: computeRoundRobinStandings(ids, list, setsByMatchId).map((row, i) => ({ ...row, position: i + 1 })) }
+      return { key, rows: computeRoundRobinStandings(ids, list, setsByMatchId, tiebreak).map((row, i) => ({ ...row, position: i + 1 })) }
     })
 }
 
