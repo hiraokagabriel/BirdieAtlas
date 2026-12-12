@@ -339,3 +339,47 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Landing (/): animações em CSS, sem biblioteca (docs/PLANO_LANDING.md, seção 7.3). Revelar ao rolar usa
+ * `data-reveal` posto pelo hook `useReveal` só em blocos abaixo da dobra: sem JavaScript tudo fica visível.
+ * Com movimento reduzido o hook não esconde nada e a regra global acima zera as transições.
+ */
+:root {
+  --ease-landing: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ba-card-in {
+  from { transform: translateY(16px); }
+}
+@keyframes ba-float {
+  50% { transform: translateY(-4px); }
+}
+@keyframes ba-rise {
+  from { opacity: 0; transform: translateY(16px); }
+}
+@keyframes ba-swap-in {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes ba-tick {
+  from { opacity: 0.2; transform: translateY(-6px); }
+}
+@keyframes ba-hit-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.ba-card-in { animation: ba-card-in 400ms ease-out; }
+.ba-float { animation: ba-float 6s ease-in-out infinite; }
+.ba-rise { animation: ba-rise 400ms var(--ease-landing) backwards; }
+.ba-swap { transition: opacity 125ms ease-out, transform 125ms ease-out; }
+.ba-swap-in { animation: ba-swap-in 125ms ease-out; }
+.ba-swap-out { opacity: 0; transform: translateY(-8px); }
+.ba-tick { animation: ba-tick 150ms var(--ease-landing); }
+.ba-hit { animation: ba-hit-in 200ms var(--ease-landing) backwards; animation-delay: calc(var(--i) * 100ms); }
+.ba-slide { transition: transform 400ms var(--ease-landing); }
+.ba-reveal { transition: opacity 400ms var(--ease-landing), transform 400ms var(--ease-landing); }
+.ba-reveal[data-reveal='hidden'] { opacity: 0; transform: translateY(24px); }
+.ba-stagger > li { transition: opacity 300ms var(--ease-landing), transform 300ms var(--ease-landing); transition-delay: calc(var(--i) * 120ms); }
+.ba-stagger[data-reveal='hidden'] > li { opacity: 0; transform: translateY(12px); }
+.ba-draw path { stroke-dasharray: 1; transition: stroke-dashoffset 300ms var(--ease-landing) calc(var(--r) * 300ms); }
+.ba-draw g { transition: opacity 300ms linear calc(var(--r) * 300ms); }
+.ba-draw[data-reveal='hidden'] path { stroke-dashoffset: 1; }
+.ba-draw[data-reveal='hidden'] g { opacity: 0; }

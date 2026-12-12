@@ -16,6 +16,16 @@ test('"/" mostra o cartão com as duas opções', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'ou conheça o BirdieAtlas' })).toBeVisible()
 })
 
+test('"/" declara a imagem Open Graph e a rota devolve um PNG', async ({ page, request }) => {
+  await page.goto('/')
+  const og = await page.locator('meta[property="og:image"]').getAttribute('content')
+  expect(og).toBeTruthy()
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
+  const res = await request.get(new URL(og!).pathname)
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toContain('image/png')
+})
+
 test.describe('hidratação com movimento reduzido', () => {
   test.use({ reducedMotion: 'reduce' })
 
@@ -77,6 +87,58 @@ test.describe('movimento reduzido', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Badminton do sorteio ao pódio' })).toBeVisible()
     await page.waitForTimeout(1000)
     expect(await page.locator('#cartao > div').evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+  })
+})
+
+// A4 e A5 em CSS (docs/PLANO_LANDING.md, 7.3): blocos abaixo da dobra sobem ao entrar na tela; nada some sem JS nem com movimento reduzido.
+test.describe('revelar ao rolar', () => {
+  test.describe('com movimento', () => {
+    test.use({ reducedMotion: 'no-preference' })
+
+    test('o bloco começa escondido abaixo da dobra e fica visível depois de rolar', async ({ page }) => {
+      const fail = watchHydration(page)
+      await page.goto('/')
+      const final = page.locator('.ba-reveal').filter({ hasText: 'Pronto para o próximo torneio?' })
+      await expect(final).toHaveAttribute('data-reveal', 'hidden')
+      await expect(final).toHaveCSS('opacity', '0')
+      await final.scrollIntoViewIfNeeded()
+      await expect(final).toHaveAttribute('data-reveal', 'shown')
+      await expect(final).toHaveCSS('opacity', '1')
+      await expect(final).toHaveCSS('transform', 'none')
+      expect(fail()).toEqual([])
+    })
+
+    test('os passos de "Como é feito" acendem depois de rolar', async ({ page }) => {
+      await page.goto('/')
+      const steps = page.locator('ol.ba-stagger')
+      await expect(steps).toHaveAttribute('data-reveal', 'hidden')
+      await steps.scrollIntoViewIfNeeded()
+      await expect(steps.getByRole('listitem').last()).toHaveCSS('opacity', '1')
+    })
+  })
+
+  test.describe('movimento reduzido', () => {
+    test.use({ reducedMotion: 'reduce' })
+
+    test('nada é escondido', async ({ page }) => {
+      await page.goto('/')
+      await expect(page.locator('[data-reveal]')).toHaveCount(0)
+      await expect(page.locator('.ba-reveal').filter({ hasText: 'Pronto para o próximo torneio?' })).toHaveCSS('opacity', '1')
+    })
+  })
+
+  test.describe('sem JavaScript', () => {
+    test.use({ javaScriptEnabled: false })
+
+    test('o texto dos blocos continua legível', async ({ page }) => {
+      await page.goto('/')
+      await expect(page.locator('[data-reveal]')).toHaveCount(0)
+      for (const name of ['O que consegue fazer', 'Como é feito', 'Pronto para o próximo torneio?']) {
+        await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
+      }
+      await expect(page.locator('.ba-reveal').filter({ hasText: 'Pronto para o próximo torneio?' })).toHaveCSS('opacity', '1')
+      await expect(page.getByRole('listitem').filter({ hasText: 'Sorteie e publique' })).toHaveCSS('opacity', '1')
+    })
   })
 })
 

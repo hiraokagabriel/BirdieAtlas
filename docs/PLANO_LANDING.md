@@ -175,16 +175,15 @@ Cada passo tem um ícone do set próprio (`components/icons/ba.tsx`) e uma frase
 
 ### 7.1 Biblioteca
 
-- **Motion** (`motion`, import `motion/react`), licença MIT. É a única biblioteca nova. Não adicionar GSAP, Lottie ou AutoAnimate sem nova decisão.
-- Usar `LazyMotion` com `domAnimation` e o componente `m` (em vez de `motion`), para carregar só o necessário.
-- Envolver a landing page em `<MotionConfig reducedMotion="user">`. Com `prefers-reduced-motion: reduce`, transformações e deslocamentos são desligados e só a opacidade muda.
-- Motion só nos componentes da landing page, com `'use client'`. As outras páginas não carregam a biblioteca.
+- **Motion removido da landing (L6).** O plano original previa Motion com `LazyMotion`; a medição da seção 9 mostrou que o núcleo da biblioteca (~58 KB gz) estoura a meta de JS e de TBT, então todas as animações foram redesenhadas em **CSS** (`@keyframes` e `transition` em `globals.css`, classes `ba-*`, easing no token `--ease-landing`) com dois hooks pequenos em `hooks/use-in-view.ts` (`useReveal` e `useInView`, ambos `IntersectionObserver`). Não adicionar GSAP, Lottie, AutoAnimate nem Motion sem nova decisão.
+- Revelar ao rolar (A4 a A6): o servidor entrega tudo visível; depois da hidratação só blocos abaixo da dobra recebem `data-reveal="hidden"` e passam a `shown` uma vez ao entrar na tela. Sem JavaScript, ou com `prefers-reduced-motion: reduce`, nada é escondido nem animado (o hook não age e a regra global zera transições e animações).
+- A troca de estado do cartão (A3) é feita com estado do React: o conteúdo antigo sai em 125 ms (`ba-swap-out`) e o novo entra em 125 ms (`ba-swap-in`); a altura anima por `transition` em `height` medida com `ResizeObserver`.
 
 ### 7.2 Exceção ao `DESIGN.md`
 
 O `docs/DESIGN.md` (seção "Movimento") diz: "Sem animação de entrada de página". A landing page é a única exceção aprovada. O PR da fatia L1 deve acrescentar lá:
 
-> Exceção: a landing page (`/`) usa animações de entrada e de demonstração com Motion, até 400 ms cada (a flutuação do cartão é contínua e sutil), sempre desligadas com `prefers-reduced-motion`. Nenhuma outra página ganha animação de entrada.
+> Exceção: a landing page (`/`) usa animações de entrada e de demonstração feitas só em CSS (sem biblioteca), até 400 ms cada (a flutuação do cartão é contínua e sutil), sempre desligadas com `prefers-reduced-motion`. Nenhuma outra página ganha animação de entrada.
 
 ### 7.3 Lista fechada de animações
 
@@ -193,16 +192,16 @@ O `docs/DESIGN.md` (seção "Movimento") diz: "Sem animação de entrada de pág
 | A1 | Cartão, ao carregar | Entra subindo 16 px. Sem opacidade: o `h1` (LCP) sai do servidor já visível e a página não depende de JS para mostrar o título (ajuste em L1; o plano original previa opacidade 0 a 1) | 400 ms, ease-out | Sem movimento (aparece no lugar) |
 | A2 | Cartão, sempre | Flutuação: sobe e desce 4 px | 6 s por ciclo, `easeInOut`, repetição infinita | Desligada |
 | A3 | Cartão, ao trocar de estado | O conteúdo antigo sai (opacidade e 8 px) e o novo entra; a altura do cartão anima (L2: `height` medido por `ResizeObserver`, porque `layout` exige `domMax` e distorce o texto) | 250 ms no total (125 ms por metade; a altura anima em 125 ms, junto da entrada) | Troca imediata, sem animar altura |
-| A4 | Blocos 6.1 a 6.4, ao entrar na tela | Sobem 24 px com opacidade (`whileInView`, `viewport={{ once: true, amount: 0.3 }}`) | 400 ms, ease-out | Aparecem já visíveis |
-| A5 | "Como é feito" | Os 4 passos acendem um após o outro (`staggerChildren`) | 120 ms entre passos, 300 ms cada | Todos acesos de uma vez |
-| A6 | Demonstração da chave (6.2.1) | Linhas dos conectores se desenham rodada por rodada (`pathLength` ou largura) | 300 ms por rodada | Chave já desenhada |
+| A4 | Blocos 6.1 a 6.4, ao entrar na tela | Sobem 24 px com opacidade (`useReveal(0.3)`, uma vez) | 400 ms, ease-out | Aparecem já visíveis |
+| A5 | "Como é feito" | Os 4 passos acendem um após o outro (`transition-delay` de `--i` x 120 ms) | 120 ms entre passos, 300 ms cada | Todos acesos de uma vez |
+| A6 | Demonstração da chave (6.2.1) | Linhas dos conectores se desenham rodada por rodada (`stroke-dashoffset` com `pathLength=1`) | 300 ms por rodada | Chave já desenhada |
 | A7 | Demonstração do placar (6.2.2) | O placar soma 1 ponto a cada 1,5 s até 21 e recomeça | Troca de número em 150 ms | Placar fixo (ex.: 21 a 17) |
-| A8 | Demonstração do ranking (6.2.3) | Duas linhas trocam de posição uma vez (`layout`) | 400 ms | Lista fixa |
+| A8 | Demonstração do ranking (6.2.3) | Duas linhas trocam de posição uma vez (`transform` com `transition`) | 400 ms | Lista fixa |
 
 Regras gerais:
 
 - **Nada pisca, gira sem parar ou se move em paralaxe.** A2 é o único movimento contínuo.
-- **A7 e A8 só rodam com o bloco visível.** Pausam fora da tela (`useInView`) e com a aba em segundo plano (`document.hidden`).
+- **A7 e A8 só rodam com o bloco visível.** Pausam fora da tela (`useInView`, `IntersectionObserver`) e com a aba em segundo plano (`document.hidden`).
 - **Nenhuma animação atrasa o uso.** Os botões do cartão são clicáveis desde o primeiro quadro (A1 não bloqueia clique), e as animações não mudam a posição dos alvos de toque durante a interação.
 - **Sem pulo de layout:** toda demonstração reserva altura fixa (CLS menor que 0,1).
 
@@ -257,12 +256,31 @@ Metas medidas com trace do Chrome DevTools, em celular simulado (4G lento, CPU 4
 | LCP | < 2,5 s (o título do cartão é o LCP; nada de vídeo ou imagem no topo) |
 | CLS | < 0,1 |
 | INP / TBT | TBT < 200 ms no laboratório |
-| JS a mais da landing page | < 60 KB comprimido (Motion com `LazyMotion` mais os componentes) |
+| JS a mais da landing page | < 60 KB comprimido (componentes e hooks; sem Motion) |
 | Vídeos | `preload="none"`, nenhum baixado antes de rolar |
 
 - Componentes de demonstração pesados (chave e ranking) carregam com `next/dynamic` quando o bloco se aproxima da tela.
 - Fontes e tokens são os já usados pelo site. Nenhuma fonte nova.
 - O PR registra antes e depois (LCP, CLS, TBT e bytes de JS) com as condições da medição.
+
+**Resultado da L6 (12/12/2026).** Método: build de produção do E2E (web 3200, API 3201, banco do E2E), Chromium em 375x812 (celular), CPU 4x, 4G lento (latência 150 ms, 1,6 Mbps), cache desligado, mediana de 3 execuções, 4 s de espera após o `load`. TBT aproximado: soma de (duração - 50 ms) das `longtask` depois do FCP; não há Lighthouse nem trace do DevTools. JS a mais = bytes comprimidos de scripts de `/` menos os de `/p/fpb-sp`. Há ruído de ~25 ms entre rodadas e entre builds.
+
+| Métrica | Antes (com Motion) | Depois (CSS, sem Motion) | Meta |
+|---|---|---|---|
+| JS total gz, `/` | 315,5 KB | 268,5 KB | n/a |
+| JS a mais vs `/p/fpb-sp` (240,8 KB) | +74,7 KB | **+27,7 KB** | < 60 KB: ok |
+| LCP (h1 do cartão) | 1,2 s | 1,2 s | < 2,5 s: ok |
+| CLS | 0 (0,014 com o guia) | 0 | < 0,1: ok |
+| TBT, `/` inicial | ~246 ms | 219 ms (219, 245, 217; primeira medição 248 ms) | < 200 ms: **não atingido** |
+| TBT, rolada | n/a | 244 ms (primeira medição; não repetida) | < 200 ms: não atingido |
+| TBT, após "Sou atleta" com o guia | ~291 ms | 233 ms (232, 248, 233) | < 200 ms: não atingido |
+| TBT, `/p/fpb-sp` (referência) | n/a | 226 ms (180, 226, 228) | n/a |
+
+O pacote do Motion saiu do bundle da `/`: nenhum chunk contém `motion-dom`, `LazyMotion` nem `MotionConfig`, e o JS caiu 47 KB. A dependência `motion` deixou de ser importada em todo o `apps/web`; falta só removê-la do `package.json`.
+
+**Ressalva sobre o TBT.** A meta de 200 ms não é alcançável só pela landing: a referência `/p/fpb-sp`, que não tem nenhuma animação, já mede ~226 ms (180 a 228) e o chunk comum do portal (React, Next, TanStack Query, UI) responde pela maior parte. A landing fica na faixa da referência. Medida futura: reduzir o JS comum do portal (divisão de código do que não é usado na primeira dobra, revisão de dependências do layout raiz). Dentro da landing, o guia passou a montar 300 ms depois do clique em "Sou atleta" (`landing-card.tsx`), o que tirou o TBT do cenário com guia de ~327 para 233 ms nas medições.
+
+Tentativas anteriores, descartadas quando o Motion ainda estava na landing: (1) `LazyMotion` com `features` assíncrono (JS +85 KB, TBT ~300 ms); (2) `PublicGuide` com `next/dynamic` (JS +10 KB, TBT ~320 ms); (3) `features` só no primeiro gesto (sem ganho). O caminho que funcionou foi trocar `whileInView`, as entradas e as demonstrações por CSS e `IntersectionObserver` (seção 7.1).
 
 ## 10. Acessibilidade
 
@@ -282,7 +300,7 @@ Cada fatia é um PR próprio, com gates (`pnpm turbo run check-types lint test b
 
 | Fatia | Conteúdo | Agente principal | Pronto quando |
 |---|---|---|---|
-| L1 | Motion instalado; esqueleto da página em `/` com cabeçalho mínimo, cartão (estado inicial, A1, A2), link "conheça" e rodapé; exceção no `DESIGN.md`; seta "‹" e logo do portal (seção 3.3) | `birdie-web-coder` | `/` mostra o cartão; a seta volta à `/`; o logo vai à home do perfil; E2E de navegação; WCAG verde |
+| L1 | Esqueleto (o Motion previsto aqui saiu na L6, ver 7.1) da página em `/` com cabeçalho mínimo, cartão (estado inicial, A1, A2), link "conheça" e rodapé; exceção no `DESIGN.md`; seta "‹" e logo do portal (seção 3.3) | `birdie-web-coder` | `/` mostra o cartão; a seta volta à `/`; o logo vai à home do perfil; E2E de navegação; WCAG verde |
 | L2 | Caminho "Sou atleta" (seção 5.2) com estados, A3 e a escolha guardada (5.4); a decisão da busca resolvida | `birdie-web-coder` (+ `birdie-coder` se houver endpoint novo) | E2E: atleta busca e chega ao perfil em 1 clique; estados de erro, vazio e carregando cobertos |
 | L3 | Caminho "Membros" (seção 5.3) e "Área do organizador" no rodapé; integração com o item 5 do plano de feedback | `birdie-web-coder` | E2E: membro chega à tela de PIN do perfil escolhido; "Criar perfil" abre o diálogo |
 | L4 | Blocos 6.1 a 6.4 com textos, componentes de demonstração (A4 a A8) e dados fictícios fixos | `birdie-web-coder` | Blocos visíveis com e sem movimento reduzido; CLS < 0,1 |
@@ -291,6 +309,8 @@ Cada fatia é um PR próprio, com gates (`pnpm turbo run check-types lint test b
 
 Nota de entrega da L3 (11/12/2026): "Acesso para membros" virou botão e transforma o cartão (mesma mecânica A3); a lista de perfis é o mesmo componente do caminho atleta (`profile-picker.tsx`), com links para `/p/<slug>/admin`, e "Criar perfil" fecha o cartão. A escolha `member` é guardada e lembrada (5.4). "Área do organizador" no rodapé dispara um evento que abre o caminho de membros, rola até o cartão e foca o "← voltar". A lista provisória "Escolha um perfil" abaixo do cartão foi removida. Fica de fora a integração com o item 5 do plano de feedback ("Administração" no cabeçalho público), que não é desta fatia. Sem JavaScript, o cartão traz, em `<noscript>`, a lista de perfis com links para `/p/<slug>/admin` (só o caminho de membros; o do atleta exige JavaScript). O clique no rodapé com tecla modificadora segue a âncora `#cartao`.
 Nota de entrega L5 (exibição): `LandingVideo` e o hook `useReducedMotionAfterMount` (valor real só após a hidratação, sem erro #418) entregues. `landing-fluxo` está no bloco 6.1 e `landing-podio` no cartão 6.2.4; `landing-ao-vivo` não é usado porque a demonstração animada do 6.2.2 basta. O vídeo é complementar e não é `inert` (o botão "Reproduzir" precisa de teclado). Sem a capa `.webp`, o bloco mostra só o texto (no 6.2.4, a demonstração animada do pódio).
+
+Nota de entrega da L6 (12/12/2026): imagem Open Graph da raiz (`app/(landing)/opengraph-image.tsx`, 1200x630, `FallbackCard` de `lib/share-image` com o título "Badminton do sorteio ao pódio", sem dados reais) e `twitter: summary_large_image` na metadata. Desempenho medido (seção 9): LCP e CLS dentro da meta; TBT e JS a mais **fora da meta**, sem ajuste que funcionasse; fica pendente.
 
 A ordem L1 → L2 → L3 entrega primeiro a saída rápida, a parte mais usada. L4 e L5 podem andar em paralelo depois de L1, porque não tocam os mesmos arquivos.
 
@@ -313,7 +333,7 @@ A ordem L1 → L2 → L3 entrega primeiro a saída rápida, a parte mais usada. 
 | Q5 | Usar biblioteca de animação gratuita, escolhida após pesquisa |
 | Q6 | Mescla de componentes reais, vídeos e animações do próprio programa |
 | Q7 | Segue o tema da pessoa e os tokens do `DESIGN.md` |
-| Q8 | Motion (MIT) como única biblioteca |
+| Q8 | Motion (MIT) como única biblioteca. Revisada na L6: nenhuma biblioteca, animações em CSS (7.1) |
 | Q9 | Cartão não bloqueante, com "ou conheça o BirdieAtlas ↓" abaixo |
 | Q10 | "Sou atleta" transforma o cartão em busca, perfis e "Ao vivo agora", com "← voltar" |
 | Q11 | "Membros": perfil → PIN, com "Criar perfil" no fim; login quando existir a fase 6 |

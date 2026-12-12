@@ -1,37 +1,19 @@
-'use client'
-
 import Link from 'next/link'
-import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { m, useReducedMotion } from 'motion/react'
+import type { ComponentType, CSSProperties, ReactNode, SVGProps } from 'react'
 import { Building2, Radio, Shuffle, Users } from '@/components/icons/ba'
 import { LANDING_ABOUT_ID } from '@/components/landing/ids'
 import { DemoBracket, DemoPodium, DemoRanking, DemoScore } from '@/components/landing/about-demos'
 import { LandingVideo } from '@/components/landing/landing-video'
+import { Reveal } from '@/components/landing/reveal'
 import { CreateProfileDialog } from '@/components/public/create-profile-dialog'
 import { Button } from '@/components/ui/button'
 import { profilePath } from '@/lib/profile'
 import { cn } from '@/lib/utils'
 
 // Blocos de apresentação (docs/PLANO_LANDING.md, seção 6). A4: sobem 24 px com opacidade em 400 ms ao entrar na tela;
-// movimento reduzido: já visíveis. A5: os passos acendem em sequência, 120 ms entre eles.
+// movimento reduzido: já visíveis. A5: os passos acendem em sequência, 120 ms entre eles. Tudo em CSS (`Reveal`).
 
-const EASE = [0.22, 1, 0.36, 1] as const
 const EXAMPLE_PROFILE = 'fpb-sp'
-
-function Reveal({ children, className }: { children: ReactNode; className?: string }) {
-  const reduce = useReducedMotion()
-  return (
-    <m.div
-      className={className}
-      initial={reduce ? false : { opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.3 }}
-      transition={{ duration: 0.4, ease: EASE }}
-    >
-      {children}
-    </m.div>
-  )
-}
 
 const FEATURES: { title: string; text: string; demo: ReactNode; wide?: boolean }[] = [
   {
@@ -74,7 +56,6 @@ const STEPS: { title: string; text: string; icon: Icon }[] = [
 ]
 
 export function AboutSections() {
-  const reduce = useReducedMotion()
   return (
     <>
       {/* 6.1 O que faz */}
@@ -112,28 +93,18 @@ export function AboutSections() {
       {/* 6.3 Como é feito */}
       <section aria-labelledby="landing-passos" className="space-y-8 pb-16">
         <h2 id="landing-passos" className="text-3xl">Como é feito</h2>
-        <m.ol
-          className="grid gap-6 md:grid-cols-4"
-          initial={reduce ? false : 'hidden'}
-          whileInView="show"
-          viewport={{ once: true, amount: 0.3 }}
-          variants={{ hidden: {}, show: { transition: { staggerChildren: 0.12 } } }}
-        >
+        <Reveal as="ol" stagger className="grid gap-6 md:grid-cols-4">
           {STEPS.map((s, i) => (
-            <m.li
-              key={s.title}
-              className="space-y-2 border-t border-border pt-4"
-              variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE } } }}
-            >
+            <li key={s.title} className="space-y-2 border-t border-border pt-4" style={{ '--i': i } as CSSProperties}>
               <s.icon aria-hidden="true" size={28} className="text-primary" />
               <h3 className="text-xl">
                 <span className="mr-2 font-heading tabular-nums text-muted-foreground">{i + 1}.</span>
                 {s.title}
               </h3>
               <p className="text-sm text-muted-foreground">{s.text}</p>
-            </m.li>
+            </li>
           ))}
-        </m.ol>
+        </Reveal>
       </section>
 
       {/* 6.4 Chamada final */}

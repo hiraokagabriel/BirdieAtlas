@@ -19,9 +19,21 @@ const heading = (page: Page, name: string | RegExp, level?: number) =>
 
 const openTab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true }).click()
 
+/** A escolha anterior fica em localStorage e o cartão a restaura após a hidratação: se abriu num caminho, volta ao início antes de seguir. */
+async function backToStart(p: Page) {
+  const opener = p.getByRole('button', { name: 'Sou atleta · quero ver resultados' })
+  const back = p.getByRole('button', { name: /voltar/i })
+  await opener.or(back).first().waitFor()
+  if (await back.isVisible()) await back.click({ force: true })
+  await opener.waitFor()
+}
+
 /** Caminho "Sou atleta" da landing page (docs/PLANO_LANDING.md, 5.2), um caso por estado do cartão. */
 function landingAthleteCases(): PageCase[] {
-  const open = (p: Page) => p.getByRole('button', { name: 'Sou atleta · quero ver resultados' }).click({ force: true })
+  const open = async (p: Page) => {
+    await backToStart(p)
+    await p.getByRole('button', { name: 'Sou atleta · quero ver resultados' }).click({ force: true })
+  }
   const searchField = (p: Page) => expect(p.getByLabel('Buscar atleta ou código')).toBeVisible()
   const submit = async (p: Page, text: string, done: () => Promise<void>) => {
     await p.getByLabel('Buscar atleta ou código').fill(text)
@@ -164,6 +176,7 @@ export function publicPages(data: () => WcagData): PageCase[] {
     name: 'landing page (membros)',
     path: () => '/',
     ready: async (p) => {
+      await backToStart(p)
       await p.getByRole('button', { name: 'Acesso para membros BirdieAtlas' }).click({ force: true })
       await expect(p.getByText('Escolha o seu perfil para entrar no painel.')).toBeVisible()
       await expect(p.locator('#cartao ul a').first()).toBeVisible()

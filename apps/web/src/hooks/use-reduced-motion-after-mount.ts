@@ -16,3 +16,8 @@ export function useReducedMotionAfterMount(): boolean {
     () => false,
   )
 }
+
+/** Leitura pontual, para handlers e efeitos (nunca durante a renderização). */
+export function prefersReducedMotion(): boolean {
+  return window.matchMedia(QUERY).matches
+}
