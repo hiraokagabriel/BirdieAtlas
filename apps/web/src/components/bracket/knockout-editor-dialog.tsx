@@ -26,14 +26,14 @@ type LayoutResponse = { byePositions: number[]; sameGroupFirstRound: number; con
 
 /**
  * Edição manual da primeira fase: onde fica cada colocado de grupo e cada BYE, mais horário e quadra de cada partida.
- * Começa bloqueada (botão de segurança); antes de salvar, uma caixa de confirmação mostra cada mudança (antes riscado,
+ * Abre liberada (o botão "Bloquear edição" trava os campos); antes de salvar, uma caixa de confirmação mostra cada mudança (antes riscado,
  * depois o novo) e os avisos de conflito de horário, calculados pela API sem gravar.
  */
 export function KnockoutEditorDialog({ drawId, firstRound, onClose, onChanged }: Props) {
   const original = layoutOf(firstRound)
   const size = original.length
   const options = layoutOptions(original)
-  const [unlocked, setUnlocked] = useState(false)
+  const [unlocked, setUnlocked] = useState(true)
   const [slots, setSlots] = useState<LayoutSlot[]>(original)
   const [confirming, setConfirming] = useState(false)
   const originalTimes = timesOf(firstRound)
@@ -79,7 +79,7 @@ export function KnockoutEditorDialog({ drawId, firstRound, onClose, onChanged }:
             <DialogTitle>Editar chave manualmente</DialogTitle>
             <DialogDescription>
               Ajuste fino da primeira fase da eliminatória: onde fica cada colocado de grupo, onde ficam os BYE e o horário e a quadra de
-              cada partida. Só é possível antes de a eliminatória ter vaga preenchida ou resultado. Partida que vira W.O. perde o horário. Ao escolher uma vaga já usada em outro lado, os dois trocam de lugar.
+              cada partida. Só é possível antes de qualquer partida da eliminatória começar. Partida que vira W.O. perde o horário. Ao escolher uma vaga já usada em outro lado, os dois trocam de lugar.
             </DialogDescription>
           </DialogHeader>
 
