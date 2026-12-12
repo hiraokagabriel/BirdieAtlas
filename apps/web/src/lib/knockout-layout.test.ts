@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BracketMatch } from './bracket'
 import {
-  byePositions, conflictText, emptyPositions, layoutChanges, layoutOf, layoutOptions, sameGroupPositions, scheduleBody, setSlot, slotKey, timeChanges,
+  byePositions, conflictText, emptyPositions, layoutChanges, layoutOf, lockedPositions, layoutOptions, sameGroupPositions, scheduleBody, setSlot, slotKey, timeChanges,
 } from './knockout-layout'
 
 const src = (groupKey: string, rank: number) => ({ groupKey, rank })
@@ -79,5 +79,28 @@ describe('horário da primeira fase', () => {
 
   it('texto do aviso', () => {
     expect(conflictText({ kind: 'courts', at: '2026-12-10T14:00:00.000Z', positions: [1, 2], count: 3, limit: 2 })).toContain('só 2 quadra(s)')
+  })
+})
+
+describe('lockedPositions', () => {
+  const at = (round: number, position: number, status: string, r1: string | null = null, r2: string | null = null): BracketMatch =>
+    ({ id: `r${round}p${position}`, round, position, status, registration1Id: r1, registration2Id: r2 })
+
+  it('nada começou: nada travado; W.O. de chave (lado único) não conta', () => {
+    expect(lockedPositions([at(3, 1, 'pending'), at(3, 2, 'walkover', 'x'), at(3, 3, 'pending'), at(3, 4, 'pending'), at(2, 1, 'pending'), at(2, 2, 'pending')], 3)).toEqual([])
+  })
+
+  it('partida concluída trava a si e a vizinha que alimenta a mesma partida seguinte', () => {
+    const tree = [at(3, 1, 'completed', 'a', 'b'), at(3, 2, 'pending'), at(3, 3, 'pending'), at(3, 4, 'pending'), at(2, 1, 'pending'), at(2, 2, 'pending')]
+    expect(lockedPositions(tree, 3)).toEqual([1])
+  })
+
+  it('partida da rodada seguinte começada trava as duas que a alimentam', () => {
+    const tree = [at(3, 1, 'completed', 'a', 'b'), at(3, 2, 'walkover', 'c'), at(3, 3, 'pending'), at(3, 4, 'pending'), at(2, 1, 'in_progress', 'a', 'c'), at(2, 2, 'pending')]
+    expect(lockedPositions(tree, 3)).toEqual([1, 2])
+  })
+
+  it('W.O. lançado como resultado (dois lados) conta como começada', () => {
+    expect(lockedPositions([at(2, 1, 'walkover', 'a', 'b'), at(2, 2, 'pending'), at(1, 1, 'pending')], 2)).toEqual([1])
   })
 })

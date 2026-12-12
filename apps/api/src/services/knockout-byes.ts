@@ -27,19 +27,37 @@ export const knockoutLayoutBodySchema = z.object({
 })
 export type KnockoutScheduleEdit = NonNullable<z.infer<typeof knockoutLayoutBodySchema>['schedule']>[number]
 
+/** O que a edição muda ou perde: partidas travadas, classificados já colocados que trocam e horários que somem. */
+export interface KnockoutImpact {
+  /** Posições da primeira fase que não mudam: a partida (ou a que ela alimenta) já começou. */
+  lockedPositions: number[]
+  /** Classificados já colocados em partidas ainda não jogadas que saem do lugar atual. */
+  replacedSlots: number
+  /** Partidas que viram W.O. e perdem horário e quadra. */
+  clearedSchedule: number[]
+}
+
 export type KnockoutByesOutcome =
-  | { status: 200; body: { byePositions: number[]; sameGroupFirstRound: number; conflicts: ScheduleConflict[] } }
+  | { status: 200; body: { byePositions: number[]; sameGroupFirstRound: number; conflicts: ScheduleConflict[]; impact: KnockoutImpact } }
   | { status: 404 | 409 | 422; body: { error: string; code: string } }
 
 const refused = (status: 404 | 409 | 422, code: string, error: string): KnockoutByesOutcome => ({ status, body: { error, code } })
 
 type Rows = (typeof matches.$inferSelect)[]
 
+type Editable = { rows: Rows; first: Rows; locked: Set<number>; frozen: Set<string> }
+
+/** Partida já começada: em andamento, com resultado ou W.O. lançado (os dois lados presentes). W.O. de chave (lado único) não conta. */
+const isStarted = (m: Rows[number]) =>
+  m.status === 'in_progress' || m.status === 'completed' || m.status === 'retired' ||
+  (m.status === 'walkover' && m.registration1Id !== null && m.registration2Id !== null)
+
 /**
- * Chave travada e checagens comuns: grupos + eliminatória gerada e nenhuma partida dela começada (em andamento ou com
- * resultado). Vaga já preenchida pelos grupos, horário e quadra podem existir: a escrita refaz as vagas.
+ * Chave travada e checagens comuns: grupos + eliminatória gerada. Partida começada não muda, nem as da primeira fase
+ * que a alimentam (o resultado dela dependeria de quem entra): `locked` são essas posições e `frozen`, as partidas
+ * que a escrita não toca. Vaga já preenchida pelos grupos, horário e quadra podem existir.
  */
-async function loadEditable(tx: Executor, drawId: string): Promise<{ error: KnockoutByesOutcome } | { rows: Rows; first: Rows }> {
+async function loadEditable(tx: Executor, drawId: string): Promise<{ error: KnockoutByesOutcome } | Editable> {
   const [draw] = await tx.select().from(draws).where(eq(draws.id, drawId)).for('update')
   if (!draw) return { error: refused(404, 'DRAW_NOT_FOUND', 'Draw not found') }
   const owner = await findOwnerTournament(tx, draw.id)
@@ -49,22 +67,30 @@ async function loadEditable(tx: Executor, drawId: string): Promise<{ error: Knoc
 
   const rows = await tx.select().from(matches).where(and(eq(matches.drawId, drawId), eq(matches.stage, 'knockout')))
   if (rows.length === 0) return { error: refused(409, 'KNOCKOUT_NOT_GENERATED', 'A eliminatória ainda não foi gerada.') }
-  // W.O. de chave (lado único, sem resultado) não conta; W.O. lançado como resultado tem os dois lados.
-  const started = rows.some((m) =>
-    m.status === 'in_progress' || m.status === 'completed' || m.status === 'retired' ||
-    (m.status === 'walkover' && m.registration1Id !== null && m.registration2Id !== null))
-  if (started) {
-    return { error: refused(409, 'KNOCKOUT_STARTED', 'A eliminatória já tem partida em andamento ou com resultado. Só dá para mudar a chave antes de qualquer jogo dela começar.') }
-  }
   const maxRound = Math.max(...rows.map((m) => m.round))
-  return { rows, first: rows.filter((m) => m.round === maxRound) }
+  const first = rows.filter((m) => m.round === maxRound)
+  const second = rows.filter((m) => m.round === maxRound - 1)
+  const locked = new Set(first
+    .filter((m) => isStarted(m) || second.some((n) => n.position === Math.ceil(m.position / 2) && isStarted(n)))
+    .map((m) => m.position))
+  if (locked.size === first.length) {
+    return { error: refused(409, 'KNOCKOUT_STARTED', 'Todas as partidas da primeira fase já começaram ou alimentam uma partida que começou: não há o que mudar.') }
+  }
+  const frozen = new Set([...rows.filter(isStarted).map((m) => m.id), ...first.filter((m) => locked.has(m.position)).map((m) => m.id)])
+  return { rows, first, locked, frozen }
 }
+
+const sameSource = (a: SlotSource, b: SlotSource) => (a?.groupKey ?? null) === (b?.groupKey ?? null) && (a?.rank ?? null) === (b?.rank ?? null)
 
 const sourcesOfRows = (first: Rows): FirstRoundSources[] =>
   first.map((m) => ({ position: m.position, slot1: m.slot1Source ?? null, slot2: m.slot2Source ?? null }))
 
-/** Reconstrói as vagas na ordem da chave e regera as origens (inclui o avanço dos W.O. para a rodada seguinte). */
-async function writeLayout(tx: Executor, drawId: string, rows: Rows, matchesSources: readonly FirstRoundSources[]) {
+/**
+ * Reconstrói as vagas na ordem da chave e regera as origens (inclui o avanço dos W.O. para a rodada seguinte).
+ * Partida travada (`frozen`) não é tocada. Nas demais, o classificado que já estava numa vaga de grupo é tirado e os
+ * grupos terminados preenchem de novo conforme a nova ordem.
+ */
+async function writeLayout(tx: Executor, drawId: string, rows: Rows, matchesSources: readonly FirstRoundSources[], locked: ReadonlySet<number>, frozen: ReadonlySet<string>) {
   const size = matchesSources.length * 2
   const slots: (SlotRef | null)[] = new Array(size).fill(null)
   for (const m of matchesSources) {
@@ -74,25 +100,35 @@ async function writeLayout(tx: Executor, drawId: string, rows: Rows, matchesSour
   const defs = buildGroupKnockoutDefs(drawId, slots).filter((d) => d.stage === 'knockout')
   const maxRound = Math.max(...rows.map((m) => m.round))
   const now = new Date()
+  const clearedSchedule: number[] = []
   for (const def of defs) {
     const row = rows.find((m) => m.round === def.round && m.position === def.position)
-    if (!row) continue
+    if (!row || frozen.has(row.id)) continue
     // Partida que virou W.O. não se joga: perde horário e quadra.
-    const clear = def.round === maxRound && def.status === 'walkover' ? { scheduledAt: null, courtNumber: null, plannedCourt: null } : {}
+    const becomesBye = def.round === maxRound && def.status === 'walkover'
+    if (becomesBye && row.status !== 'walkover' && (row.scheduledAt !== null || row.courtNumber !== null)) clearedSchedule.push(row.position)
+    const clear = becomesBye ? { scheduledAt: null, courtNumber: null, plannedCourt: null } : {}
+    // Lado que vem de grupo perde o classificado de hoje; lado que vem do vencedor de outra partida fica como está.
     await tx.update(matches)
-      .set({ slot1Source: def.slot1Source, slot2Source: def.slot2Source, status: def.status, updatedAt: now, ...clear })
+      .set({
+        slot1Source: def.slot1Source, slot2Source: def.slot2Source, status: def.status, updatedAt: now, ...clear,
+        ...(def.slot1Source ? { registration1Id: null } : {}), ...(def.slot2Source ? { registration2Id: null } : {}),
+      })
       .where(eq(matches.id, row.id))
   }
-  // Vagas já preenchidas seguem a ordem antiga: esvazia e preenche de novo os grupos já terminados.
-  if (rows.some((m) => m.registration1Id !== null || m.registration2Id !== null)) {
-    await tx.update(matches).set({ registration1Id: null, registration2Id: null, updatedAt: now })
-      .where(and(eq(matches.drawId, drawId), eq(matches.stage, 'knockout')))
-    const groupKeys = new Set(matchesSources.flatMap((m) => [m.slot1?.groupKey, m.slot2?.groupKey]).filter((g): g is string => !!g))
-    for (const key of groupKeys) await fillGroupSlots(tx, drawId, key)
-  }
+  const groupKeys = new Set(matchesSources.flatMap((m) => [m.slot1?.groupKey, m.slot2?.groupKey]).filter((g): g is string => !!g))
+  for (const key of groupKeys) await fillGroupSlots(tx, drawId, key)
+
+  const after = await tx.select().from(matches).where(and(eq(matches.drawId, drawId), eq(matches.stage, 'knockout')))
+  const replacedSlots = rows.filter((m) => !frozen.has(m.id)).reduce((sum, before) => {
+    const now2 = after.find((m) => m.id === before.id)
+    return sum + (before.registration1Id !== null && now2?.registration1Id !== before.registration1Id ? 1 : 0)
+      + (before.registration2Id !== null && now2?.registration2Id !== before.registration2Id ? 1 : 0)
+  }, 0)
   const sameGroupFirstRound = matchesSources.filter((m) => m.slot1 && m.slot2 && m.slot1.groupKey === m.slot2.groupKey).length
   const byePositions = matchesSources.filter((m) => (m.slot1 === null) !== (m.slot2 === null)).map((m) => m.position).sort((a, b) => a - b)
-  return { byePositions, sameGroupFirstRound }
+  const impact: KnockoutImpact = { lockedPositions: [...locked].sort((a, b) => a - b), replacedSlots, clearedSchedule: clearedSchedule.sort((a, b) => a - b) }
+  return { byePositions, sameGroupFirstRound, impact }
 }
 
 /** Avisos de horário da primeira fase (já gravada na transação) contra o resto da agenda do torneio. */
@@ -156,7 +192,10 @@ export async function changeKnockoutByes(tx: Executor, drawId: string, byePositi
   if ('error' in loaded) return loaded.error
   const result = moveByes(sourcesOfRows(loaded.first), byePositions)
   if (!result.ok) return refused(422, 'INVALID_BYES', result.error)
-  const written = await writeLayout(tx, drawId, loaded.rows, result.matches)
+  const before = sourcesOfRows(loaded.first)
+  const moved = result.matches.find((m, i) => loaded.locked.has(m.position) && (!sameSource(m.slot1, before[i]!.slot1) || !sameSource(m.slot2, before[i]!.slot2)))
+  if (moved) return refused(422, 'INVALID_BYES', `A partida ${moved.position} já começou (ou alimenta uma que começou) e não pode mudar.`)
+  const written = await writeLayout(tx, drawId, loaded.rows, result.matches, loaded.locked, loaded.frozen)
   return { status: 200, body: { ...written, conflicts: await conflictsOf(tx, drawId) } }
 }
 
@@ -179,7 +218,9 @@ export async function changeKnockoutLayout(
   const problem = checkLayout(currentSlots, next)
   if (problem) return refused(422, 'INVALID_LAYOUT', problem)
   const matchesSources: FirstRoundSources[] = current.map((m) => ({ position: m.position, slot1: next[m.position - 1] ?? null, slot2: next[size - m.position] ?? null }))
-  const written = await writeLayout(tx, drawId, loaded.rows, matchesSources)
+  const moved = matchesSources.find((m, i) => loaded.locked.has(m.position) && (!sameSource(m.slot1, current[i]!.slot1) || !sameSource(m.slot2, current[i]!.slot2)))
+  if (moved) return refused(422, 'LOCKED_SLOT', `A partida ${moved.position} já começou (ou alimenta uma que começou) e não pode mudar.`)
+  const written = await writeLayout(tx, drawId, loaded.rows, matchesSources, loaded.locked, loaded.frozen)
   const scheduleProblem = await writeSchedule(tx, drawId, schedule)
   if (scheduleProblem) return refused(422, 'INVALID_SCHEDULE', scheduleProblem)
   return { status: 200, body: { ...written, conflicts: await conflictsOf(tx, drawId) } }

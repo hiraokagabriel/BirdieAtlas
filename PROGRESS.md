@@ -207,6 +207,7 @@ Depois do plano: `finalPlacement` gravado no encerramento (PR #18) e lint do web
 | Substituir atleta numa inscrição só, também no torneio oficial com a chave sorteada (`REGISTRATION_PLAYED` depois de jogar) | ✅ |
 | Critério de desempate por categoria e pelo campeonato (pontos totais feitos, saldo de pontos ou padrão), com ressorteio da eliminatória não jogada | ✅ |
 | Editar as vagas da eliminatória direto na chave (prompt para seguir e outro para salvar), também com os grupos terminados e antes do primeiro jogo | ✅ |
+| Editar as vagas da eliminatória com jogos já começados: só muda o que vem adiante e o prompt avisa o que se perde | ✅ |
 | Corrigir resultado de grupo depois de a eliminatória estar preenchida; se muda um classificado, pede confirmação e ressorteia a eliminatória (`GROUPS_RESEED_REQUIRED`, `reseed: true`) | ✅ |
 
 ## Phase 7 — Admin

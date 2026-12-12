@@ -8,7 +8,7 @@ import { ErrorNotice, EmptyNotice } from '@/components/public/notices'
 import { ApiError, apiFetch } from '@/lib/api'
 import { describeSlot, indexEntries, slotLabel, type BracketEntry, type BracketMatch, type SetScore } from '@/lib/bracket'
 import type { LiveMatch } from '@/lib/live'
-import { emptyPositions, layoutChanges, layoutOf, layoutOptions, sameGroupPositions, setSlot, type LayoutSlot } from '@/lib/knockout-layout'
+import { emptyPositions, isStartedMatch, layoutChanges, layoutOf, layoutOptions, lockedPositions, sameGroupPositions, setSlot, slotIndex, type LayoutSlot } from '@/lib/knockout-layout'
 import { Button } from '@/components/ui/button'
 import { BracketTree } from './bracket-tree'
 import { KnockoutByesDialog } from './knockout-byes-dialog'
@@ -61,11 +61,16 @@ export function GroupKnockoutDraw({
   const treeMatches = knockoutMatches.filter((m) => m.stage === 'knockout')
   const firstRoundNo = Math.max(0, ...treeMatches.map((m) => m.round))
   const firstRound = treeMatches.filter((m) => m.round === firstRoundNo)
-  const canEdit = !!onKnockoutGenerated && firstRound.length > 1 &&
-    treeMatches.every((m) => m.status !== 'completed' && m.status !== 'in_progress' && m.status !== 'retired' && !(m.status === 'walkover' && m.registration1Id && m.registration2Id))
+  const locked = new Set(lockedPositions(treeMatches, firstRoundNo))
+  // Edição direto na chave: só o que ainda não começou (partida começada, e a primeira fase que a alimenta, ficam como estão).
+  const canEditInline = !!onKnockoutGenerated && firstRound.length > 1 && locked.size < firstRound.length
+  // Diálogos (horário, quadra e W.O.): só antes de qualquer partida da eliminatória começar.
+  const canEdit = canEditInline && !treeMatches.some(isStartedMatch)
   const canChangeByes = canEdit && firstRound.some((m) => m.status === 'walkover')
 
   const original = layoutOf(firstRound)
+  const unlockedSlots = firstRound.filter((m) => !locked.has(m.position))
+    .flatMap((m) => [original[slotIndex(m.position, 1, original.length)] ?? null, original[slotIndex(m.position, 2, original.length)] ?? null])
   const draftChanges = layoutChanges(original, draft)
   const draftEmpty = emptyPositions(draft)
   const draftSameGroup = sameGroupPositions(draft)
@@ -74,7 +79,10 @@ export function GroupKnockoutDraw({
   function startEditing() {
     const ok = window.confirm(
       'Quer seguir e editar as vagas da eliminatória?\n\nAs mudanças só valem depois de salvar. ' +
-      (hasFilledSlots ? 'Os classificados que já entraram na chave serão colocados de novo nas vagas escolhidas.' : 'As vagas ainda estão vazias: só a origem de cada uma muda.'),
+      (locked.size > 0
+        ? `As partidas ${[...locked].join(', ')} da primeira fase já começaram (ou alimentam uma que começou) e não mudam. `
+        : '') +
+      (hasFilledSlots ? 'Os classificados já colocados nas outras partidas serão colocados de novo conforme a nova ordem.' : 'As vagas ainda estão vazias: só a origem de cada uma muda.'),
     )
     if (!ok) return
     saveLayout.reset()
@@ -82,12 +90,29 @@ export function GroupKnockoutDraw({
     setEditing(true)
   }
 
-  function requestSave() {
-    const ok = window.confirm(
-      `Salvar as alterações na chave?\n\n${draftChanges.length} ${draftChanges.length === 1 ? 'vaga muda' : 'vagas mudam'} de lugar. ` +
-      (hasFilledSlots ? 'Os classificados já colocados serão refeitos conforme a nova ordem.' : ''),
-    )
-    if (ok) saveLayout.mutate()
+  // Confere o impacto sem gravar (dryRun), avisa o que se perde no prompt de salvar e só então grava.
+  const [checking, setChecking] = useState(false)
+  const [checkError, setCheckError] = useState<string | null>(null)
+  async function requestSave() {
+    setChecking(true)
+    setCheckError(null)
+    try {
+      const preview = await apiFetch<{ impact: { lockedPositions: number[]; replacedSlots: number; clearedSchedule: number[] } }>(
+        `/draws/${drawId}/knockout/layout`, { method: 'PUT', json: { slots: draft, dryRun: true } },
+      )
+      const { impact } = preview
+      const lines = [
+        `Salvar as alterações na chave?\n\n${draftChanges.length} ${draftChanges.length === 1 ? 'vaga muda' : 'vagas mudam'} de lugar.`,
+        impact.lockedPositions.length > 0 ? `As partidas ${impact.lockedPositions.join(', ')} já começaram (ou alimentam uma que começou) e não mudam.` : '',
+        impact.replacedSlots > 0 ? `ATENÇÃO: ${impact.replacedSlots} ${impact.replacedSlots === 1 ? 'classificado já colocado' : 'classificados já colocados'} em partidas ainda não jogadas ${impact.replacedSlots === 1 ? 'sai' : 'saem'} do lugar atual e ${impact.replacedSlots === 1 ? 'é recolocado' : 'são recolocados'} conforme a nova ordem.` : '',
+        impact.clearedSchedule.length > 0 ? `ATENÇÃO: horário e quadra das partidas ${impact.clearedSchedule.join(', ')} serão perdidos (viram W.O.).` : '',
+      ].filter(Boolean)
+      if (window.confirm(lines.join('\n\n'))) saveLayout.mutate()
+    } catch (err) {
+      setCheckError(err instanceof Error ? err.message : 'Não foi possível conferir as alterações.')
+    } finally {
+      setChecking(false)
+    }
   }
 
   async function generateKnockout() {
@@ -140,25 +165,25 @@ export function GroupKnockoutDraw({
 
       <section className="space-y-4">
         <h3 className="text-lg font-semibold">Eliminatória</h3>
-        {canEdit && editing && (
+        {canEditInline && editing && (
           <div className="space-y-2 rounded-lg border border-primary/40 p-3">
-            <p className="text-sm">Edição das vagas liberada: escolha, em cada partida da primeira fase, de onde vem cada lado. Escolher uma vaga já usada troca os dois lados.</p>
+            <p className="text-sm">Edição das vagas liberada: escolha, em cada partida da primeira fase, de onde vem cada lado. Escolher uma vaga já usada troca os dois lados.{locked.size > 0 && ` As partidas ${[...locked].join(', ')} já começaram (ou alimentam uma que começou) e ficam como estão.`}</p>
             {draftEmpty.length > 0 && <p role="alert" className="text-sm text-destructive">A partida {draftEmpty.join(', ')} ficou sem nenhuma vaga (BYE contra BYE). Ajuste antes de salvar.</p>}
             {draftSameGroup.length > 0 && <p role="status" className="text-sm text-warning">Partida {draftSameGroup.join(', ')}: colegas do mesmo grupo se enfrentam na primeira fase.</p>}
-            {saveLayout.error && <p role="alert" className="text-sm text-destructive">{saveLayout.error.message}</p>}
+            {(checkError || saveLayout.error) && <p role="alert" className="text-sm text-destructive">{checkError ?? saveLayout.error?.message}</p>}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={requestSave} disabled={draftChanges.length === 0 || draftEmpty.length > 0 || saveLayout.isPending}>
-                {saveLayout.isPending ? 'Salvando...' : `Salvar alterações${draftChanges.length > 0 ? ` (${draftChanges.length})` : ''}`}
+              <Button size="sm" onClick={() => void requestSave()} disabled={draftChanges.length === 0 || draftEmpty.length > 0 || saveLayout.isPending || checking}>
+                {saveLayout.isPending || checking ? 'Salvando...' : `Salvar alterações${draftChanges.length > 0 ? ` (${draftChanges.length})` : ''}`}
               </Button>
               <Button size="sm" variant="outline" onClick={() => setEditing(false)} disabled={saveLayout.isPending}>Cancelar edição</Button>
             </div>
           </div>
         )}
-        {canEdit && !editing && (
+        {canEditInline && !editing && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={startEditing}>Editar vagas na chave</Button>
-            {canChangeByes && <Button variant="outline" size="sm" onClick={() => setByesOpen(true)}>Alterar W.O.</Button>}
-            <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>Editar chave manualmente</Button>
+            {canEdit && canChangeByes && <Button variant="outline" size="sm" onClick={() => setByesOpen(true)}>Alterar W.O.</Button>}
+            {canEdit && <Button variant="outline" size="sm" onClick={() => setEditorOpen(true)}>Editar chave manualmente</Button>}
             {editorOpen && (
               <KnockoutEditorDialog
                 drawId={drawId}
@@ -191,7 +216,8 @@ export function GroupKnockoutDraw({
               slotEditor: {
                 firstRound: firstRoundNo,
                 slots: draft,
-                options: layoutOptions(original),
+                locked,
+                options: layoutOptions(unlockedSlots),
                 disabled: saveLayout.isPending,
                 onChange: (index: number, key: string) => { saveLayout.reset(); setDraft((current) => setSlot(current, index, key)) },
               },

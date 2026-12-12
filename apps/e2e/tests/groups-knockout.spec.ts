@@ -236,8 +236,51 @@ test.describe('grupos + eliminatória (API)', () => {
     // Com um jogo da eliminatória começado, a chave trava.
     await api.post(`/draws/matches/${after[0]!.id}/result`, { status: 'completed', sets: winSets(1) })
     const locked = await apiCall<{ code?: string }>('PUT', `/draws/${p.draw.id}/knockout/layout`, { slots: [next[1], next[0], next[2], next[3]] })
-    expect(locked.status).toBe(409)
-    expect(locked.body.code).toBe('KNOCKOUT_STARTED')
+    // A semifinal 1 já foi jogada: a vaga dela não muda mais (a partida 2 ainda podia, mas a troca pedida mexe na 1).
+    expect(locked.status).toBe(422)
+    expect(locked.body.code).toBe('LOCKED_SLOT')
+  })
+
+  test('com um jogo da eliminatória começado, só muda o que vem adiante e a resposta avisa o que se perde', async () => {
+    const p = await prepareTournament({ athleteCount: 16, drawType: 'group_then_elimination', status: 'in_progress' })
+    const winSets = (slot: 1 | 2) => [1, 2].map((setNumber) => ({ setNumber, score1: slot === 1 ? 21 : 0, score2: slot === 1 ? 0 : 21 }))
+    for (const m of (await matchesOf(p.draw.id)).filter((x) => x.stage === 'group')) {
+      await api.post(`/draws/matches/${m.id}/result`, { status: 'completed', sets: winSets(m.registration1Id! < m.registration2Id! ? 1 : 2) })
+    }
+    const knockout = async () => (await matchesOf(p.draw.id)).filter((m) => m.stage === 'knockout')
+    const first = (await knockout()).filter((m) => m.round === 3).sort((a, b) => a.position - b.position) // quartas (4 grupos, 8 vagas)
+    expect(first).toHaveLength(4)
+    const slotsOf = (list: GkoMatch[]) => {
+      const out: (GkoMatch['slot1Source'])[] = new Array(8).fill(null)
+      for (const m of list) { out[m.position - 1] = m.slot1Source; out[8 - m.position] = m.slot2Source }
+      return out
+    }
+    const current = slotsOf(first)
+    // Joga a partida 1 das quartas: só ela trava (a semifinal que ela alimenta ainda não começou).
+    await api.post(`/draws/matches/${first[0]!.id}/result`, { status: 'completed', sets: winSets(1) })
+
+    // Trocar uma vaga travada é recusado.
+    const swapLocked = [...current]; [swapLocked[0], swapLocked[2]] = [swapLocked[2]!, swapLocked[0]!]
+    const refused = await apiCall<{ code?: string }>('PUT', `/draws/${p.draw.id}/knockout/layout`, { slots: swapLocked })
+    expect(refused.status).toBe(422)
+    expect(refused.body.code).toBe('LOCKED_SLOT')
+
+    // Trocar as partidas 3 e 4 (ainda por jogar) de lugar vale, e o impacto vem antes de gravar (dryRun).
+    const next = [...current]
+    ;[next[2], next[3]] = [next[3]!, next[2]!] // lado 1 das partidas 3 e 4
+    ;[next[4], next[5]] = [next[5]!, next[4]!] // lado 2 das partidas 4 e 3 (índices n-p)
+    const preview = await apiCall<{ impact: { lockedPositions: number[]; replacedSlots: number; clearedSchedule: number[] } }>('PUT', `/draws/${p.draw.id}/knockout/layout`, { slots: next, dryRun: true })
+    expect(preview.status).toBe(200)
+    expect(preview.body.impact.lockedPositions).toEqual([1])
+    expect(preview.body.impact.replacedSlots).toBeGreaterThan(0)
+    expect(slotsOf(await knockout().then((l) => l.filter((m) => m.round === 3)))).toEqual(current) // dryRun não gravou
+
+    const ok = await apiCall<{ impact: { replacedSlots: number } }>('PUT', `/draws/${p.draw.id}/knockout/layout`, { slots: next })
+    expect(ok.status).toBe(200)
+    const after = (await knockout()).filter((m) => m.round === 3).sort((a, b) => a.position - b.position)
+    expect(slotsOf(after)).toEqual(next)
+    // A partida jogada continua com resultado e as mesmas pessoas.
+    expect(after[0]).toMatchObject({ status: 'completed', registration1Id: first[0]!.registration1Id, registration2Id: first[0]!.registration2Id })
   })
 
   test('o admin edita as vagas direto na chave, com um prompt para seguir e outro para salvar', async ({ page }) => {
@@ -247,26 +290,34 @@ test.describe('grupos + eliminatória (API)', () => {
     await page.goto(`${PROFILE_PATH}/admin/tournaments/${p.tournament.id}`)
     await page.getByRole('tab', { name: 'Chaveamento' }).click()
 
+    // Cada prompt do sistema é esperado antes do clique que o abre, e respondido na hora.
+    const answer = async (click: () => Promise<void>, accept: boolean, contains: string) => {
+      const opened = page.waitForEvent('dialog')
+      const clicked = click() // o clique só termina depois de o prompt ser respondido
+      const dialog = await opened
+      expect(dialog.message()).toContain(contains)
+      if (accept) await dialog.accept()
+      else await dialog.dismiss()
+      await clicked
+    }
+    const startButton = page.getByRole('button', { name: 'Editar vagas na chave' })
     // Recusar o primeiro prompt não abre a edição.
-    page.once('dialog', (dialog) => { expect(dialog.message()).toContain('Quer seguir'); void dialog.dismiss() })
-    await page.getByRole('button', { name: 'Editar vagas na chave' }).click()
+    await answer(() => startButton.click(), false, 'Quer seguir')
     await expect(page.getByRole('button', { name: 'Salvar alterações' })).toHaveCount(0)
 
-    page.once('dialog', (dialog) => void dialog.accept())
-    await page.getByRole('button', { name: 'Editar vagas na chave' }).click()
+    await answer(() => startButton.click(), true, 'Quer seguir')
     const wanted = `${bottom.slot1Source!.groupKey}:${bottom.slot1Source!.rank}`
     await page.getByLabel('Partida 1, lado 1').selectOption(wanted)
     // Nada foi gravado antes de confirmar o salvamento.
     expect((await slotsOf())[0]!.slot1Source).toEqual(top.slot1Source)
 
     // Recusar o prompt de salvar mantém o rascunho e não grava.
-    page.once('dialog', (dialog) => { expect(dialog.message()).toContain('Salvar as alterações'); void dialog.dismiss() })
-    await page.getByRole('button', { name: /^Salvar alterações/ }).click()
+    const save = page.getByRole('button', { name: /^Salvar alterações/ })
+    await answer(() => save.click(), false, 'Salvar as alterações')
     expect((await slotsOf())[0]!.slot1Source).toEqual(top.slot1Source)
 
-    page.once('dialog', (dialog) => void dialog.accept())
-    await page.getByRole('button', { name: /^Salvar alterações/ }).click()
-    await expect(page.getByRole('button', { name: 'Editar vagas na chave' })).toBeVisible()
+    await answer(() => save.click(), true, 'Salvar as alterações')
+    await expect(startButton).toBeVisible()
     expect((await slotsOf())[0]!.slot1Source).toEqual(bottom.slot1Source)
     expect((await slotsOf())[1]!.slot1Source).toEqual(top.slot1Source)
   })
