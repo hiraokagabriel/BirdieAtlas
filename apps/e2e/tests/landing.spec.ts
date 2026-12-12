@@ -16,6 +16,16 @@ test('"/" mostra o cartão com as duas opções', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'ou conheça o BirdieAtlas' })).toBeVisible()
 })
 
+test('"/" declara a imagem Open Graph e a rota devolve um PNG', async ({ page, request }) => {
+  await page.goto('/')
+  const og = await page.locator('meta[property="og:image"]').getAttribute('content')
+  expect(og).toBeTruthy()
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
+  const res = await request.get(new URL(og!).pathname)
+  expect(res.status()).toBe(200)
+  expect(res.headers()['content-type']).toContain('image/png')
+})
+
 test.describe('hidratação com movimento reduzido', () => {
   test.use({ reducedMotion: 'reduce' })
 

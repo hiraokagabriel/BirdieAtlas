@@ -264,6 +264,17 @@ Metas medidas com trace do Chrome DevTools, em celular simulado (4G lento, CPU 4
 - Fontes e tokens são os já usados pelo site. Nenhuma fonte nova.
 - O PR registra antes e depois (LCP, CLS, TBT e bytes de JS) com as condições da medição.
 
+**Resultado da L6 (12/12/2026).** Método: build de produção do E2E (web 3200, API 3201), Chromium em 375x812 (celular), CPU 4x, 4G lento (latência 150 ms, 1,6 Mbps), cache desligado, mediana de 3 execuções, 4 s de espera após o `load`. TBT aproximado: soma de (duração - 50 ms) das `longtask` depois do FCP; não há Lighthouse nem trace do DevTools. JS a mais = bytes comprimidos de scripts de `/` menos os de `/p/fpb-sp`.
+
+| Métrica | Medido | Meta |
+|---|---|---|
+| LCP (h1 do cartão) | 1,2 s | < 2,5 s: ok |
+| CLS | 0 (0,014 com o guia aberto, só após o clique) | < 0,1: ok |
+| TBT | 245 ms (guia aberto, 237 ms) | < 200 ms: **não atingido** |
+| JS a mais | +74,7 KB gz (315,5 contra 240,8 KB) | < 60 KB: **não atingido** |
+
+Tentativas medidas e descartadas (nenhuma melhorou; o código voltou ao que estava): (1) `LazyMotion` com `features` assíncrono (chunk próprio de `domAnimation`): JS +85 KB, TBT ~300 ms, porque o chunk carrega logo após a hidratação e a divisão acrescenta sobrecarga; (2) `PublicGuide` com `next/dynamic` (com e sem `ssr: false`): o chunk do guia tem só ~2,5 KB gz, e o `dynamic` piorou JS (+10 KB) e TBT (~320 ms); (3) `features` só no primeiro gesto, com A1 e A2 em CSS: o Turbopack manteve as funcionalidades de gesto no chunk inicial (JS 320,5 KB, sem ganho). O grosso são o núcleo do Motion e as funcionalidades (~58 KB gz), que `m` e `whileInView` exigem. Demonstrações sob demanda (`next/dynamic` ao se aproximar da tela) renderiam ~3 KB gz e foram deixadas de fora. Caminhos para a meta, ainda não feitos: trocar `whileInView` e as animações de entrada por CSS e IntersectionObserver (dispensa o Motion nos blocos), ou limitar o Motion à troca de estado do cartão.
+
 ## 10. Acessibilidade
 
 - O spec WCAG (`apps/e2e`) ganha a rota `/` nos estados: inicial; caminho atleta (carregado, carregando, erro, vazio); caminho membros; e blocos rolados. Temas claro e escuro, desktop e celular.
@@ -291,6 +302,8 @@ Cada fatia é um PR próprio, com gates (`pnpm turbo run check-types lint test b
 
 Nota de entrega da L3 (11/12/2026): "Acesso para membros" virou botão e transforma o cartão (mesma mecânica A3); a lista de perfis é o mesmo componente do caminho atleta (`profile-picker.tsx`), com links para `/p/<slug>/admin`, e "Criar perfil" fecha o cartão. A escolha `member` é guardada e lembrada (5.4). "Área do organizador" no rodapé dispara um evento que abre o caminho de membros, rola até o cartão e foca o "← voltar". A lista provisória "Escolha um perfil" abaixo do cartão foi removida. Fica de fora a integração com o item 5 do plano de feedback ("Administração" no cabeçalho público), que não é desta fatia. Sem JavaScript, o cartão traz, em `<noscript>`, a lista de perfis com links para `/p/<slug>/admin` (só o caminho de membros; o do atleta exige JavaScript). O clique no rodapé com tecla modificadora segue a âncora `#cartao`.
 Nota de entrega L5 (exibição): `LandingVideo` e o hook `useReducedMotionAfterMount` (valor real só após a hidratação, sem erro #418) entregues. `landing-fluxo` está no bloco 6.1 e `landing-podio` no cartão 6.2.4; `landing-ao-vivo` não é usado porque a demonstração animada do 6.2.2 basta. O vídeo é complementar e não é `inert` (o botão "Reproduzir" precisa de teclado). Sem a capa `.webp`, o bloco mostra só o texto (no 6.2.4, a demonstração animada do pódio).
+
+Nota de entrega da L6 (12/12/2026): imagem Open Graph da raiz (`app/(landing)/opengraph-image.tsx`, 1200x630, `FallbackCard` de `lib/share-image` com o título "Badminton do sorteio ao pódio", sem dados reais) e `twitter: summary_large_image` na metadata. Desempenho medido (seção 9): LCP e CLS dentro da meta; TBT e JS a mais **fora da meta**, sem ajuste que funcionasse; fica pendente.
 
 A ordem L1 → L2 → L3 entrega primeiro a saída rápida, a parte mais usada. L4 e L5 podem andar em paralelo depois de L1, porque não tocam os mesmos arquivos.
 

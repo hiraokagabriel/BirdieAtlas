@@ -20,6 +20,7 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   alternates: { canonical: '/' },
   openGraph: { type: 'website', locale: 'pt_BR', siteName: 'BirdieAtlas', title: TITLE, description: DESCRIPTION, url: '/' },
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
 }
 
 export default async function LandingPage() {
