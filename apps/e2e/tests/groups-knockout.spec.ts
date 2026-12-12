@@ -283,6 +283,23 @@ test.describe('grupos + eliminatória (API)', () => {
     expect(after[0]).toMatchObject({ status: 'completed', registration1Id: first[0]!.registration1Id, registration2Id: first[0]!.registration2Id })
   })
 
+  test('com um jogo da eliminatória começado, a edição direto na chave mostra as vagas só das partidas livres', async ({ page }) => {
+    const p = await prepareTournament({ athleteCount: 16, drawType: 'group_then_elimination', status: 'in_progress' })
+    const win = [1, 2].map((setNumber) => ({ setNumber, score1: 21, score2: 0 }))
+    for (const m of (await matchesOf(p.draw.id)).filter((x) => x.stage === 'group')) {
+      await api.post(`/draws/matches/${m.id}/result`, { status: 'completed', sets: win.map((x) => (m.registration1Id! < m.registration2Id! ? x : { ...x, score1: 0, score2: 21 })) })
+    }
+    const quarter1 = (await matchesOf(p.draw.id)).find((m) => m.stage === 'knockout' && m.round === 3 && m.position === 1)!
+    await api.post(`/draws/matches/${quarter1.id}/result`, { status: 'completed', sets: win })
+
+    await page.goto(`${PROFILE_PATH}/admin/tournaments/${p.tournament.id}`)
+    await page.getByRole('tab', { name: 'Chaveamento' }).click()
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.getByRole('button', { name: 'Editar vagas na chave' }).click()
+    await expect(page.getByLabel('Partida 2, lado 1')).toBeVisible()
+    await expect(page.getByLabel('Partida 1, lado 1')).toHaveCount(0)
+  })
+
   test('o admin edita as vagas direto na chave, com um prompt para seguir e outro para salvar', async ({ page }) => {
     const p = await prepared()
     const slotsOf = async () => (await matchesOf(p.draw.id)).filter((m) => m.stage === 'knockout' && m.round === 2).sort((a, b) => a.position - b.position)

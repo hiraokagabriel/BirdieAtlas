@@ -212,7 +212,7 @@ export function GroupKnockoutDraw({
             onSelectMatch={onSelectMatch}
             linkAthletes={linkAthletes}
             live={live}
-            {...(editing && canEdit ? {
+            {...(editing && canEditInline ? {
               slotEditor: {
                 firstRound: firstRoundNo,
                 slots: draft,
