@@ -6,7 +6,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
 import { ChoiceGroup } from '@/components/ui/choice-group'
-import { apiFetch } from '@/lib/api'
+import { ApiError, apiFetch } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AlertCircle, AlertTriangle, Check, Loader2 } from 'lucide-react'
@@ -147,7 +147,7 @@ export function MatchResultDialog({
   const isSpecialModeValid = resultType === 'completed' ? !gameValidationError : winner !== null
 
   const { mutate: submitResult, isPending } = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (reseed?: boolean) => {
       const validGames = games
         .map((g, i) => ({ setNumber: i + 1, score1: parseInt(g.score1), score2: parseInt(g.score2) }))
         .filter((g) => !isNaN(g.score1) && !isNaN(g.score2))
@@ -157,11 +157,15 @@ export function MatchResultDialog({
       // A mensagem da API (ex.: TOURNAMENT_LOCKED, 409) é exibida no diálogo
       return apiFetch(`/draws/matches/${match!.id}/result`, {
         method: 'POST',
-        json: { sets: validGames, status: resultType },
+        json: { sets: validGames, status: resultType, ...(reseed ? { reseed: true } : {}) },
       })
     },
     onMutate: () => setSubmitError(null),
-    onError: (err: Error) => setSubmitError(err.message),
+    onError: (err: Error) => {
+      // Correção que muda um classificado de grupo: a API explica e pede a confirmação do ressorteio da eliminatória.
+      if (err instanceof ApiError && err.code === 'GROUPS_RESEED_REQUIRED' && window.confirm(`${err.message}\n\nConfirmar e ressortear?`)) submitResult(true)
+      else setSubmitError(err.message)
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['matches', drawId] })
       queryClient.invalidateQueries({ queryKey: ['results', drawId] })
@@ -173,9 +177,12 @@ export function MatchResultDialog({
   })
 
   const { mutate: cancelResult, isPending: isCancelling } = useMutation({
-    mutationFn: () => apiFetch(`/draws/matches/${match!.id}/result`, { method: 'DELETE' }),
+    mutationFn: (reseed?: boolean) => apiFetch(`/draws/matches/${match!.id}/result${reseed ? '?reseed=true' : ''}`, { method: 'DELETE' }),
     onMutate: () => setSubmitError(null),
-    onError: (err: Error) => setSubmitError(err.message),
+    onError: (err: Error) => {
+      if (err instanceof ApiError && err.code === 'GROUPS_RESEED_REQUIRED' && window.confirm(`${err.message}\n\nConfirmar e ressortear?`)) cancelResult(true)
+      else setSubmitError(err.message)
+    },
     onSuccess: () => {
       // Partidas seguintes podem ter perdido um lado na cascata: recarrega a chave inteira.
       queryClient.invalidateQueries({ queryKey: ['matches', drawId] })
@@ -197,7 +204,7 @@ export function MatchResultDialog({
   function handleSubmit() {
     setSubmitAttempted(true)
     if (!isSpecialModeValid) return
-    submitResult()
+    submitResult(false)
   }
 
   // Sets abertos: os necessários para alguém vencer; outro abre enquanto a partida segue empatada.
@@ -375,7 +382,7 @@ export function MatchResultDialog({
               variant="outline"
               className="border-destructive/40 text-destructive"
               disabled={isPending || isCancelling}
-              onClick={() => { if (window.confirm('Cancelar o resultado desta partida? As partidas seguintes que dependem dele também voltam a pendente.')) cancelResult() }}
+              onClick={() => { if (window.confirm('Cancelar o resultado desta partida? As partidas seguintes que dependem dele também voltam a pendente.')) cancelResult(false) }}
             >
               {isCancelling ? 'Cancelando...' : 'Cancelar resultado'}
             </Button>
