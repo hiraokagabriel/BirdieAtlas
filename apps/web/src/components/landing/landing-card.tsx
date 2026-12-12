@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { AthletePath } from '@/components/landing/athlete-path'
 import { LANDING_CARD_ID } from '@/components/landing/ids'
@@ -9,7 +9,7 @@ import { ROWS, ROW_LINK } from '@/components/public/rows'
 import { PublicGuide } from '@/components/landing/public-guide'
 import { Button } from '@/components/ui/button'
 import { useReducedMotionAfterMount } from '@/hooks/use-reduced-motion-after-mount'
-import { LANDING_CHOICE_KEY, LANDING_OPEN_MEMBER_EVENT, parseLandingChoice, type LandingChoice } from '@/lib/landing'
+import { LANDING_CHOICE_ATTR, LANDING_CHOICE_KEY, LANDING_OPEN_MEMBER_EVENT, parseLandingChoice, reservedCardHeights, type LandingChoice } from '@/lib/landing'
 import { profilePath } from '@/lib/profile'
 import type { Tenant } from '@/lib/public-data'
 import { cn } from '@/lib/utils'
@@ -46,7 +46,7 @@ function writeChoice(choice: LandingChoice | null) {
  * A2: flutuação de 4 px, 6 s por ciclo, desligada com movimento reduzido.
  * A3: troca de estado com saída e entrada de 250 ms e altura animada. A altura é medida com ResizeObserver e
  * animada em `height` por transição CSS. Tudo em CSS, sem Motion (7.3).
- * O servidor sempre renderiza o estado inicial; a escolha guardada só é lida depois da hidratação (5.4).
+ * O servidor sempre renderiza o estado inicial; a escolha guardada é lida depois da hidratação (5.4). Antes disso, um script inline marca o <html> (`LANDING_CHOICE_ATTR`) e o CSS esconde o start e reserva a altura.
  */
 export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | null }) {
   const reduce = useReducedMotionAfterMount()
@@ -67,6 +67,9 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
     if (saved !== 'start') {
       setInstant(true)
       setView(saved)
+    } else {
+      // Sem escolha válida (storage limpo em outra aba, valor inválido): o atributo do <html> não pode manter o start escondido.
+      document.documentElement.removeAttribute(LANDING_CHOICE_ATTR)
     }
   }, [])
 
@@ -93,6 +96,8 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
     pendingFocus.current = view === 'start' ? null : view
     setInstant(false)
     writeChoice(null)
+    // O script do servidor marcou a escolha no <html> (esconde o start até hidratar): sem escolha o start volta a aparecer.
+    document.documentElement.removeAttribute(LANDING_CHOICE_ATTR)
     setAnnounce('')
     setView('start')
   }
@@ -156,6 +161,12 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
     return () => window.clearTimeout(id)
   }, [view, shown, swap])
   const current = swap ? shown : view
+  const reserved = reservedCardHeights(initialTenants?.length ?? 0)
+  const bodyStyle = {
+    height,
+    transition: swap ? `height ${swap}ms ease-in-out` : undefined,
+    ...(reserved && { '--landing-athlete-h': `${reserved.athlete}px`, '--landing-member-h': `${reserved.member}px` }),
+  } as CSSProperties
   const leaving = swap > 0 && shown !== view
   return (
     <>
@@ -166,11 +177,11 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
         </p>
         {/* Margem negativa com preenchimento: o overflow da animação de altura não corta o anel de foco. */}
         <h1 className="mb-6 text-balance text-center text-4xl">Badminton do sorteio ao pódio</h1>
-        <div style={{ height, transition: swap ? `height ${swap}ms ease-in-out` : undefined }} className="-m-1 overflow-hidden p-1">
+        <div style={bodyStyle} className="ba-card-body -m-1 overflow-hidden p-1">
           <div ref={content}>
             <div key={current} className={cn('ba-swap', leaving ? 'ba-swap-out' : entering && 'ba-swap-in')}>
                 {current === 'start' ? (
-                  <div className="space-y-3">
+                  <div data-landing-start className="space-y-3">
                     <Button ref={athleteOpenerRef} type="button" size="lg" className={BIG_BUTTON} onClick={() => open('athlete')}>
                       Sou atleta · quero ver resultados
                     </Button>

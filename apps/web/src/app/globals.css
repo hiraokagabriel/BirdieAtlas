@@ -372,6 +372,12 @@
 .ba-swap { transition: opacity 125ms ease-out, transform 125ms ease-out; }
 .ba-swap-in { animation: ba-swap-in 125ms ease-out; }
 .ba-swap-out { opacity: 0; transform: translateY(-8px); }
+/* Escolha guardada (5.4): o script inline da landing põe `data-landing-choice` no <html> antes da pintura. Até o React
+   restaurar o estado, o start fica invisível (sem sair do fluxo) e o cartão reserva a altura do estado restaurado
+   (estimativa por escolha); depois da hidratação o start desmonta e o `:has` deixa de valer. */
+html[data-landing-choice] [data-landing-start] { visibility: hidden; }
+html[data-landing-choice='athlete'] .ba-card-body:has([data-landing-start]) { min-height: var(--landing-athlete-h, 0px); }
+html[data-landing-choice='member'] .ba-card-body:has([data-landing-start]) { min-height: var(--landing-member-h, 0px); }
 .ba-tick { animation: ba-tick 150ms var(--ease-landing); }
 .ba-hit { animation: ba-hit-in 200ms var(--ease-landing) backwards; animation-delay: calc(var(--i) * 100ms); }
 .ba-slide { transition: transform 400ms var(--ease-landing); }

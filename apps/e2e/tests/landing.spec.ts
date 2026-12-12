@@ -547,3 +547,69 @@ test.describe('guia do modo público', () => {
     await expect(page.getByRole('heading', { name: GUIDE })).toHaveCount(0)
   })
 })
+
+// Escolha lembrada sem flash (docs/PLANO_LANDING.md, 5.4): um script inline marca o <html> antes da pintura e o CSS esconde o start até o React restaurar.
+test.describe('escolha lembrada antes da hidratação', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  const OPENER = 'Sou atleta · quero ver resultados'
+  const delayScripts = (page: Page) =>
+    page.route('**/_next/static/**/*.js', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await route.continue()
+    })
+  const store = async (page: Page, choice: string | null) => {
+    await page.goto('/')
+    await page.evaluate((c) => (c ? localStorage.setItem('birdie_landing_choice', c) : localStorage.removeItem('birdie_landing_choice')), choice)
+  }
+
+  for (const choice of ['athlete', 'member'] as const) {
+    test(`com "${choice}" guardado, o start não aparece nem antes da hidratação e "voltar" o traz de volta`, async ({ page }) => {
+      await store(page, choice)
+      await delayScripts(page)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      // O HTML do servidor ainda tem o start (o JS atrasado não rodou), mas ele está invisível e o <html> traz a escolha.
+      await expect(page.locator('[data-landing-start] button')).toHaveCount(2)
+      await expect(page.locator('html')).toHaveAttribute('data-landing-choice', choice)
+      await expect(page.getByRole('button', { name: OPENER })).toBeHidden()
+      // Depois da hidratação o React restaura o caminho.
+      const back = page.getByRole('button', { name: /voltar/ })
+      await expect(back).toBeVisible()
+      await expect(page.locator('[data-landing-start]')).toHaveCount(0)
+      await back.click()
+      await expect(page.getByRole('button', { name: OPENER })).toBeVisible()
+      await expect(page.locator('html')).not.toHaveAttribute('data-landing-choice')
+      expect(await page.evaluate(() => localStorage.getItem('birdie_landing_choice'))).toBeNull()
+    })
+  }
+
+  test('sem escolha guardada, o start aparece normalmente', async ({ page }) => {
+    await store(page, null)
+    await delayScripts(page)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.locator('html')).not.toHaveAttribute('data-landing-choice')
+    await expect(page.getByRole('button', { name: OPENER })).toBeVisible()
+  })
+
+  test('valor inválido guardado é ignorado', async ({ page }) => {
+    await store(page, 'qualquer')
+    await page.reload()
+    await expect(page.locator('html')).not.toHaveAttribute('data-landing-choice')
+    await expect(page.getByRole('button', { name: OPENER })).toBeVisible()
+  })
+
+  test('atributo sobrando no <html> sem escolha guardada não esconde o start após navegar pelo app', async ({ page }) => {
+    await page.goto(PROFILE_PATH)
+    await page.evaluate(() => {
+      localStorage.removeItem('birdie_landing_choice')
+      document.documentElement.setAttribute('data-landing-choice', 'athlete')
+    })
+    await page.getByRole('link', { name: 'Voltar à página inicial do BirdieAtlas' }).click()
+    await expect(page).toHaveURL(/\/$/)
+    const opener = page.getByRole('button', { name: OPENER })
+    await expect(opener).toBeVisible()
+    await expect(page.locator('html')).not.toHaveAttribute('data-landing-choice')
+    await opener.click()
+    await expect(page.getByRole('button', { name: /voltar/ })).toBeVisible()
+  })
+})
