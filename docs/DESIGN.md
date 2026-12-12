@@ -307,6 +307,8 @@ Colunas por rodada (rótulo em caption maiúscula), confrontos em caixas de 8 px
 
 Exceção: a landing page (`/`) usa animações de entrada e de demonstração feitas só em CSS (sem biblioteca), até 400 ms cada (a flutuação do cartão é contínua e sutil), sempre desligadas com `prefers-reduced-motion`. Nenhuma outra página ganha animação de entrada.
 
+Vídeos da landing (`LandingVideo`): sempre mudos, com `preload="none"`, capa (`poster`), play só enquanto visíveis e botão "Pausar"/"Reproduzir" (alvo de 44 px) sob o quadro. Com movimento reduzido, só a capa e "Reproduzir".
+
 ## Do's and Don'ts
 
 ### Do:
