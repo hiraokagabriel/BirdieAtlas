@@ -406,3 +406,82 @@ test.describe('caminho "Acesso para membros"', () => {
     expect(await page.evaluate(() => localStorage.getItem('birdie_landing_choice'))).toBe('member')
   })
 })
+
+// Guia "Como usar o modo público" (docs/PLANO_LANDING.md, 5.2.1).
+test.describe('guia do modo público', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  const GUIDE = 'Como usar o modo público'
+  const TABS = ['Buscar um atleta', 'Ver a chave e os jogos', 'Acompanhar ao vivo', 'Ranking e pódio']
+  const open = async (page: Page) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Sou atleta · quero ver resultados' }).click()
+  }
+
+  test('ao abrir "Sou atleta" aparece o guia com as quatro abas', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: GUIDE })).toHaveCount(0)
+    await open(page)
+    await expect(page.getByRole('heading', { level: 2, name: GUIDE })).toBeVisible()
+    for (const name of TABS) await expect(page.getByRole('tab', { name, exact: true })).toBeVisible()
+    await expect(page.getByRole('tab', { name: TABS[0], exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByText('Procure pelo nome ou pelo código do atleta')).toBeVisible()
+  })
+
+  test('em desktop as abas trocam por teclado e só o vídeo da aba ativa é requisitado', async ({ page }) => {
+    const covers: string[] = []
+    page.on('request', (r) => {
+      const m = /\/landing\/(publico-[^.]+)\./.exec(r.url())
+      if (m) covers.push(m[1]!)
+    })
+    await mockCovers(page)
+    await open(page)
+    await expect(page.getByLabel('Demonstração: buscar um atleta pelo nome', { exact: true })).toBeVisible()
+    await page.getByRole('tab', { name: TABS[0], exact: true }).focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByRole('tab', { name: TABS[1], exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByText('Abra um torneio para ver a chave')).toBeVisible()
+    await expect(page.getByLabel('Demonstração: abrir a chave e os jogos de um torneio', { exact: true })).toBeVisible()
+    await expect(page.getByRole('tabpanel').locator('video')).toHaveCount(1)
+    expect(new Set(covers)).toEqual(new Set(['publico-busca', 'publico-chave']))
+    await page.keyboard.press('End')
+    await expect(page.getByRole('tab', { name: TABS[3], exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tabpanel').locator('video')).toHaveCount(0)
+    await expect(page.getByRole('tabpanel').getByRole('img', { name: /Exemplo de ranking/ })).toBeVisible()
+  })
+
+  test('em 375 px nenhum vídeo é requisitado e a aba mostra a demonstração animada', async ({ page }) => {
+    const media: string[] = []
+    page.on('request', (r) => /\/landing\/publico-[^/]+\.(webm|mp4|webp)(\?|$)/.test(r.url()) && media.push(r.url()))
+    await mockCovers(page)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await open(page)
+    await expect(page.getByRole('tabpanel').getByRole('img', { name: /Exemplo de busca/ })).toBeVisible()
+    await page.getByRole('tab', { name: TABS[1], exact: true }).click()
+    await expect(page.getByRole('tabpanel').getByRole('img', { name: /Exemplo de chave/ })).toBeVisible()
+    await page.getByRole('tab', { name: TABS[2], exact: true }).click()
+    await expect(page.getByRole('tabpanel').getByRole('img', { name: /Exemplo de placar/ })).toBeVisible()
+    await expect(page.getByRole('tabpanel').locator('video')).toHaveCount(0)
+    expect(media).toEqual([])
+  })
+
+  test('sem os arquivos de vídeo cada aba cai na demonstração animada', async ({ page }) => {
+    await page.route('**/landing/publico-*.webp', (route) => route.abort())
+    await open(page)
+    await expect(page.getByRole('tabpanel').getByRole('img', { name: /Exemplo de busca/ })).toBeVisible()
+    await page.getByRole('tab', { name: TABS[1], exact: true }).click()
+    await expect(page.getByRole('tabpanel').getByRole('img', { name: /Exemplo de chave/ })).toBeVisible()
+    await page.getByRole('tab', { name: TABS[2], exact: true }).click()
+    await expect(page.getByRole('tabpanel').getByRole('img', { name: /Exemplo de placar/ })).toBeVisible()
+    await expect(page.getByRole('tabpanel').locator('video')).toHaveCount(0)
+  })
+
+  test('"← voltar" remove o guia e o estado inicial não o mostra', async ({ page }) => {
+    await open(page)
+    await expect(page.getByRole('heading', { name: GUIDE })).toBeVisible()
+    await page.getByRole('button', { name: /voltar/ }).click()
+    await expect(page.getByRole('heading', { name: GUIDE })).toHaveCount(0)
+    // Acesso para membros não abre o caminho do atleta nem o guia.
+    await page.getByRole('link', { name: 'Acesso para membros BirdieAtlas' }).click()
+    await expect(page.getByRole('heading', { name: GUIDE })).toHaveCount(0)
+  })
+})

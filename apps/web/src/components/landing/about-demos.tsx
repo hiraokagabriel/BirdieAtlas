@@ -185,9 +185,9 @@ export function DemoRanking() {
 // Pódio (imagem pronta para redes sociais), estático.
 // ---------------------------------------------------------------------------
 const PODIUM = [
-  { place: '2º', name: 'Clara Nunes', h: 72, tone: 'bg-medal-silver' },
-  { place: '1º', name: 'Marina Souza', h: 104, tone: 'bg-medal-gold' },
-  { place: '3º', name: 'Paula Reis', h: 52, tone: 'bg-medal-bronze' },
+  { place: '2º', name: 'Clara Nunes', h: 72, tone: 'bg-medal-silver text-medal-silver-foreground' },
+  { place: '1º', name: 'Marina Souza', h: 104, tone: 'bg-medal-gold text-medal-gold-foreground' },
+  { place: '3º', name: 'Paula Reis', h: 52, tone: 'bg-medal-bronze text-medal-bronze-foreground' },
 ]
 
 export function DemoPodium() {
@@ -198,12 +198,56 @@ export function DemoPodium() {
         {PODIUM.map((p) => (
           <div key={p.place} className="flex w-1/3 flex-col items-center gap-1 text-center">
             <span className="text-sm font-medium leading-tight">{p.name}</span>
-            <div className={cn('flex w-full items-start justify-center rounded-t-md pt-2 font-heading text-2xl font-bold text-foreground', p.tone)} style={{ height: p.h }}>
+            <div className={cn('flex w-full items-start justify-center rounded-t-md pt-2 font-heading text-2xl font-bold', p.tone)} style={{ height: p.h }}>
               {p.place}
             </div>
           </div>
         ))}
       </div>
     </DemoFrame>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Guia do modo público (docs/PLANO_LANDING.md, 5.2.1): campo digitando um nome e a lista de resultados aparecendo.
+// ---------------------------------------------------------------------------
+const SEARCH_NAME = 'Marina'
+const SEARCH_HITS = [
+  { name: 'Marina Souza', meta: 'Código 1042 · Clube Pinheiros' },
+  { name: 'Marina Lopes', meta: 'Código 2218 · Clube Ipiranga' },
+]
+
+export function DemoSearch() {
+  const reduce = useReducedMotionAfterMount()
+  const { ref, t } = useVisibleTicker(350, !reduce)
+  // Digita 6 letras, mostra os resultados por ~4 s e recomeça.
+  const step = t % 20
+  const typed = reduce ? SEARCH_NAME : SEARCH_NAME.slice(0, Math.min(step, SEARCH_NAME.length))
+  const showHits = reduce || step > SEARCH_NAME.length
+  return (
+    <div ref={ref}>
+      <DemoFrame label="Exemplo de busca: ao digitar Marina, aparecem os atletas Marina Souza e Marina Lopes.">
+        <div className="flex h-11 items-center rounded-md border border-border bg-background px-3 text-base">
+          {typed || <span className="text-muted-foreground">Nome ou código</span>}
+          {!reduce && typed.length < SEARCH_NAME.length && <span className="ml-px h-5 w-px animate-pulse bg-foreground" />}
+        </div>
+        {/* Altura reservada: os resultados entram sem empurrar o resto. */}
+        <ul className="mt-2 divide-y divide-border rounded-md border border-border" style={{ minHeight: 2 * 56 + 2 }}>
+          {showHits &&
+            SEARCH_HITS.map((h, i) => (
+              <m.li
+                key={h.name}
+                initial={reduce ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, delay: i * 0.1, ease: EASE }}
+                className="px-4 py-2"
+              >
+                <span className="block font-medium">{h.name}</span>
+                <span className="block text-xs text-muted-foreground">{h.meta}</span>
+              </m.li>
+            ))}
+        </ul>
+      </DemoFrame>
+    </div>
   )
 }

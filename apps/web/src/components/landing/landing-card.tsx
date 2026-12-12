@@ -7,6 +7,7 @@ import { AthletePath } from '@/components/landing/athlete-path'
 import { LANDING_CARD_ID } from '@/components/landing/ids'
 import { MemberPath } from '@/components/landing/member-path'
 import { ROWS, ROW_LINK } from '@/components/public/rows'
+import { PublicGuide } from '@/components/landing/public-guide'
 import { Button } from '@/components/ui/button'
 import { LANDING_CHOICE_KEY, LANDING_OPEN_MEMBER_EVENT, parseLandingChoice, type LandingChoice } from '@/lib/landing'
 import { profilePath } from '@/lib/profile'
@@ -129,6 +130,7 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
 
   const swap = reduce || instant ? 0 : SWAP_S
   return (
+    <>
     <m.div
       id={LANDING_CARD_ID}
       initial={{ y: 16 }}
@@ -191,5 +193,12 @@ export function LandingCard({ initialTenants }: { initialTenants: Tenant[] | nul
         </m.div>
       </m.div>
     </m.div>
+    {/* A4: o guia entra com o estado do atleta, fora do cartão; não atrasa a busca nem os perfis. O atraso de uma troca evita o salto enquanto o cartão ainda cresce. */}
+    {view === 'athlete' && (
+      <m.div initial={reduce || instant ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: 'easeOut', delay: swap ? SWAP_S : 0 }} className="mt-8 flex w-full justify-center">
+        <PublicGuide />
+      </m.div>
+    )}
+    </>
   )
 }

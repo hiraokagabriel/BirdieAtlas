@@ -7,6 +7,8 @@
  *
  * Uso: `pnpm landing:videos` na raiz (precisa de `docker compose up -d` e de `ffmpeg` no PATH).
  * `E2E_SKIP_BUILD=1` reaproveita o build do web em `.next-e2e` (como no E2E).
+ * `--only publico-busca,publico-chave` grava só esses cenários (nome completo, ou o sufixo: `fluxo`, `busca`);
+ * os demais arquivos de `apps/web/public/landing/` ficam como estão.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -24,9 +26,12 @@ import {
   createTournament,
   finalizeTournament,
   generateDraw,
+  listMatches,
   playWholeDraw,
   publishDraw,
+  recordResult,
   registerApproved,
+  type LiveMatchView,
   type Athlete,
 } from '../support/factories.js'
 
@@ -48,6 +53,11 @@ const TOTAL_LIMIT_BYTES = 4_000_000
 
 const MEN = ['Rafael Moreira', 'Lucas Andrade', 'Bruno Tavares', 'Diego Ferraz']
 const WOMEN = ['Camila Duarte', 'Helena Prado', 'Marina Lopes', 'Júlia Siqueira']
+// Nomes próprios dos cenários públicos: a busca precisa achar um atleta só.
+const BUSCA = ['Gustavo Brandão', 'Otávio Menezes', 'Caio Albuquerque', 'Renato Figueira']
+const CHAVE_MEN = ['Anderson Pires', 'Eduardo Salles', 'Fábio Teixeira', 'Henrique Barros', 'Igor Camargo', 'Leandro Vidal', 'Murilo Cardoso', 'Nelson Rangel']
+const CHAVE_WOMEN = ['Aline Moura', 'Bianca Freitas', 'Carolina Neves', 'Débora Quintela']
+const AO_VIVO = ['Thiago Bastos', 'Vinícius Cabral', 'Wagner Lacerda', 'Yuri Mendonça']
 
 interface Clip {
   name: string
@@ -210,7 +220,8 @@ async function record(name: string, rawDir: string, scenario: (page: Page, markU
 }
 
 /** Move o cursor até o alvo (visível na gravação) e clica. */
-async function clickWithCursor(page: Page, target: Locator): Promise<void> {
+/** `floating`: o cartão da landing flutua o tempo todo, então o Playwright nunca o vê "estável"; clica sem esperar a estabilidade. */
+async function clickWithCursor(page: Page, target: Locator, floating = false): Promise<void> {
   await expect(target).toBeVisible()
   let box = await target.boundingBox()
   if (!box) throw new Error('Alvo sem caixa de layout.')
@@ -222,7 +233,7 @@ async function clickWithCursor(page: Page, target: Locator): Promise<void> {
     if (!box) throw new Error('Alvo sem caixa de layout.')
   }
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 24 })
-  await target.click()
+  await target.click({ force: floating })
 }
 
 /** Respiro para o espectador ler a tela (só existe na gravação; não é espera de teste). */
@@ -343,6 +354,153 @@ async function podio(page: Page, markUseful: () => void): Promise<void> {
   await settle(page)
 }
 
+// Cenários do modo público (sem admin): o ponto de vista de atleta, pai ou torcedor.
+
+async function publicoBusca(page: Page, markUseful: () => void): Promise<void> {
+  const tournament = await createTournament({
+    name: 'Torneio Relâmpago de Outono',
+    slug: 'relampago-outono',
+    level: 'regional',
+    status: 'in_progress',
+    startDate: '2026-11-14',
+    endDate: '2026-11-15',
+    tenant: TENANT.slug,
+    ...VENUE,
+  })
+  const { draw } = await prepareCategory(tournament.id, 'Simples Masculino', 'MS', await athletes(BUSCA, 'M'))
+  await playWholeDraw(draw.id, 1, TENANT.slug)
+  await finalizeTournament(tournament.id, TENANT.slug)
+  const [target] = BUSCA
+  if (!target) throw new Error('Sem atleta de busca.')
+
+  await page.goto('/')
+  const opener = page.getByRole('button', { name: 'Sou atleta · quero ver resultados' })
+  await expect(opener).toBeVisible()
+  markUseful()
+  await pause(page, 700)
+  await clickWithCursor(page, opener, true)
+  // O perfil padrão da busca é outro; escolhe o perfil da liga.
+  const profileSelect = page.getByLabel('Buscar em')
+  await clickWithCursor(page, profileSelect, true)
+  await profileSelect.selectOption({ label: TENANT.name })
+  const field = page.getByLabel('Buscar atleta ou código')
+  await clickWithCursor(page, field, true)
+  await field.pressSequentially('Gustavo Bran', { delay: 45 })
+  await clickWithCursor(page, page.getByRole('button', { name: 'Buscar', exact: true }), true)
+  const hit = page.getByRole('link', { name: new RegExp(target) })
+  await expect(hit).toBeVisible()
+  await pause(page, 700)
+  await clickWithCursor(page, hit, true)
+  await expect(page.getByRole('heading', { level: 1, name: target })).toBeVisible()
+  await pause(page, 600)
+  await page.evaluate(() => window.scrollBy({ top: 360, behavior: 'smooth' }))
+  await pause(page, 900)
+  await settle(page)
+}
+
+async function publicoChave(page: Page, markUseful: () => void): Promise<void> {
+  const tournament = await createTournament({
+    name: 'Taça Beira-Rio',
+    slug: 'taca-beira-rio',
+    status: 'in_progress',
+    startDate: '2027-03-06',
+    endDate: '2027-03-07',
+    tenant: TENANT.slug,
+    ...VENUE,
+  })
+  const men = await prepareCategory(tournament.id, 'Simples Masculino', 'MS', await athletes(CHAVE_MEN, 'M'))
+  await prepareCategory(tournament.id, 'Simples Feminino', 'WS', await athletes(CHAVE_WOMEN, 'F'))
+  // Agenda de verdade: quadras e horários, e a primeira rodada já com dois resultados.
+  const all = await listMatches(men.draw.id, TENANT.slug)
+  const first = Math.max(...all.map((m) => m.round))
+  const firstRound = all.filter((m) => m.round === first).sort((a, b) => a.position - b.position)
+  for (const [i, match] of firstRound.entries()) {
+    await api.patch(`/draws/matches/${match.id}/schedule`, { scheduledAt: `2027-03-06T${12 + i}:00:00.000Z`, courtNumber: (i % 2) + 1 }, { tenant: TENANT.slug })
+  }
+  for (const match of firstRound.slice(0, 2)) await recordResult(match.id, undefined, 'completed', TENANT.slug)
+
+  await page.goto(PROFILE)
+  const link = page.getByRole('link', { name: /Taça Beira-Rio/ }).first()
+  await expect(link).toBeVisible()
+  markUseful()
+  await pause(page, 600)
+  await clickWithCursor(page, link)
+  await expect(page.getByRole('heading', { level: 1, name: 'Taça Beira-Rio' })).toBeVisible()
+  await pause(page, 500)
+  await clickWithCursor(page, page.getByRole('tab', { name: 'Chaveamento' }))
+  await expect(page.getByRole('region', { name: 'Chave de Simples Masculino' })).toBeVisible()
+  await pause(page, 800)
+  await page.evaluate(() => window.scrollBy({ top: 300, behavior: 'smooth' }))
+  await pause(page, 900)
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
+  await pause(page, 600)
+  await clickWithCursor(page, page.locator('label').filter({ hasText: 'Simples Feminino' }))
+  await expect(page.getByRole('region', { name: 'Chave de Simples Feminino' })).toBeVisible()
+  await pause(page, 700)
+  await clickWithCursor(page, page.getByRole('tab', { name: 'Agenda' }))
+  await expect(page.getByRole('tabpanel', { name: 'Agenda' })).toBeVisible()
+  await pause(page, 800)
+  await page.evaluate(() => window.scrollBy({ top: 320, behavior: 'smooth' }))
+  await pause(page, 900)
+  await settle(page)
+}
+
+async function publicoAoVivo(page: Page, markUseful: () => void): Promise<void> {
+  const tournament = await createTournament({
+    name: 'Copa Horizonte',
+    slug: 'copa-horizonte',
+    status: 'in_progress',
+    startDate: '2027-04-10',
+    endDate: '2027-04-11',
+    tenant: TENANT.slug,
+    ...VENUE,
+  })
+  const { draw } = await prepareCategory(tournament.id, 'Simples Masculino', 'MS', await athletes(AO_VIVO, 'M'))
+  const semi = (await listMatches(draw.id, TENANT.slug)).find((m) => m.round === 2 && m.position === 1)
+  if (!semi) throw new Error('Semifinal 1 não encontrada.')
+  const tenant = { tenant: TENANT.slug }
+
+  // O vídeo mostra só a página pública; o operador age pela API, nos bastidores.
+  await page.goto(`${PROFILE}/t/${tournament.slug}`)
+  const liveNow = page.getByRole('region', { name: 'Ao vivo agora' })
+  await expect(liveNow.getByText('Nenhuma partida ao vivo no momento.')).toBeVisible()
+  markUseful()
+  await pause(page, 1200)
+  let view = await api.post<LiveMatchView>(`/draws/matches/${semi.id}/live/start`, { courtNumber: 1 }, tenant)
+  const card = liveNow.getByRole('article')
+  await expect(card).toBeVisible()
+  await pause(page, 700)
+  for (const side of [1, 1, 2, 1, 2, 2, 1, 1, 2, 1, 1, 2, 1, 1] as const) {
+    view = await api.post<LiveMatchView>(`/draws/matches/${semi.id}/live/point`, { side, version: view.version }, tenant)
+    await pause(page, 280)
+  }
+  const now = view.currentSet
+  if (!now) throw new Error('Partida sem set em andamento.')
+  await expect(card).toHaveAccessibleName(new RegExp(`placar ${now.score1}-${now.score2}`))
+  await settle(page)
+}
+
+const SCENARIOS = [
+  ['landing-fluxo', fluxo],
+  ['landing-podio', podio],
+  ['publico-busca', publicoBusca],
+  ['publico-chave', publicoChave],
+  ['publico-ao-vivo', publicoAoVivo],
+] as const
+
+/** `--only a,b`: aceita o nome completo ou o sufixo depois do primeiro hífen. Sem a opção, grava tudo. */
+function selectScenarios(argv: string[]): (typeof SCENARIOS)[number][] {
+  const at = argv.indexOf('--only')
+  if (at === -1) return [...SCENARIOS]
+  const wanted = (argv[at + 1] ?? '').split(',').map((n) => n.trim()).filter(Boolean)
+  if (wanted.length === 0) fail('--only precisa de nomes, ex.: --only publico-busca,publico-chave')
+  return wanted.map((name) => {
+    const found = SCENARIOS.find(([full]) => full === name || full.slice(full.indexOf('-') + 1) === name)
+    if (!found) fail(`Cenário desconhecido: ${name}. Disponíveis: ${SCENARIOS.map(([n]) => n).join(', ')}`)
+    return found
+  })
+}
+
 // ---------- conversão ----------
 
 const probeSeconds = (file: string): number => {
@@ -396,6 +554,7 @@ async function main(): Promise<void> {
   if (!run('ffmpeg', ['-version']).ok || !run('ffprobe', ['-version']).ok) {
     fail('ffmpeg (e ffprobe) não encontrado no PATH. Instale o ffmpeg e rode de novo; nenhum arquivo foi gerado.')
   }
+  const selected = selectScenarios(process.argv.slice(2))
   assertE2eDatabase()
   console.log(`[landing:videos] banco: ${databaseName()} | API ${API_URL} | web ${WEB_URL}`)
   await assertPortFree(API_PORT)
@@ -411,14 +570,17 @@ async function main(): Promise<void> {
     await globalSetup() // recria o banco do E2E (db:reset + seed) e liga o modo admin
     await createTenant({ name: TENANT.name, slug: TENANT.slug })
     const clips: Clip[] = []
-    for (const [name, scenario] of [['landing-fluxo', fluxo], ['landing-podio', podio]] as const) {
+    for (const [name, scenario] of selected) {
       console.log(`[landing:videos] gravando ${name}`)
       clips.push(await record(name, rawDir, scenario))
     }
     stopAll()
 
     const files = clips.flatMap((clip) => encode(clip, outDir))
-    const total = files.reduce((sum, file) => sum + statSync(file).size, 0)
+    // O total conta também o que já está na pasta e não será sobrescrito (gravação parcial com --only).
+    const replaced = new Set(readdirSync(outDir))
+    const kept = existsSync(OUT_DIR) ? readdirSync(OUT_DIR).filter((f) => !replaced.has(f)) : []
+    const total = [...files, ...kept.map((f) => path.join(OUT_DIR, f))].reduce((sum, file) => sum + statSync(file).size, 0)
     for (const file of files) console.log(`  ${path.basename(file)}: ${(statSync(file).size / 1024).toFixed(0)} KB`)
     console.log(`  total: ${(total / 1024).toFixed(0)} KB`)
     if (total > TOTAL_LIMIT_BYTES) throw new Error('A pasta passou de 4 MB; nada foi copiado. Ajuste os cenários.')
