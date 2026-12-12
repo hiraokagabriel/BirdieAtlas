@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PROFILE_PATH } from '../support/env.js'
 import { expandProfileList } from '../support/landing.js'
-import { STALE_MS } from '../../web/src/lib/landing.js'
 import { createAthlete, createTenant, createTournament, uniqueTag } from '../support/factories.js'
+
+// Mesmo valor de STALE_MS em apps/web/src/lib/landing.ts: o e2e roda em CommonJS e não importa código do web.
+const STALE_MS = 60_000
 
 // Landing page (docs/PLANO_LANDING.md, L1): cartão em "/" e navegação de volta pelo portal público.
 
