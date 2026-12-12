@@ -21,6 +21,7 @@ import { profilePath } from '@/lib/profile'
 import { useProfileSlug } from '@/lib/use-profile-slug'
 import { MatchCard } from './match-card'
 import { BracketMirrorPrint, MIRROR_PRINT_FIRST_ROUND_MATCHES } from './bracket-mirror-print'
+import { SlotEditorCard, type SlotEditor } from './slot-editor-card'
 
 export type BracketTreeProps = {
   matches: readonly BracketMatch[]
@@ -36,6 +37,8 @@ export type BracketTreeProps = {
   live?: ReadonlyMap<string, LiveMatch>
   /** Impressão de uma categoria só: a chave de 64 vagas sai espelhada (final no centro). */
   mirrorPrint?: boolean
+  /** Admin, grupos + eliminatória: troca os cartões da primeira fase por selects de vaga (rascunho até salvar). */
+  slotEditor?: SlotEditor
 }
 
 // Altura mínima de cada célula da primeira fase. As rodadas seguintes dividem a mesma altura total,
@@ -129,6 +132,7 @@ export function BracketTree({
   linkAthletes = false,
   live,
   mirrorPrint = false,
+  slotEditor,
 }: BracketTreeProps) {
   if (allMatches.length === 0) return <EmptyNotice>Chave ainda não sorteada.</EmptyNotice>
 
@@ -174,6 +178,9 @@ export function BracketTree({
                   <li key={match.id} data-bracket-cell="" className={cn('flex flex-1 items-center', CELL_MIN_HEIGHT)}>
                     {/* A célula estica para alinhar com a rodada seguinte; no papel ela pode se partir entre páginas (print.css). */}
                     <div className="my-2 min-w-0 flex-1">
+                      {slotEditor && round === slotEditor.firstRound ? (
+                        <SlotEditorCard match={match} editor={slotEditor} />
+                      ) : (
                       <MatchCard
                         match={match}
                         title={title}
@@ -184,6 +191,7 @@ export function BracketTree({
                         linkAthletes={linkAthletes}
                         live={live?.get(match.id)}
                       />
+                      )}
                     </div>
                     {round > lastRound && <Connector position={match.position} />}
                   </li>

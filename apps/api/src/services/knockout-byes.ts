@@ -5,6 +5,7 @@ import { buildGroupKnockoutDefs, type SlotRef } from '../domain/groups.js'
 import { checkLayout, moveByes, type FirstRoundSources } from '../domain/knockout-byes.js'
 import type { SlotSource } from '../domain/groups.js'
 import { scheduleConflicts, type ScheduleConflict } from '../domain/knockout-conflicts.js'
+import { fillGroupSlots } from './knockout-slots.js'
 import { findOwnerTournament, isTournamentLocked, TOURNAMENT_LOCKED_MESSAGE, type Executor } from './match-result.js'
 
 export const knockoutByesBodySchema = z.object({
@@ -34,7 +35,10 @@ const refused = (status: 404 | 409 | 422, code: string, error: string): Knockout
 
 type Rows = (typeof matches.$inferSelect)[]
 
-/** Chave travada e checagens comuns: grupos + eliminatória gerada e ainda sem vaga preenchida nem resultado. Horário e quadra podem existir. */
+/**
+ * Chave travada e checagens comuns: grupos + eliminatória gerada e nenhuma partida dela começada (em andamento ou com
+ * resultado). Vaga já preenchida pelos grupos, horário e quadra podem existir: a escrita refaz as vagas.
+ */
 async function loadEditable(tx: Executor, drawId: string): Promise<{ error: KnockoutByesOutcome } | { rows: Rows; first: Rows }> {
   const [draw] = await tx.select().from(draws).where(eq(draws.id, drawId)).for('update')
   if (!draw) return { error: refused(404, 'DRAW_NOT_FOUND', 'Draw not found') }
@@ -45,10 +49,12 @@ async function loadEditable(tx: Executor, drawId: string): Promise<{ error: Knoc
 
   const rows = await tx.select().from(matches).where(and(eq(matches.drawId, drawId), eq(matches.stage, 'knockout')))
   if (rows.length === 0) return { error: refused(409, 'KNOCKOUT_NOT_GENERATED', 'A eliminatória ainda não foi gerada.') }
+  // W.O. de chave (lado único, sem resultado) não conta; W.O. lançado como resultado tem os dois lados.
   const started = rows.some((m) =>
-    m.registration1Id !== null || m.registration2Id !== null || (m.status !== 'pending' && m.status !== 'walkover'))
+    m.status === 'in_progress' || m.status === 'completed' || m.status === 'retired' ||
+    (m.status === 'walkover' && m.registration1Id !== null && m.registration2Id !== null))
   if (started) {
-    return { error: refused(409, 'KNOCKOUT_STARTED', 'A eliminatória já tem vaga preenchida ou resultado. Só dá para mudar a chave antes de os grupos terminarem.') }
+    return { error: refused(409, 'KNOCKOUT_STARTED', 'A eliminatória já tem partida em andamento ou com resultado. Só dá para mudar a chave antes de qualquer jogo dela começar.') }
   }
   const maxRound = Math.max(...rows.map((m) => m.round))
   return { rows, first: rows.filter((m) => m.round === maxRound) }
@@ -76,6 +82,13 @@ async function writeLayout(tx: Executor, drawId: string, rows: Rows, matchesSour
     await tx.update(matches)
       .set({ slot1Source: def.slot1Source, slot2Source: def.slot2Source, status: def.status, updatedAt: now, ...clear })
       .where(eq(matches.id, row.id))
+  }
+  // Vagas já preenchidas seguem a ordem antiga: esvazia e preenche de novo os grupos já terminados.
+  if (rows.some((m) => m.registration1Id !== null || m.registration2Id !== null)) {
+    await tx.update(matches).set({ registration1Id: null, registration2Id: null, updatedAt: now })
+      .where(and(eq(matches.drawId, drawId), eq(matches.stage, 'knockout')))
+    const groupKeys = new Set(matchesSources.flatMap((m) => [m.slot1?.groupKey, m.slot2?.groupKey]).filter((g): g is string => !!g))
+    for (const key of groupKeys) await fillGroupSlots(tx, drawId, key)
   }
   const sameGroupFirstRound = matchesSources.filter((m) => m.slot1 && m.slot2 && m.slot1.groupKey === m.slot2.groupKey).length
   const byePositions = matchesSources.filter((m) => (m.slot1 === null) !== (m.slot2 === null)).map((m) => m.position).sort((a, b) => a - b)
