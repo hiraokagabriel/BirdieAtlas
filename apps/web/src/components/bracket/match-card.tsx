@@ -29,6 +29,7 @@ const CHIP_STYLES: Record<StatusChip['key'], string> = {
   done: 'text-foreground',
   walkover: 'text-warning',
   retired: 'text-destructive',
+  cancelled: 'text-destructive',
   bye: 'text-muted-foreground',
 }
 
@@ -39,6 +40,7 @@ const DOT_STYLES: Record<StatusChip['key'], string> = {
   done: 'bg-foreground/60',
   walkover: 'bg-warning',
   retired: 'bg-destructive',
+  cancelled: 'bg-destructive',
   bye: 'bg-muted-foreground/50',
 }
 
@@ -159,7 +161,7 @@ export function MatchCard({ match, title, maxRound, entries, sets, onSelect, lin
   const chip = statusChip(match, bye)
   const when = formatMatchTime(match.scheduledAt)
   const court = match.courtNumber != null ? `Quadra ${match.courtNumber}` : null
-  const info = [court, when].filter(Boolean).join(' · ')
+  const info = match.status === 'cancelled' && match.cancelReason ? match.cancelReason : [court, when].filter(Boolean).join(' · ')
   const baseLabel = matchAriaLabel(title, match.position, slot1, slot2, winner, bye)
   const liveScore = live ? formatLiveScore(live) : ''
   const label = live ? `${baseLabel}, ao vivo${liveScore ? `, placar ${liveScore}` : ''}` : baseLabel

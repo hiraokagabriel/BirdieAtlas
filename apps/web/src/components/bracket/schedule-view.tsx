@@ -33,6 +33,7 @@ const statusLabel: Record<string, { label: string; dot: string }> = {
   completed: { label: 'Encerrada', dot: 'bg-info' },
   walkover: { label: 'W.O.', dot: 'bg-muted-foreground' },
   retired: { label: 'Ret.', dot: 'bg-destructive' },
+  cancelled: { label: 'Cancelada', dot: 'bg-destructive' },
 }
 
 type Category = { id: string; name: string; discipline: string }

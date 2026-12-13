@@ -9,6 +9,7 @@ import { ChoiceGroup } from '@/components/ui/choice-group'
 import { ApiError, apiFetch } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { AlertCircle, AlertTriangle, Check, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ResultHistory } from './result-history'
@@ -31,6 +32,7 @@ type Match = {
   status: string
   registration1Id: string | null
   registration2Id: string | null
+  cancelReason?: string | null
 }
 
 type Props = {
@@ -193,7 +195,37 @@ export function MatchResultDialog({
     },
   })
 
+  // Cancelar o jogo (com motivo). Com resultado ou com mudança de classificados de grupo, a API pede confirmação antes.
+  const [showCancel, setShowCancel] = useState(false)
+  const [reason, setReason] = useState('')
+  const { mutate: cancelGame, isPending: isCancellingGame } = useMutation({
+    mutationFn: (flags: { confirmResult?: boolean; reseed?: boolean }) =>
+      apiFetch(`/draws/matches/${match!.id}/cancel`, { method: 'POST', json: { reason: reason.trim(), ...flags } }),
+    onMutate: () => setSubmitError(null),
+    onError: (err: Error, flags) => {
+      if (err instanceof ApiError && err.code === 'CANCEL_RESULT_CONFIRM_REQUIRED' && window.confirm(`${err.message}`)) cancelGame({ ...flags, confirmResult: true })
+      else if (err instanceof ApiError && err.code === 'GROUPS_RESEED_REQUIRED' && window.confirm(`${err.message}\n\nConfirmar e ressortear?`)) cancelGame({ ...flags, reseed: true })
+      else setSubmitError(err.message)
+    },
+    onSuccess: refreshAfterCancelChange,
+  })
+  const { mutate: reopenGame, isPending: isReopening } = useMutation({
+    mutationFn: () => apiFetch(`/draws/matches/${match!.id}/reopen`, { method: 'POST' }),
+    onMutate: () => setSubmitError(null),
+    onError: (err: Error) => setSubmitError(err.message),
+    onSuccess: refreshAfterCancelChange,
+  })
+  function refreshAfterCancelChange() {
+    queryClient.invalidateQueries({ queryKey: ['matches', drawId] })
+    queryClient.invalidateQueries({ queryKey: ['results', drawId] })
+    queryClient.invalidateQueries({ queryKey: ['all-draws-status'] })
+    if (match) queryClient.invalidateQueries({ queryKey: ['result-history', match.id] })
+    handleClose()
+  }
+
   function handleClose() {
+    setShowCancel(false)
+    setReason('')
     setGames(emptyGames(totalSets))
     setResultType('completed')
     setSubmitAttempted(false)
@@ -366,6 +398,33 @@ export function MatchResultDialog({
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             {submitError}
           </p>
+        )}
+
+        {match?.status === 'cancelled' ? (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+            <p><strong className="font-semibold">Jogo cancelado.</strong> Motivo: {match.cancelReason || 'não informado'}. Reabra o jogo para lançar resultado.</p>
+            <Button type="button" variant="outline" size="sm" disabled={isReopening} onClick={() => reopenGame()}>
+              {isReopening ? 'Reabrindo...' : 'Reabrir jogo'}
+            </Button>
+          </div>
+        ) : match && (
+          showCancel ? (
+            <div className="space-y-2 rounded-md border border-destructive/40 p-3">
+              <Label htmlFor="cancel-reason" className="text-sm font-medium">Motivo do cancelamento</Label>
+              <Input id="cancel-reason" value={reason} maxLength={300} placeholder="Ex.: chuva, quadra interditada" onChange={(e) => setReason(e.target.value)} />
+              <p className="text-xs text-muted-foreground">
+                O jogo sai da agenda e da classificação, e ninguém avança na chave. {isEdit ? 'Como já tem resultado, o placar será apagado e o que dependia do vencedor volta a pendente (você confirma antes). ' : ''}Dá para reabrir depois.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={reason.trim().length < 3 || isCancellingGame} onClick={() => cancelGame({})}>
+                  {isCancellingGame ? 'Cancelando...' : 'Cancelar jogo'}
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => { setShowCancel(false); setReason('') }}>Voltar</Button>
+              </div>
+            </div>
+          ) : (
+            <div><Button type="button" size="sm" variant="outline" onClick={() => setShowCancel(true)}>Cancelar jogo…</Button></div>
+          )
         )}
 
         {/* Também em partida sem resultado: ela pode ter perdido um em cascata. */}

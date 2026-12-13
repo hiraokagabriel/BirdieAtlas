@@ -641,7 +641,7 @@ export async function tournamentsRoutes(app: FastifyInstance) {
       if (!drawList.length) { incomplete.push(`${cat.name}: chave nao gerada`); continue }
       const allMatches = await db.select().from(matches).where(eq(matches.drawId, drawList[0].id))
       // O reset da grande final só existe se quem veio dos perdedores vencer: vazio, não é pendência.
-      const pending = allMatches.filter((m) => !['completed', 'walkover', 'retired'].includes(m.status) && !(m.stage === 'grand_final_reset' && m.registration1Id === null))
+      const pending = allMatches.filter((m) => !['completed', 'walkover', 'retired', 'cancelled'].includes(m.status) && !(m.stage === 'grand_final_reset' && m.registration1Id === null))
       if (pending.length > 0) incomplete.push(`${cat.name}: ${pending.length} partida(s) pendente(s)`)
       else if (!isDrawFinished(cat.drawType, allMatches, drawList[0].config)) {
         incomplete.push(`${cat.name}: ${cat.drawType === 'swiss' ? 'faltam rodadas do suíço' : cat.drawType === 'double_elimination' ? 'a grande final ainda não foi jogada' : 'eliminatória ainda não gerada'}`)

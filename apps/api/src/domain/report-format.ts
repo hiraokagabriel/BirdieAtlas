@@ -13,6 +13,7 @@ export const MATCH_STATUS_LABELS = {
   completed: 'Concluída',
   walkover: 'W.O.',
   retired: 'Desistência',
+  cancelled: 'Cancelada',
 } as const
 
 export const GENDER_LABELS = { M: 'Masculino', F: 'Feminino' } as const

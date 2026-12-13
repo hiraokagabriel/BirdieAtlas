@@ -343,7 +343,8 @@ export function buildGroupKnockoutDefs(
 const FINISHED = ['completed', 'walkover', 'retired']
 
 export function isPending(m: { status: string; registration1Id: string | null; registration2Id: string | null }): boolean {
-  return !FINISHED.includes(m.status) && m.registration1Id !== null && m.registration2Id !== null
+  // Partida cancelada não se joga: não segura o fim do grupo (a classificação usa só o que foi jogado).
+  return !FINISHED.includes(m.status) && m.status !== 'cancelled' && m.registration1Id !== null && m.registration2Id !== null
 }
 
 /** A chave está pronta para encerrar? Grupos + eliminatória exige a eliminatória criada e toda jogada. */

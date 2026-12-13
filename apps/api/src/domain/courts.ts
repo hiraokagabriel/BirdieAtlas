@@ -6,7 +6,7 @@
 // - Quadra sugerida ao chamar: entre as livres permitidas para a categoria, a livre há mais tempo
 //   (nunca usada vem antes; empate pelo menor número).
 
-export type CourtMatchStatus = 'pending' | 'in_progress' | 'completed' | 'walkover' | 'retired'
+export type CourtMatchStatus = 'pending' | 'in_progress' | 'completed' | 'walkover' | 'retired' | 'cancelled'
 
 export interface CourtMatch {
   id: string

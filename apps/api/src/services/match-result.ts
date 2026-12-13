@@ -104,6 +104,10 @@ export async function saveMatchResult(
   const [match] = await ex.select().from(matches).where(eq(matches.id, matchId)).for('update')
   if (!match) return { ok: false, status: 404, error: 'Match not found' }
 
+  if (match.status === 'cancelled' && body) {
+    return { ok: false, status: 409, error: 'Esta partida está cancelada. Reabra o jogo para lançar o resultado.', code: 'MATCH_CANCELLED' }
+  }
+
   // Vaga de outra categoria ainda sem colocado: a partida só joga quando o adversário existir.
   const sides = [match.registration1Id, match.registration2Id].filter((id): id is string => id !== null)
   if ((await openQualifierSlotIds(ex, sides)).size > 0) {
