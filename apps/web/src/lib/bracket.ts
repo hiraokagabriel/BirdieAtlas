@@ -16,6 +16,8 @@ export type BracketMatch = {
   /** Grupos + eliminatória: letra do grupo e fase ('group' | 'knockout'). */
   groupKey?: string | null
   stage?: string | null
+  /** Partida cancelada (status 'cancelled'): motivo informado pelo admin. */
+  cancelReason?: string | null
   /** Eliminatória de grupos: de onde vem a vaga enquanto o lado está vazio (colocação e letra do grupo). */
   slot1Source?: SlotSource | null
   slot2Source?: SlotSource | null
@@ -42,7 +44,7 @@ export type BracketEntry = {
 
 export type SetScore = { matchId: string; setNumber: number; score1: number; score2: number }
 
-export type MatchStatus = 'pending' | 'in_progress' | 'completed' | 'walkover' | 'retired'
+export type MatchStatus = 'pending' | 'in_progress' | 'completed' | 'walkover' | 'retired' | 'cancelled'
 
 /** Estados em que a partida já tem resultado definitivo. */
 const FINISHED_STATUSES: readonly string[] = ['completed', 'walkover', 'retired']
@@ -173,7 +175,7 @@ export function isSourceBye(match: BracketMatch): boolean {
   return match.status === 'walkover' && !match.registration1Id && !match.registration2Id && !!match.slot1Source !== !!match.slot2Source
 }
 
-export type StatusChip = { key: 'scheduled' | 'waiting' | 'live' | 'done' | 'walkover' | 'retired' | 'bye'; label: string }
+export type StatusChip = { key: 'scheduled' | 'waiting' | 'live' | 'done' | 'walkover' | 'retired' | 'cancelled' | 'bye'; label: string }
 
 /** Rótulo do status da partida. `agendada` vale para partida pendente com quadra ou horário. */
 export function statusChip(match: BracketMatch, bye: boolean): StatusChip {
@@ -187,6 +189,8 @@ export function statusChip(match: BracketMatch, bye: boolean): StatusChip {
       return { key: 'walkover', label: 'W.O.' }
     case 'retired':
       return { key: 'retired', label: 'Desistência' }
+    case 'cancelled':
+      return { key: 'cancelled', label: 'Cancelado' }
     default:
       return match.scheduledAt || match.courtNumber != null
         ? { key: 'scheduled', label: 'Agendada' }

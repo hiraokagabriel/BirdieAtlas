@@ -11,7 +11,7 @@
 
 import { parseTimeOfDay } from '@birdie-atlas/validators'
 
-export type ScheduleMatchStatus = 'pending' | 'in_progress' | 'completed' | 'walkover' | 'retired'
+export type ScheduleMatchStatus = 'pending' | 'in_progress' | 'completed' | 'walkover' | 'retired' | 'cancelled'
 
 export interface ScheduleMatch {
   id: string

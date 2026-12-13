@@ -28,6 +28,7 @@ import { selectOpenQualifierSlots } from '../db/qualifier-slots.js'
 import { syncQualifierSlots } from '../services/qualifier-slots.js'
 import { checkCall } from '../domain/courts.js'
 import { getLiveMatchView, liveBus } from '../services/live-match.js'
+import { cancelMatch, reopenMatch } from '../services/match-cancel.js'
 
 const upsertMatchResultSchema = z.object({
   sets: z.array(z.object({ setNumber: z.number(), score1: z.number(), score2: z.number() })),
@@ -425,7 +426,7 @@ export async function drawsRoutes(app: FastifyInstance) {
     if (progress.generated >= total) {
       return { status: 409, body: { error: 'Todas as rodadas já foram geradas.', code: 'SWISS_ROUNDS_COMPLETE' } }
     }
-    const pending = drawMatches.filter((m) => !['completed', 'walkover', 'retired'].includes(m.status) && m.registration1Id && m.registration2Id)
+    const pending = drawMatches.filter((m) => !['completed', 'walkover', 'retired', 'cancelled'].includes(m.status) && m.registration1Id && m.registration2Id)
     if (pending.length > 0) {
       return { status: 409, body: {
         error: `Ainda há ${pending.length} partida(s) da rodada ${progress.generated} sem resultado.`,
@@ -555,6 +556,30 @@ export async function drawsRoutes(app: FastifyInstance) {
       for (const resetId of saved.resetMatchIds) liveBus.publish(saved.tournamentId, { type: 'match-ended', matchId: resetId, reason: 'cancelled' })
     }
     return { match: saved.match, resetMatchIds: saved.resetMatchIds }
+  })
+
+  // Cancela a partida com motivo (não decide a chave: ninguém avança). Com resultado, exige confirmar e desfaz como a correção.
+  app.post('/draws/matches/:matchId/cancel', async (request, reply) => {
+    const { matchId } = matchIdParams.parse(request.params)
+    const body = z.object({
+      reason: z.string().trim().min(3, 'Informe o motivo do cancelamento.').max(300),
+      confirmResult: z.boolean().optional(),
+      reseed: z.boolean().optional(),
+    }).parse(request.body)
+    const done = await db.transaction((tx) => cancelMatch(tx, matchId, body))
+    if (!done.ok) return reply.status(done.status).send({ error: done.error, ...(done.code ? { code: done.code } : {}) })
+    if (done.tournamentId) {
+      for (const id of [matchId, ...done.resetMatchIds]) liveBus.publish(done.tournamentId, { type: 'match-ended', matchId: id, reason: 'cancelled' })
+    }
+    return { match: done.match, resetMatchIds: done.resetMatchIds }
+  })
+
+  // Reabre uma partida cancelada: volta a pendente e o motivo some.
+  app.post('/draws/matches/:matchId/reopen', async (request, reply) => {
+    const { matchId } = matchIdParams.parse(request.params)
+    const done = await db.transaction((tx) => reopenMatch(tx, matchId))
+    if (!done.ok) return reply.status(done.status).send({ error: done.error, ...(done.code ? { code: done.code } : {}) })
+    return { match: done.match }
   })
 
   // Histórico de gravações do resultado (admin, ADMIN_ONLY_READS), da mais recente para a mais antiga.

@@ -45,7 +45,7 @@ export const drawTypeEnum = pgEnum('draw_type', [
 ])
 
 export const matchStatusEnum = pgEnum('match_status', [
-  'pending', 'in_progress', 'completed', 'walkover', 'retired',
+  'pending', 'in_progress', 'completed', 'walkover', 'retired', 'cancelled',
 ])
 
 export const tournamentStatusEnum = pgEnum('tournament_status', [
@@ -328,6 +328,8 @@ export const matches = pgTable('matches', {
   registration2Id: text('registration2_id').references(() => tournamentRegistrations.id),
   nextMatchId: text('next_match_id'),
   status: matchStatusEnum('status').notNull().default('pending'),
+  // Partida cancelada (status 'cancelled'): motivo informado pelo admin; nulo nas demais.
+  cancelReason: text('cancel_reason'),
   scheduledAt: timestamp('scheduled_at'),
   courtNumber: integer('court_number'),
   // Quadra prevista pela agenda automática (estimativa); `court_number` só vem quando a mesa chama a partida.
