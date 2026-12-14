@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
 import { api, apiCall } from '../support/api.js'
 import { API_URL, PROFILE_PATH } from '../support/env.js'
@@ -478,5 +479,54 @@ test.describe('compartilhar', () => {
     expect(pdf.startsWith('%PDF-1.4')).toBe(true)
     expect(pdf).toContain('/MediaBox [0 0 405 720]')
     expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true)
+  })
+
+  test('o PDF dos pódios usa a cor e o logo do torneio', async ({ page, request }) => {
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+    // Logo de verdade: PNG vermelho gerado pelo navegador, o mesmo formato que o recortador envia.
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 200
+      canvas.height = 200
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#ff0000'
+      ctx.fillRect(0, 0, 200, 200)
+      return canvas.toDataURL('image/png').split(',')[1]!
+    })
+    const logo = await apiCall<{ id: string }>('POST', '/images', { mime: 'image/png', data: png, width: 200, height: 200 })
+    expect(logo.status).toBe(201)
+    const put = (branding: unknown) => apiCall('PUT', `/tournaments/${prepared.tournament.id}`, { branding })
+    expect((await put({ light: { primary: '#0044cc' }, dark: { primary: '#9cc0ff' }, logoImageId: logo.body.id })).status).toBe(200)
+    try {
+      // O cache de 20 s das leituras públicas é limpo por qualquer escrita, então o PDF já sai com a identidade nova.
+      const res = await request.get(`${PROFILE_PATH}/t/${prepared.tournament.slug}/podios-pdf`)
+      expect(res.status()).toBe(200)
+      const body = await res.body()
+      const m = /\/Width (\d+) \/Height (\d+) [^>]*>> \/Length (\d+) >>\nstream\n/.exec(body.toString('latin1'))
+      expect(m).not.toBeNull()
+      const [width, length] = [Number(m![1]), Number(m![3])]
+      const start = m!.index + m![0].length
+      const rows = inflateSync(body.subarray(start, start + length))
+      // Todas as linhas usam o filtro Up (2): o pixel vale a soma dos bytes da coluna, de cima até a linha.
+      const pixel = (x: number, y: number) => {
+        const stride = width * 3 + 1
+        return [0, 1, 2].map((c) => {
+          let v = 0
+          for (let row = 0; row <= y; row++) v = (v + rows[row * stride + 1 + x * 3 + c]!) & 255
+          return v
+        })
+      }
+      // Canto de cima: a cor principal (#0044cc = 0, 68, 204), o início do degradê.
+      const corner = pixel(2, 2)
+      expect(Math.abs(corner[0]! - 0)).toBeLessThan(12)
+      expect(Math.abs(corner[1]! - 68)).toBeLessThan(12)
+      expect(Math.abs(corner[2]! - 204)).toBeLessThan(12)
+      // Onde ficaria a marca BirdieAtlas, o logo vermelho.
+      const mark = pixel(80, 130)
+      expect(mark[0]).toBeGreaterThan(200)
+      expect(mark[1]).toBeLessThan(60)
+    } finally {
+      await put(null)
+    }
   })
 })

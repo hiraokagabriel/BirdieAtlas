@@ -1,4 +1,4 @@
-import { TOURNAMENT_LEVEL_LABELS, TOURNAMENT_LEVELS } from '@birdie-atlas/validators'
+import { TOURNAMENT_LEVEL_LABELS, TOURNAMENT_LEVELS, type TournamentBranding } from '@birdie-atlas/validators'
 import { summarizeAthlete, type HistoryEntryLike, type RankingPositionLike } from './athlete-stats'
 import { formatDateRange, initials } from './format'
 import { disciplineLabel } from './labels'
@@ -26,6 +26,7 @@ export interface TournamentCardInput {
     endDate: string
     city: string | null
     state: string | null
+    branding?: TournamentBranding | null
   }
   categories: readonly { id: string; name: string }[]
   stats: { totalCategories: number; totalAthletes: number; totalMatches: number; completedMatches: number }
@@ -54,6 +55,8 @@ export interface TournamentCardModel {
   completed: boolean
   statusLabel: string
   podium: PodiumCategory[]
+  /** Identidade visual do torneio (cores e logo); `null` = visual padrão do BirdieAtlas. */
+  branding: TournamentBranding | null
   stats: { categories: number; athletes: number; matches: number }
 }
 
@@ -107,6 +110,7 @@ export function buildTournamentCard(input: TournamentCardInput): TournamentCardM
     completed,
     statusLabel: STATUS_LABELS[tournament.status] ?? '',
     podium,
+    branding: tournament.branding ?? null,
     stats: { categories: stats.totalCategories, athletes: stats.totalAthletes, matches: stats.totalMatches },
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandCss, brandTokens, contrast, ensureContrast, mix, primaryProblem, textOn } from './branding'
+import { brandCss, brandTokens, contrast, ensureContrast, mix, primaryProblem, shareTheme, textOn } from './branding'
 
 describe('contrast', () => {
   it('preto sobre branco é 21:1 e cor igual é 1:1', () => {
@@ -60,5 +60,34 @@ describe('brandCss: entrada hostil', () => {
     const css = brandCss('a"]{x:y}/*', { light: { primary: 'red;}body{display:none' }, dark: { primary: '#ffffff' } })
     expect(css).not.toContain('display:none')
     expect(css).toContain('[data-brand="axy"]')
+  })
+})
+
+describe('shareTheme', () => {
+  const branding = (primary: string) => ({ light: { primary }, dark: { primary: '#9cc0ff' }, logoImageId: null })
+
+  it('sem identidade devolve null (visual padrão)', () => {
+    expect(shareTheme(null)).toBeNull()
+    expect(shareTheme(undefined)).toBeNull()
+  })
+
+  it('usa a cor do tema claro e mantém o texto legível nas duas pontas do degradê', () => {
+    for (const primary of ['#0044cc', '#2f6f4c', '#b00020', '#6b4e00', '#7a3e9d']) {
+      const t = shareTheme(branding(primary))!
+      expect(t.from).toBe(primary)
+      expect(t.accent).toBe(primary)
+      expect(contrast(t.fg, t.from)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t.fg, t.to)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t.soft, t.from)).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('o degradê escurece com texto branco e clareia com texto preto', () => {
+    const dark = shareTheme(branding('#0044cc'))!
+    expect(dark.fg).toBe('#ffffff')
+    expect(contrast(dark.to, '#000000')).toBeLessThan(contrast(dark.from, '#000000'))
+    const light = shareTheme(branding('#d9a400'))!
+    expect(light.fg).toBe('#000000')
+    expect(contrast(light.to, '#ffffff')).toBeLessThan(contrast(light.from, '#ffffff'))
   })
 })

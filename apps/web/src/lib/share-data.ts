@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import type { TournamentBranding } from '@birdie-atlas/validators'
 import { unstable_rethrow } from 'next/navigation'
 import { ApiError, PUBLIC_REVALIDATE_S, apiFetch } from '@/lib/api'
 import { fetchAthleteProfile } from '@/lib/public-athlete'
@@ -40,6 +41,7 @@ interface TournamentDto {
   endDate: string
   city: string | null
   state: string | null
+  branding?: TournamentBranding | null
 }
 
 interface PublicSummaryDto {

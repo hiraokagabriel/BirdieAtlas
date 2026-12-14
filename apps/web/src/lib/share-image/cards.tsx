@@ -12,6 +12,7 @@ import {
   type TournamentCardModel,
 } from '@/lib/share-cards'
 import type { ShareImageFormat } from '@/lib/share'
+import type { ShareTheme } from '@/lib/branding'
 import { BRAND, FONT_FAMILY, MEDALS } from './brand'
 
 // Layouts das imagens de compartilhamento. O Satori só entende flexbox: todo contêiner com mais de um
@@ -37,18 +38,18 @@ export function titleFontSize(text: string, sizes: { large: number; medium: numb
   return sizes.small
 }
 
-function Brand({ size = 30 }: { size?: number }): ReactElement {
+function Brand({ size = 30, core = BRAND.green }: { size?: number; core?: string }): ReactElement {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
       <div style={{ display: 'flex', width: size, height: size, borderRadius: size, background: BRAND.yellow, alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ display: 'flex', width: size * 0.4, height: size * 0.4, borderRadius: size, background: BRAND.green }} />
+        <div style={{ display: 'flex', width: size * 0.4, height: size * 0.4, borderRadius: size, background: core }} />
       </div>
       <div style={{ display: 'flex', fontSize: size, fontWeight: 700, letterSpacing: 5 }}>BIRDIEATLAS</div>
     </div>
   )
 }
 
-function Pill({ text, light = false, size = 26 }: { text: string; light?: boolean; size?: number }): ReactElement {
+function Pill({ text, light = false, size = 26, colors }: { text: string; light?: boolean; size?: number; colors?: { bg: string; fg: string } }): ReactElement {
   return (
     <div
       style={{
@@ -60,8 +61,8 @@ function Pill({ text, light = false, size = 26 }: { text: string; light?: boolea
         fontWeight: 700,
         letterSpacing: 2,
         textTransform: 'uppercase',
-        background: light ? 'rgba(255,255,255,0.14)' : BRAND.yellow,
-        color: light ? BRAND.paper : BRAND.yellowInk,
+        background: colors?.bg ?? (light ? 'rgba(255,255,255,0.14)' : BRAND.yellow),
+        color: colors?.fg ?? (light ? BRAND.paper : BRAND.yellowInk),
       }}
     >
       {text}
@@ -92,8 +93,8 @@ function Medal({ place, size }: { place: number; size: number }): ReactElement {
   )
 }
 
-function Footer({ host }: { host: string }): ReactElement {
-  return <div style={{ display: 'flex', fontSize: 24, letterSpacing: 2, color: BRAND.greenSoft }}>{host}</div>
+function Footer({ host, color = BRAND.greenSoft }: { host: string; color?: string }): ReactElement {
+  return <div style={{ display: 'flex', fontSize: 24, letterSpacing: 2, color }}>{host}</div>
 }
 
 // ---------------------------------------------------------------------------
@@ -249,33 +250,43 @@ function PodiumsBlock({ category }: { category: PodiumCategory }): ReactElement 
   )
 }
 
-export function PodiumsCard({ model, host, page }: { model: TournamentCardModel; host: string; page?: PodiumPage }): ReactElement {
+/** Logo do torneio no lugar da marca BirdieAtlas. `src` é um data URL; a altura é fixa e a largura segue a proporção. */
+function TournamentLogo({ src, height }: { src: string; height: number }): ReactElement {
+  // eslint-disable-next-line @next/next/no-img-element -- o Satori só desenha <img>; next/image não existe aqui.
+  return <img src={src} height={height} style={{ height, maxWidth: 520, objectFit: 'contain', objectPosition: 'left' }} alt="" />
+}
+
+export function PodiumsCard({ model, host, page, theme, logo }: { model: TournamentCardModel; host: string; page?: PodiumPage; theme?: ShareTheme | null; logo?: string | null }): ReactElement {
   const L = PODIUMS_LAYOUT
   // Com `page` (PDF 9:16), mostra só as linhas dessa página; as seguintes levam um cabeçalho reduzido.
   const rows = page ? page.rows : podiumRows(model.podium)
   const hidden = page ? 0 : model.podium.length - rows.reduce((sum, row) => sum + row.categories.length, 0)
   const compact = page !== undefined && page.index > 0
   const title = titleFontSize(model.name, { large: 84, medium: 68, small: 54 })
+  // Com a identidade do torneio: fundo, texto e destaques vêm da cor dela; sem ela, o verde da marca.
+  const soft = theme?.soft ?? BRAND.greenSoft
+  const rootStyle: CSSProperties = theme ? { ...ROOT, color: theme.fg, background: `linear-gradient(135deg, ${theme.from} 0%, ${theme.to} 100%)` } : ROOT
+  const mark = (size: number, logoHeight: number) => (logo ? <TournamentLogo src={logo} height={logoHeight} /> : <Brand size={size} {...(theme ? { core: theme.accent } : {})} />)
   return (
-    <div style={{ ...ROOT, flexDirection: 'column', padding: L.padding, gap: L.gap }}>
+    <div style={{ ...rootStyle, flexDirection: 'column', padding: L.padding, gap: L.gap }}>
       {compact ? (
         <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, height: PODIUM_PAGE.continuationHeader, justifyContent: 'space-between' }}>
-          <Brand size={30} />
+          {mark(30, 56)}
           <div style={{ ...ELLIPSIS, fontSize: 48, fontWeight: 700, textTransform: 'uppercase' }}>{model.name}</div>
         </div>
       ) : (
       <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, height: L.header, justifyContent: 'space-between' }}>
-        <Brand size={34} />
-        {model.levelLabel && <Pill text={model.levelLabel} size={28} />}
+        {mark(34, 84)}
+        {model.levelLabel && <Pill text={model.levelLabel} size={28} {...(theme ? { colors: { bg: 'rgba(255,255,255,0.2)', fg: theme.fg } } : {})} />}
         <div style={{ display: 'flex', fontSize: title, fontWeight: 700, lineHeight: 0.98, textTransform: 'uppercase', lineClamp: 2 }}>{model.name}</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 34, color: BRAND.greenSoft }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 34, color: soft }}>
           <div style={{ display: 'flex' }}>{model.dateRange}</div>
           {model.place && <div style={{ display: 'flex' }}>{model.place}</div>}
         </div>
       </div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: L.panelPadding, borderRadius: 32, background: BRAND.paper, color: BRAND.ink }}>
-        <div style={{ display: 'flex', flexShrink: 0, height: L.panelTitle, fontSize: 40, fontWeight: 700, letterSpacing: 4, color: BRAND.green }}>{page && page.count > 1 ? `PÓDIOS · ${page.index + 1}/${page.count}` : 'PÓDIOS'}</div>
+        <div style={{ display: 'flex', flexShrink: 0, height: L.panelTitle, fontSize: 40, fontWeight: 700, letterSpacing: 4, color: theme?.accent ?? BRAND.green }}>{page && page.count > 1 ? `PÓDIOS · ${page.index + 1}/${page.count}` : 'PÓDIOS'}</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: L.rowGap }}>
           {rows.map((row, i) => (
             <div key={i} style={{ display: 'flex', gap: L.columnGap, height: row.height }}>
@@ -293,8 +304,8 @@ export function PodiumsCard({ model, host, page }: { model: TournamentCardModel;
         </div>
       </div>
       <div style={{ display: 'flex', flexShrink: 0, height: L.footer, alignItems: 'center', justifyContent: 'space-between' }}>
-        <Footer host={host} />
-        <div style={{ display: 'flex', fontSize: 24, letterSpacing: 2, color: BRAND.greenSoft }}>
+        <Footer host={host} color={soft} />
+        <div style={{ display: 'flex', fontSize: 24, letterSpacing: 2, color: soft }}>
           {page && page.count > 1 ? `página ${page.index + 1} de ${page.count}` : `${model.podium.length} ${model.podium.length === 1 ? 'categoria' : 'categorias'}`}
         </div>
       </div>

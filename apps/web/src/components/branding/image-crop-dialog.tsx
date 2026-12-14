@@ -6,7 +6,7 @@ import { IMAGE_MAX_BYTES } from '@birdie-atlas/validators'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
-import { baseScale, clampOffset, cropRect, cropToWebp, zoomAround, type CroppedImage, type CropView } from '@/lib/image-crop'
+import { baseScale, clampOffset, cropRect, cropToPng, zoomAround, type CroppedImage, type CropView } from '@/lib/image-crop'
 
 export type CropAspect = { label: string; value: number }
 
@@ -24,7 +24,7 @@ const VIEW_WIDTH = 280
 const STEP = 12
 
 /**
- * Escolhe uma imagem, recorta (arrastar, setas do teclado e zoom) e entrega em WebP já comprimido.
+ * Escolhe uma imagem, recorta (arrastar, setas do teclado e zoom) e entrega em PNG já reduzido.
  * Tudo no navegador: nada é enviado antes de confirmar.
  */
 export function ImageCropDialog({ open, onClose, title, aspects, maxSide, onDone }: Props) {
@@ -100,7 +100,7 @@ export function ImageCropDialog({ open, onClose, title, aspects, maxSide, onDone
     setBusy(true)
     setError(null)
     try {
-      const out = await cropToWebp(bitmap, cropRect(view), maxSide, IMAGE_MAX_BYTES)
+      const out = await cropToPng(bitmap, cropRect(view), maxSide, IMAGE_MAX_BYTES)
       if (!out) {
         setError('Não foi possível comprimir a imagem. Tente uma imagem menor ou outro navegador.')
         return
