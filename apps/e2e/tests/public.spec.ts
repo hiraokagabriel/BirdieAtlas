@@ -1,6 +1,5 @@
 import { inflateSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
-import { decodePng } from '../../web/src/lib/pdf-images.js'
 import { api, apiCall } from '../support/api.js'
 import { API_URL, PROFILE_PATH } from '../support/env.js'
 import {
@@ -531,11 +530,22 @@ test.describe('compartilhar', () => {
       const img = await request.get(`${PROFILE_PATH}/t/${prepared.tournament.slug}/share-image?format=podiums`)
       expect(img.status()).toBe(200)
       expect(img.headers()['content-type']).toContain('image/png')
-      const decoded = decodePng(await img.body())
-      const at = (x: number, y: number) => [0, 1, 2].map((c) => decoded.data[(y * decoded.width + x) * 3 + c]!)
-      const [r, g, b] = at(2, 2)
+      // O navegador decodifica o PNG e lê os pixels pelo canvas.
+      const pixels = await page.evaluate(async (b64) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+        const canvas = document.createElement('canvas')
+        canvas.width = bitmap.width
+        canvas.height = bitmap.height
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(bitmap, 0, 0)
+        const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3)
+        return { width: bitmap.width, corner: at(2, 2), logo: at(80, 130) }
+      }, (await img.body()).toString('base64'))
+      expect(pixels.width).toBe(1080)
+      const [r, g, b] = pixels.corner
       expect([Math.abs(r! - 0), Math.abs(g! - 68), Math.abs(b! - 204)].every((d) => d < 12)).toBe(true)
-      const logoPx = at(80, 130)
+      const logoPx = pixels.logo
       expect(logoPx[0]).toBeGreaterThan(200)
       expect(logoPx[1]).toBeLessThan(60)
     } finally {
