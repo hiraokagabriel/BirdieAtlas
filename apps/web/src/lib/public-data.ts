@@ -35,9 +35,12 @@ export const loadTournaments = cache((tenant: string) =>
   }),
 )
 
-/** Partidas em quadra de um torneio, no momento da requisição (a home não usa o stream). */
-export const loadLiveMatches = cache((tenant: string, tournamentId: string) =>
-  safe(() => apiFetch<LiveMatch[]>(`/tournaments/${tournamentId}/live/matches`, { tenant })),
+/**
+ * Partidas em quadra de um torneio (a home não usa o stream). Com `revalidate`, a resposta vem do cache da Vercel e é
+ * renovada em segundo plano: a home não espera a API acordar. Sem ele, sempre a do momento.
+ */
+export const loadLiveMatches = cache((tenant: string, tournamentId: string, revalidate?: number) =>
+  safe(() => apiFetch<LiveMatch[]>(`/tournaments/${tournamentId}/live/matches`, { tenant, ...(revalidate !== undefined && { revalidate }) })),
 )
 
 export interface PublicClub {
@@ -134,7 +137,7 @@ function toBoardEntry(e: EntryDto): BoardEntry {
 }
 
 async function loadBoardsUncached(tenantSlug: string, pageSize: number): Promise<RankingBoard[]> {
-  const tenants = [await apiFetch<TenantDto>(`/tenants/by-slug/${encodeURIComponent(tenantSlug)}`)]
+  const tenants = [await apiFetch<TenantDto>(`/tenants/by-slug/${encodeURIComponent(tenantSlug)}`, { revalidate: PUBLIC_REVALIDATE_S })]
   const perTenant = await Promise.all(
     tenants.map(async (tenant) => {
       // Com tenantSlug a API devolve só rankings ativos e públicos.
@@ -177,13 +180,14 @@ export const TYPE_LABEL: Record<Tenant['type'], string> = {
   private: 'Privado',
 }
 
-/** Perfis publicados (até 100), um fetch por requisição: a raiz usa na lista e no cartão da landing. */
-export const loadTenantList = cache(() => safe(async () => (await apiFetch<Paginated<Tenant>>('/tenants?pageSize=100')).data))
+/** Perfis publicados (até 100), em cache por alguns segundos: a raiz usa na lista e no cartão da landing. */
+export const loadTenantList = cache(() => safe(async () => (await apiFetch<Paginated<Tenant>>('/tenants?pageSize=100', { revalidate: PUBLIC_REVALIDATE_S })).data))
 
 /** Perfil por slug; `null` quando não existe (404). Qualquer outra falha sobe para o error boundary. */
 export const loadTenant = cache(async (slug: string): Promise<Tenant | null> => {
   try {
-    return await apiFetch<Tenant>(`/tenants/by-slug/${encodeURIComponent(slug)}`)
+    // Está no layout de toda página pública: sem cache, cada página esperaria a API (e ela, acordar) antes de mostrar qualquer coisa.
+    return await apiFetch<Tenant>(`/tenants/by-slug/${encodeURIComponent(slug)}`, { revalidate: PUBLIC_REVALIDATE_S })
   } catch (err) {
     if (err instanceof ApiError && (err.status === 404 || err.status === 400)) return null
     throw err

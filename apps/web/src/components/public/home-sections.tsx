@@ -10,6 +10,7 @@ import { matchesQuery } from '@/lib/search'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { LiveScoreGrid } from '@/components/live/live-score-grid'
+import { WakingNotice } from './waking-notice'
 import { EmptyNotice, ErrorNotice } from './notices'
 import { RankingTabs } from './ranking-tabs'
 import { ROWS, ROW_LINK } from './rows'
@@ -20,6 +21,8 @@ const TOURNAMENT_LIMIT = 6
 /** Quantos torneios em andamento e partidas por torneio a home mostra em "Ao vivo agora". */
 const LIVE_TOURNAMENT_LIMIT = 2
 const LIVE_MATCH_LIMIT = 4
+/** Placar da home com até 10 s de idade (a página do torneio atualiza em tempo real); em cache, a home não espera a API. */
+const LIVE_REVALIDATE_S = 10
 /** Mesmo mínimo que a API exige em `GET /athletes/search`. */
 export const SEARCH_MIN_LENGTH = 2
 const SEARCH_RESULT_LIMIT = 8
@@ -73,6 +76,7 @@ export function LiveSkeleton() {
     <section aria-label="Ao vivo agora" className="space-y-3">
       <div className="h-8 w-48 motion-safe:animate-pulse rounded-sm bg-muted" />
       <RowsSkeleton count={2} rowClass="h-20" />
+      <WakingNotice />
     </section>
   )
 }
@@ -154,7 +158,7 @@ function LiveMatchRow({ match: m }: { match: LiveMatch }) {
 export async function LiveNowHome({ perfil }: { perfil: string }) {
   const tournaments = await loadTournaments(perfil)
   const running = tournaments.ok ? tournaments.data.filter((t) => t.status === 'in_progress') : []
-  const loaded = await Promise.all(running.map(async (t) => ({ tournament: t, live: await loadLiveMatches(t.tenantSlug ?? perfil, t.id) })))
+  const loaded = await Promise.all(running.map(async (t) => ({ tournament: t, live: await loadLiveMatches(t.tenantSlug ?? perfil, t.id, LIVE_REVALIDATE_S) })))
   const boards = selectLiveBoards(loaded, LIVE_TOURNAMENT_LIMIT)
   return (
     <Section id="live-title" anchor="ao-vivo" title="Ao vivo agora">

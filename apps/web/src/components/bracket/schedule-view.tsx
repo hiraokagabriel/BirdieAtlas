@@ -144,18 +144,31 @@ function ScheduleViewInner({ tournamentId, categories, readonly = false, default
     // As categorias chegam depois do torneio: sem elas na chave, abrir a aba cedo demais deixava a lista vazia para sempre.
     queryKey: ['schedule-all', tournamentId, categories.map((c) => c.id)],
     queryFn: async () => {
-      const results: { category: Category; matches: Match[]; registrations: Registration[] }[] = []
-      for (const cat of categories) {
-        const drawList = await apiFetch<{ id: string }[]>(`/tournaments/categories/${cat.id}/draws`)
-        if (!drawList.length) continue
-        const draw = drawList[0]
-        const [matchList, regList] = await Promise.all([
-          apiFetch<Match[]>(`/draws/${draw.id}/matches`),
-          apiFetch<Registration[]>(`/tournaments/categories/${cat.id}/registrations`),
-        ])
-        results.push({ category: cat, matches: matchList.map((m) => ({ ...m, drawId: draw.id })), registrations: regList })
+      type Loaded = { category: Category; matches: Match[]; registrations: Registration[] }
+      if (readonly) {
+        // Público: as chaves publicadas do torneio todo numa chamada só (em cache na API). Antes eram 3 chamadas por categoria,
+        // uma categoria de cada vez: um torneio de 31 categorias levava mais de 20 s e gastava um terço do limite de leituras por minuto.
+        const brackets = await apiFetch<{ category: { id: string }; draw: { id: string }; matches: Match[]; registrations: Registration[] }[]>(`/tournaments/${tournamentId}/brackets`)
+        const byCategory = new Map(brackets.map((b) => [b.category.id, b]))
+        return categories.flatMap((category): Loaded[] => {
+          const b = byCategory.get(category.id)
+          return b ? [{ category, matches: b.matches.map((m) => ({ ...m, drawId: b.draw.id })), registrations: b.registrations }] : []
+        })
       }
-      return results
+      // Admin vê também chave não publicada, então busca por categoria, mas todas ao mesmo tempo.
+      const loaded = await Promise.all(
+        categories.map(async (cat): Promise<Loaded | null> => {
+          const drawList = await apiFetch<{ id: string }[]>(`/tournaments/categories/${cat.id}/draws`)
+          const draw = drawList[0]
+          if (!draw) return null
+          const [matchList, regList] = await Promise.all([
+            apiFetch<Match[]>(`/draws/${draw.id}/matches`),
+            apiFetch<Registration[]>(`/tournaments/categories/${cat.id}/registrations`),
+          ])
+          return { category: cat, matches: matchList.map((m) => ({ ...m, drawId: draw.id })), registrations: regList }
+        }),
+      )
+      return loaded.filter((l): l is Loaded => l !== null)
     },
   })
 
