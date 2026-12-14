@@ -1,5 +1,6 @@
 import { inflateSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
+import { decodePng } from '../../web/src/lib/pdf-images.js'
 import { api, apiCall } from '../support/api.js'
 import { API_URL, PROFILE_PATH } from '../support/env.js'
 import {
@@ -481,7 +482,7 @@ test.describe('compartilhar', () => {
     expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true)
   })
 
-  test('o PDF dos pódios usa a cor e o logo do torneio', async ({ page, request }) => {
+  test('o PDF e a imagem de pódios usam a cor e o logo do torneio', async ({ page, request }) => {
     await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     // Logo de verdade: PNG vermelho gerado pelo navegador, o mesmo formato que o recortador envia.
     const png = await page.evaluate(() => {
@@ -525,6 +526,18 @@ test.describe('compartilhar', () => {
       const mark = pixel(80, 130)
       expect(mark[0]).toBeGreaterThan(200)
       expect(mark[1]).toBeLessThan(60)
+
+      // A imagem de pódios em PNG tem a mesma identidade: cor no canto e logo no lugar da marca.
+      const img = await request.get(`${PROFILE_PATH}/t/${prepared.tournament.slug}/share-image?format=podiums`)
+      expect(img.status()).toBe(200)
+      expect(img.headers()['content-type']).toContain('image/png')
+      const decoded = decodePng(await img.body())
+      const at = (x: number, y: number) => [0, 1, 2].map((c) => decoded.data[(y * decoded.width + x) * 3 + c]!)
+      const [r, g, b] = at(2, 2)
+      expect([Math.abs(r! - 0), Math.abs(g! - 68), Math.abs(b! - 204)].every((d) => d < 12)).toBe(true)
+      const logoPx = at(80, 130)
+      expect(logoPx[0]).toBeGreaterThan(200)
+      expect(logoPx[1]).toBeLessThan(60)
     } finally {
       await put(null)
     }

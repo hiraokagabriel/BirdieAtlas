@@ -1,7 +1,9 @@
 import { parseShareFormat } from '@/lib/share'
 import { loadTournamentShare } from '@/lib/share-data'
 import { PODIUMS_LAYOUT, podiumsImageHeight } from '@/lib/share-cards'
+import { shareTheme } from '@/lib/branding'
 import { PodiumsCard, TournamentCard } from '@/lib/share-image/cards'
+import { loadShareLogo } from '@/lib/share-image/logo'
 import { renderShareImage } from '@/lib/share-image/respond'
 
 // Imagem de compartilhamento do torneio: 1200x630 (padrão), `?format=portrait` (1080x1350, pódio) ou
@@ -14,11 +16,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ perf
   const format = requested === 'podiums' ? 'portrait' : parseShareFormat(requested)
   const load = await loadTournamentShare(perfil, slug)
   const podiums = requested === 'podiums' && load.status === 'ok' && load.card.podium.length > 0 ? load.card.podium : null
+  // Identidade do torneio só na imagem de pódios: cor do tema claro e logo no lugar da marca.
+  const theme = podiums && load.status === 'ok' ? shareTheme(load.card.branding) : null
+  const logo = podiums && load.status === 'ok' ? await loadShareLogo(load.card.branding?.logoImageId) : null
   return renderShareImage({
     load,
     format,
     size: podiums ? { width: PODIUMS_LAYOUT.width, height: podiumsImageHeight(podiums) } : undefined,
-    render: (card, host) => (podiums ? <PodiumsCard model={card} host={host} /> : <TournamentCard model={card} format={format} host={host} />),
+    render: (card, host) => (podiums ? <PodiumsCard model={card} host={host} theme={theme} logo={logo} /> : <TournamentCard model={card} format={format} host={host} />),
     notFoundHeadline: 'Torneio não encontrado',
     download: query.has('download')
       ? {
