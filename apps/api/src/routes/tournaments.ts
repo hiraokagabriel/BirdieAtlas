@@ -4,7 +4,7 @@ import { loadCourtsState } from '../services/courts.js'
 import { holdsCourt } from '../domain/courts.js'
 import {
   tournaments, tournamentCategories, tournamentRegistrations,
-  draws, matches, matchResults, athletes, tenants, pairs,
+  draws, matches, matchResults, athletes, tenants, pairs, images,
 } from '../db/schema.js'
 import { eq, ne, and, or, sql, inArray, isNull, isNotNull, asc, desc, count, getTableColumns } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
@@ -26,6 +26,7 @@ import {
   qualifierSlotsSchema,
   type ScoringRule,
   courtCountSchema, categoryCourtsSchema,
+  tournamentBrandingSchema,
 } from '@birdie-atlas/validators'
 import { isCompleteCategoryOrder } from '../domain/bracket-order.js'
 import { categoryChangeBlock, qualifierDemandOf } from '../domain/category-config.js'
@@ -43,6 +44,7 @@ import { isTournamentLocked, TOURNAMENT_LOCKED_MESSAGE } from '../services/match
 import { isDrawFinished } from '../domain/groups.js'
 import { recalculateParentRankings, revokeTournamentPoints } from '../services/ranking-engine.js'
 import { requestTenantId } from '../middleware/tenant-scope.js'
+import { imagesRoutes } from './images.js'
 
 const listTournamentsQuerySchema = paginationQuerySchema
   .extend({
@@ -72,6 +74,8 @@ const createTournamentSchema = z.object({
   courtCount: courtCountSchema.optional(),
   /** Oculto do portal público (só o admin vê). */
   hidden: z.boolean().optional(),
+  /** Identidade visual (cores claro/escuro e logo); nulo volta ao visual padrão. */
+  branding: tournamentBrandingSchema.nullable().optional(),
 })
 
 const categoryFieldsSchema = z.object({
@@ -103,6 +107,7 @@ function categoryColumns<T extends { scoring?: ScoringRule | undefined }>({ scor
 }
 
 export async function tournamentsRoutes(app: FastifyInstance) {
+  await app.register(imagesRoutes)
   // Lista paginada do tenant padrão. `public=true` esconde rascunhos (portal público); `status` filtra por situação.
   app.get('/tournaments', async (request) => {
     const query = listTournamentsQuerySchema.parse(request.query)
@@ -513,6 +518,14 @@ export async function tournamentsRoutes(app: FastifyInstance) {
   app.put('/tournaments/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const body = createTournamentSchema.partial().parse(request.body)
+    // O logo precisa existir (e ser do mesmo perfil): senão a tela mostraria uma imagem quebrada.
+    const logoImageId = body.branding?.logoImageId
+    if (logoImageId) {
+      const [image] = await db.select({ tenantId: images.tenantId }).from(images).where(eq(images.id, logoImageId))
+      if (!image || image.tenantId !== requestTenantId(request)) {
+        return reply.status(422).send({ error: 'A imagem do logo não existe. Envie o logo de novo.', code: 'IMAGE_NOT_FOUND' })
+      }
+    }
     // Oficial -> amistoso depois de distribuir pontos deixaria os rankings com pontos de um torneio que não pontua.
     if (body.kind === 'friendly') {
       const [current] = await db.select({ pointsAwarded: tournaments.pointsAwarded }).from(tournaments).where(and(eq(tournaments.id, id), isNull(tournaments.deletedAt)))

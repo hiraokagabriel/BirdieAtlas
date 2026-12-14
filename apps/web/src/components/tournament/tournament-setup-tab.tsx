@@ -5,13 +5,14 @@ import { useProfileSlug } from '@/lib/use-profile-slug'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { TOURNAMENT_LEVELS, TOURNAMENT_LEVEL_LABELS as LEVEL_LABELS, type TournamentLevel } from '@birdie-atlas/validators'
+import { TOURNAMENT_LEVELS, TOURNAMENT_LEVEL_LABELS as LEVEL_LABELS, type TournamentBranding, type TournamentLevel } from '@birdie-atlas/validators'
 import { isFeminineDiscipline, maxQualifierSlotsFor, scoringLabel, type CategoryDrawConfig, type RoundScoring } from '@birdie-atlas/validators'
 import { apiFetch } from '@/lib/api'
 import { Save, Plus, Check, AlertTriangle, Pencil, Trash2 } from 'lucide-react'
 import { Field, FIELD_CONTROL_CLASS } from '@/components/ui/field'
 import { Button } from '@/components/ui/button'
 import { TiebreakDialog, usesTiebreak } from './tiebreak-dialog'
+import { BrandingCard } from '@/components/branding/branding-card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   CategoryFormFields, DISCIPLINE_LABELS, DRAW_TYPE_LABELS, emptyCategoryForm, fromCategory, toCategoryBody,
@@ -24,6 +25,7 @@ type Tournament = {
   location: string | null; tenantId: string; pointsAwarded: boolean; kind?: 'official' | 'friendly'
   registrationDeadline?: string | null
   courtCount?: number | null
+  branding?: TournamentBranding | null
 }
 type Category = {
   id: string; name: string; discipline: string; maxEntries: number | null; seedCount: number; drawType?: string
@@ -241,6 +243,10 @@ export function TournamentSetupTab({ tournament, categories, onRefresh }: Props)
         <TiebreakDialog open={tiebreakOpen} onClose={() => setTiebreakOpen(false)} tournamentId={tournament.id} categories={categories} onApplied={onRefresh} />
         <DeleteCategoryDialog category={deleting} onClose={() => setDeleting(null)} onDeleted={() => { setDeleting(null); onRefresh() }} />
       </section>
+
+      <div className="border-t border-border" />
+
+      <BrandingCard tournamentId={tournament.id} branding={tournament.branding} onSaved={onRefresh} />
 
       <div className="border-t border-border" />
 

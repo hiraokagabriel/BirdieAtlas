@@ -11,10 +11,11 @@ import {
   uniqueIndex,
   index,
   check,
+  customType,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
-import type { AutoScheduleBody, CategoryDrawConfig, RoundScoring } from '@birdie-atlas/validators'
+import type { AutoScheduleBody, CategoryDrawConfig, RoundScoring, TournamentBranding } from '@birdie-atlas/validators'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -213,11 +214,28 @@ export const tournaments = pgTable('tournaments', {
   hidden: boolean('hidden').notNull().default(false),
   // Parâmetros da última agenda automática aplicada, reutilizados ao agendar vagas preenchidas da eliminatória.
   lastScheduleParams: jsonb('last_schedule_params').$type<Omit<AutoScheduleBody, 'dryRun' | 'reschedule'>>(),
+  // Identidade visual do campeonato (cores claro/escuro e logo). Nulo: visual padrão do BirdieAtlas.
+  branding: jsonb('branding').$type<TournamentBranding>(),
   ...softDelete,
   ...timestamps,
 }, (table) => [
   uniqueIndex('tournaments_tenant_slug_unique').on(table.tenantId, table.slug).where(notDeleted),
 ])
+
+// ---------------------------------------------------------------------------
+// Imagens enviadas (logos), já comprimidas no navegador. Poucas e pequenas: ficam no próprio Postgres.
+// ---------------------------------------------------------------------------
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
+
+export const images = pgTable('images', {
+  id: id(),
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  mime: text('mime').notNull(),
+  bytes: bytea('bytes').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
 
 // ---------------------------------------------------------------------------
 // Pontos de restauração: retrato do torneio (categorias, inscrições, chaves, partidas e resultados) para voltar
