@@ -213,6 +213,7 @@ Depois do plano: `finalPlacement` gravado no encerramento (PR #18) e lint do web
 | PDF dos pódios em páginas 9:16 (tela de celular), com botão de baixar no compartilhamento | ✅ |
 | PDF dos pódios com a identidade visual do torneio (cor do tema claro e logo; o logo agora é gravado em PNG) | ✅ |
 | Imagem de pódios em PNG com a identidade visual e o logo do torneio | ✅ |
+| Cartões 1200x630 e story do torneio com a identidade visual e o logo | ✅ |
 | Corrigir resultado de grupo depois de a eliminatória estar preenchida; se muda um classificado, pede confirmação e ressorteia a eliminatória (`GROUPS_RESEED_REQUIRED`, `reseed: true`) | ✅ |
 
 ## Phase 7 — Admin

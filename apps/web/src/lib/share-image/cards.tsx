@@ -139,13 +139,22 @@ function StatsBlock({ model, big }: { model: TournamentCardModel; big: number })
   )
 }
 
-export function TournamentCard({ model, format, host }: { model: TournamentCardModel; format: ShareImageFormat; host: string }): ReactElement {
+/** Logo do torneio no lugar da marca BirdieAtlas. `src` é um data URL; a altura é fixa e a largura segue a proporção. */
+function TournamentLogo({ src, height }: { src: string; height: number }): ReactElement {
+  // eslint-disable-next-line @next/next/no-img-element -- o Satori só desenha <img>; next/image não existe aqui.
+  return <img src={src} height={height} style={{ height, maxWidth: 520, objectFit: 'contain', objectPosition: 'left' }} alt="" />
+}
+
+export function TournamentCard({ model, format, host, theme, logo }: { model: TournamentCardModel; format: ShareImageFormat; host: string; theme?: ShareTheme | null; logo?: string | null }): ReactElement {
   const portrait = format === 'portrait'
   const limit = PODIUM_CATEGORY_LIMIT[format]
   const shown = model.podium.slice(0, limit)
   const hidden = model.podium.length - shown.length
   const title = titleFontSize(model.name, portrait ? { large: 104, medium: 84, small: 66 } : { large: 88, medium: 68, small: 54 })
   const hasPodium = model.completed && shown.length > 0
+  // Com a identidade do torneio: fundo, texto e destaques vêm da cor dela e o logo ocupa o lugar da marca; sem ela, o verde da marca.
+  const soft = theme?.soft ?? BRAND.greenSoft
+  const rootStyle: CSSProperties = theme ? { ...ROOT, color: theme.fg, background: `linear-gradient(135deg, ${theme.from} 0%, ${theme.to} 100%)` } : ROOT
 
   const panel = (
     <div
@@ -161,7 +170,7 @@ export function TournamentCard({ model, format, host }: { model: TournamentCardM
         color: BRAND.ink,
       }}
     >
-      <div style={{ display: 'flex', flexShrink: 0, fontSize: portrait ? 40 : 32, fontWeight: 700, letterSpacing: 4, color: BRAND.green }}>
+      <div style={{ display: 'flex', flexShrink: 0, fontSize: portrait ? 40 : 32, fontWeight: 700, letterSpacing: 4, color: theme?.accent ?? BRAND.green }}>
         {hasPodium ? 'PÓDIO' : 'O TORNEIO'}
       </div>
       {hasPodium ? (
@@ -188,21 +197,21 @@ export function TournamentCard({ model, format, host }: { model: TournamentCardM
 
   const info = (
     <div style={{ display: 'flex', flexDirection: 'column', ...(portrait ? {} : { flex: 1 }), minWidth: 0, justifyContent: 'space-between', gap: portrait ? 22 : 0 }}>
-      <Brand size={portrait ? 34 : 30} />
+      {logo ? <TournamentLogo src={logo} height={portrait ? 96 : 80} /> : <Brand size={portrait ? 34 : 30} {...(theme ? { core: theme.accent } : {})} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: portrait ? 26 : 20, marginTop: portrait ? 0 : 24 }}>
-        {model.levelLabel && <Pill text={model.levelLabel} size={portrait ? 30 : 26} />}
+        {model.levelLabel && <Pill text={model.levelLabel} size={portrait ? 30 : 26} {...(theme ? { colors: { bg: 'rgba(255,255,255,0.2)', fg: theme.fg } } : {})} />}
         <div style={{ display: 'flex', fontSize: title, fontWeight: 700, lineHeight: 0.98, textTransform: 'uppercase', lineClamp: 3 }}>{model.name}</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: portrait ? 38 : 32, color: BRAND.greenSoft }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: portrait ? 38 : 32, color: soft }}>
           <div style={{ display: 'flex' }}>{model.dateRange}</div>
           {model.place && <div style={{ display: 'flex' }}>{model.place}</div>}
         </div>
       </div>
-      {model.statusLabel ? <Pill text={model.statusLabel} light size={portrait ? 26 : 22} /> : <Footer host={host} />}
+      {model.statusLabel ? <Pill text={model.statusLabel} light size={portrait ? 26 : 22} {...(theme ? { colors: { bg: 'rgba(255,255,255,0.2)', fg: theme.fg } } : {})} /> : <Footer host={host} color={soft} />}
     </div>
   )
 
   return (
-    <div style={{ ...ROOT, flexDirection: portrait ? 'column' : 'row', padding: portrait ? 64 : 56, gap: portrait ? 28 : 48 }}>
+    <div style={{ ...rootStyle, flexDirection: portrait ? 'column' : 'row', padding: portrait ? 64 : 56, gap: portrait ? 28 : 48 }}>
       {info}
       {panel}
     </div>
@@ -248,12 +257,6 @@ function PodiumsBlock({ category }: { category: PodiumCategory }): ReactElement 
       ))}
     </div>
   )
-}
-
-/** Logo do torneio no lugar da marca BirdieAtlas. `src` é um data URL; a altura é fixa e a largura segue a proporção. */
-function TournamentLogo({ src, height }: { src: string; height: number }): ReactElement {
-  // eslint-disable-next-line @next/next/no-img-element -- o Satori só desenha <img>; next/image não existe aqui.
-  return <img src={src} height={height} style={{ height, maxWidth: 520, objectFit: 'contain', objectPosition: 'left' }} alt="" />
 }
 
 export function PodiumsCard({ model, host, page, theme, logo }: { model: TournamentCardModel; host: string; page?: PodiumPage; theme?: ShareTheme | null; logo?: string | null }): ReactElement {
