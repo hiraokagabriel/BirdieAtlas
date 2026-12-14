@@ -81,7 +81,7 @@ test.describe('identidade visual (interface)', () => {
     expect(primary).toBe('#0044cc')
   })
 
-  test('o admin envia o logo pelo recorte: vira WebP comprimido e aparece na página pública', async ({ page }) => {
+  test('o admin envia o logo pelo recorte: vira PNG reduzido e aparece na página pública', async ({ page }) => {
     const t = await createTournament({ status: 'in_progress', name: `Logo UI ${uniqueTag()}` })
     // PNG 1x1 transparente.
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
@@ -99,7 +99,7 @@ test.describe('identidade visual (interface)', () => {
 
     const saved = await api.get<{ tournament: { branding: { logoImageId: string } } }>(`/tournaments/${t.id}/public-summary`)
     const served = await fetch(`${API_URL}/images/${saved.tournament.branding.logoImageId}`)
-    expect(served.headers.get('content-type')).toBe('image/webp')
+    expect(served.headers.get('content-type')).toBe('image/png')
     await page.goto(`${PROFILE_PATH}/t/${t.slug}`)
     await expect(page.getByAltText(`Logo de ${t.name}`)).toBeVisible()
   })

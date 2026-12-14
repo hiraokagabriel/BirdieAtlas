@@ -80,7 +80,7 @@ export function BrandingCard({ tournamentId, branding, onSaved }: Props) {
 
   async function upload(image: CroppedImage) {
     const data = await blobToBase64(image.blob)
-    const created = await apiFetch<{ id: string }>('/images', { method: 'POST', json: { mime: 'image/webp', data, width: image.width, height: image.height } })
+    const created = await apiFetch<{ id: string }>('/images', { method: 'POST', json: { mime: 'image/png', data, width: image.width, height: image.height } })
     setLogoId(created.id)
     setSaved(false)
     setCropOpen(false)

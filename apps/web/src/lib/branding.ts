@@ -91,3 +91,24 @@ export function brandCss(scope: string, branding: TournamentBranding): string {
   const dark = declarations(brandTokens(safe(branding.dark.primary, 'dark'), 'dark'))
   return `[data-brand="${id}"]{${light}}.dark [data-brand="${id}"]{${dark}}`
 }
+
+export interface ShareTheme {
+  /** Fundo da imagem, do canto de cima ao de baixo. */
+  from: string
+  to: string
+  /** Texto sobre o fundo, e o mesmo mais suave (datas, rodapé). */
+  fg: string
+  soft: string
+  /** Cor de destaque sobre o painel claro (título do painel): a cor principal do tema claro, que já passou de 4,5:1 contra o papel. */
+  accent: string
+}
+
+/** Cores de uma imagem de compartilhamento (estática, sem alternar claro e escuro): usa a cor do tema claro. `null` = visual padrão. */
+export function shareTheme(branding: TournamentBranding | null | undefined): ShareTheme | null {
+  if (!branding) return null
+  const primary = branding.light.primary
+  const fg = textOn(primary)
+  // O degradê se afasta do texto: com texto branco escurece, com texto preto clareia, e o contraste se mantém nos dois pontos.
+  const to = fg === PAPER ? mix(primary, '#000000', 0.45) : mix(primary, '#ffffff', 0.35)
+  return { from: primary, to, fg, soft: mix(fg, primary, 0.15), accent: primary }
+}

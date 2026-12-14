@@ -1,4 +1,4 @@
-// Recorte e compressão de imagens no navegador. A geometria é pura (testada); o desenho no canvas fica em `cropToWebp`.
+// Recorte e compressão de imagens no navegador. A geometria é pura (testada); o desenho no canvas fica em `cropToPng`.
 
 export type CropView = { vw: number; vh: number; iw: number; ih: number; zoom: number; ox: number; oy: number }
 export type CropRect = { x: number; y: number; w: number; h: number }
@@ -38,17 +38,17 @@ export function fitSize(w: number, h: number, maxSide: number): { width: number;
 
 export type CroppedImage = { blob: Blob; width: number; height: number }
 
-function toBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
+function toBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
 }
 
 /**
- * Recorta, reduz e grava em WebP (mantém transparência). Se passar de `maxBytes`, baixa a qualidade e, por fim, o tamanho,
- * até caber. Devolve null se o navegador não souber gerar WebP.
+ * Recorta, reduz e grava em PNG (mantém transparência). PNG e não WebP porque o PDF dos pódios é desenhado pelo Satori,
+ * que não lê WebP. Se passar de `maxBytes`, diminui o tamanho até caber. Devolve null se não couber ou o navegador falhar.
  */
-export async function cropToWebp(source: ImageBitmap, rect: CropRect, maxSide: number, maxBytes: number): Promise<CroppedImage | null> {
+export async function cropToPng(source: ImageBitmap, rect: CropRect, maxSide: number, maxBytes: number): Promise<CroppedImage | null> {
   let { width, height } = fitSize(rect.w, rect.h, maxSide)
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -56,11 +56,9 @@ export async function cropToWebp(source: ImageBitmap, rect: CropRect, maxSide: n
     if (!ctx) return null
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h, 0, 0, width, height)
-    for (const quality of [0.85, 0.75, 0.6, 0.45]) {
-      const blob = await toBlob(canvas, quality)
-      if (!blob || blob.type !== 'image/webp') return null
-      if (blob.size <= maxBytes) return { blob, width, height }
-    }
+    const blob = await toBlob(canvas)
+    if (!blob || blob.type !== 'image/png') return null
+    if (blob.size <= maxBytes) return { blob, width, height }
     width = Math.max(1, Math.round(width * 0.8))
     height = Math.max(1, Math.round(height * 0.8))
   }
