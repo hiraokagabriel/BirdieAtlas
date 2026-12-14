@@ -390,6 +390,14 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'o
                   filename: shareImageFilename(tournament.name, 'podios'),
                 }]
               : []),
+            // PDF em páginas 9:16 (tela de celular em pé), com todas as categorias.
+            ...(tournament.status === 'completed' && categories.length > 0
+              ? [{
+                  label: 'Baixar pódios em PDF (celular)',
+                  href: `${profilePath(perfil, `/t/${slug}`)}/podios-pdf?download=1`,
+                  filename: shareImageFilename(tournament.name, 'podios').replace(/\.png$/, '.pdf'),
+                }]
+              : []),
           ]}
         />
       </header>

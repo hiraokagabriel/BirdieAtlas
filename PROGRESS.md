@@ -210,6 +210,7 @@ Depois do plano: `finalPlacement` gravado no encerramento (PR #18) e lint do web
 | Editar as vagas da eliminatória com jogos já começados: só muda o que vem adiante e o prompt avisa o que se perde | ✅ |
 | Cancelar jogo com motivo (reabrir; com resultado, avisa e confirma) | ✅ |
 | Identidade visual do campeonato: cores claro/escuro com checagem de contraste, logo com recorte e compressão em WebP, aplicada na página pública do torneio | ✅ |
+| PDF dos pódios em páginas 9:16 (tela de celular), com botão de baixar no compartilhamento | ✅ |
 | Corrigir resultado de grupo depois de a eliminatória estar preenchida; se muda um classificado, pede confirmação e ressorteia a eliminatória (`GROUPS_RESEED_REQUIRED`, `reseed: true`) | ✅ |
 
 ## Phase 7 — Admin

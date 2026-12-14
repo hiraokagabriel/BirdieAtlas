@@ -3,8 +3,10 @@ import {
   buildAthleteCard,
   buildRankingCard,
   buildTournamentCard,
+  PODIUM_PAGE,
   PODIUMS_LAYOUT,
   podiumBlockHeight,
+  podiumPages,
   podiumRows,
   podiumsImageHeight,
   singleChampion,
@@ -203,6 +205,23 @@ describe('podiumsImageHeight', () => {
     const one = podiumsImageHeight([cat('1', 2)])
     expect(one).toBe(fixed + L.blockName + 4 * L.line)
     expect(podiumsImageHeight([cat('1', 2), cat('2', 2), cat('3', 2)])).toBe(fixed + 2 * (L.blockName + 4 * L.line) + L.rowGap)
+  })
+
+  it('splits categories into 9:16 pages without cutting a row, and the first page keeps the full header', () => {
+    const many = Array.from({ length: 30 }, (_, i) => cat(String(i), 2))
+    const pages = podiumPages(many)
+    expect(pages.length).toBeGreaterThan(1)
+    expect(pages.flatMap((p) => p.rows.flatMap((r) => r.categories)).map((c) => c.name)).toEqual(many.map((c) => c.name))
+    const fixedPage = L.padding * 2 + L.gap * 2 + L.panelPadding * 2 + L.panelTitle + L.footer
+    pages.forEach((p, i) => {
+      const used = p.rows.reduce((sum, r) => sum + r.height, 0) + (p.rows.length - 1) * L.rowGap
+      expect(fixedPage + (i === 0 ? L.header : PODIUM_PAGE.continuationHeader) + used).toBeLessThanOrEqual(PODIUM_PAGE.height)
+      expect([p.index, p.count]).toEqual([i, pages.length])
+    })
+  })
+
+  it('keeps a single short tournament on one page', () => {
+    expect(podiumPages([cat('1', 2)])).toHaveLength(1)
   })
 
   it('stops at the category cap and reserves one line for the "+ N categorias" note', () => {

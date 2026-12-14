@@ -1,11 +1,13 @@
 import type { CSSProperties, ReactElement } from 'react'
 import {
   PODIUM_CATEGORY_LIMIT,
+  PODIUM_PAGE,
   PODIUMS_LAYOUT,
   podiumNameLines,
   podiumRows,
   type AthleteCardModel,
   type PodiumCategory,
+  type PodiumPage,
   type RankingCardModel,
   type TournamentCardModel,
 } from '@/lib/share-cards'
@@ -247,13 +249,21 @@ function PodiumsBlock({ category }: { category: PodiumCategory }): ReactElement 
   )
 }
 
-export function PodiumsCard({ model, host }: { model: TournamentCardModel; host: string }): ReactElement {
+export function PodiumsCard({ model, host, page }: { model: TournamentCardModel; host: string; page?: PodiumPage }): ReactElement {
   const L = PODIUMS_LAYOUT
-  const rows = podiumRows(model.podium)
-  const hidden = model.podium.length - rows.reduce((sum, row) => sum + row.categories.length, 0)
+  // Com `page` (PDF 9:16), mostra só as linhas dessa página; as seguintes levam um cabeçalho reduzido.
+  const rows = page ? page.rows : podiumRows(model.podium)
+  const hidden = page ? 0 : model.podium.length - rows.reduce((sum, row) => sum + row.categories.length, 0)
+  const compact = page !== undefined && page.index > 0
   const title = titleFontSize(model.name, { large: 84, medium: 68, small: 54 })
   return (
     <div style={{ ...ROOT, flexDirection: 'column', padding: L.padding, gap: L.gap }}>
+      {compact ? (
+        <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, height: PODIUM_PAGE.continuationHeader, justifyContent: 'space-between' }}>
+          <Brand size={30} />
+          <div style={{ ...ELLIPSIS, fontSize: 48, fontWeight: 700, textTransform: 'uppercase' }}>{model.name}</div>
+        </div>
+      ) : (
       <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, height: L.header, justifyContent: 'space-between' }}>
         <Brand size={34} />
         {model.levelLabel && <Pill text={model.levelLabel} size={28} />}
@@ -263,8 +273,9 @@ export function PodiumsCard({ model, host }: { model: TournamentCardModel; host:
           {model.place && <div style={{ display: 'flex' }}>{model.place}</div>}
         </div>
       </div>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, padding: L.panelPadding, borderRadius: 32, background: BRAND.paper, color: BRAND.ink }}>
-        <div style={{ display: 'flex', flexShrink: 0, height: L.panelTitle, fontSize: 40, fontWeight: 700, letterSpacing: 4, color: BRAND.green }}>PÓDIOS</div>
+        <div style={{ display: 'flex', flexShrink: 0, height: L.panelTitle, fontSize: 40, fontWeight: 700, letterSpacing: 4, color: BRAND.green }}>{page && page.count > 1 ? `PÓDIOS · ${page.index + 1}/${page.count}` : 'PÓDIOS'}</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: L.rowGap }}>
           {rows.map((row, i) => (
             <div key={i} style={{ display: 'flex', gap: L.columnGap, height: row.height }}>
@@ -284,7 +295,7 @@ export function PodiumsCard({ model, host }: { model: TournamentCardModel; host:
       <div style={{ display: 'flex', flexShrink: 0, height: L.footer, alignItems: 'center', justifyContent: 'space-between' }}>
         <Footer host={host} />
         <div style={{ display: 'flex', fontSize: 24, letterSpacing: 2, color: BRAND.greenSoft }}>
-          {`${model.podium.length} ${model.podium.length === 1 ? 'categoria' : 'categorias'}`}
+          {page && page.count > 1 ? `página ${page.index + 1} de ${page.count}` : `${model.podium.length} ${model.podium.length === 1 ? 'categoria' : 'categorias'}`}
         </div>
       </div>
     </div>
