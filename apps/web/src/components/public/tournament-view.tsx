@@ -3,7 +3,7 @@
 import { CategoryPicker } from '@/components/shared/category-picker'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { apiFetch } from '@/lib/api'
+import { API_URL, apiFetch } from '@/lib/api'
 import { LevelBadge } from '@/components/public/level-badge'
 import { KindBadge } from '@/components/shared/kind-badge'
 import { BracketDraw } from '@/components/bracket/bracket-draw'
@@ -28,6 +28,8 @@ import { shareImageFilename, shareImagePath } from '@/lib/share'
 import { profilePath } from '@/lib/profile'
 import { useProfileSlug } from '@/lib/use-profile-slug'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { BrandScope } from '@/components/branding/brand-scope'
+import type { TournamentBranding } from '@birdie-atlas/validators'
 
 /** Dados vindos do servidor (page.tsx) para o controle de compartilhar. */
 export type TournamentShare = { title: string; text: string }
@@ -39,6 +41,7 @@ type Tournament = {
   id: string; name: string; slug: string; status: string; level: string
   startDate: string; endDate: string
   city: string | null; state: string | null; location: string | null
+  branding?: TournamentBranding | null
 }
 type CategorySummary = {
   id: string; name: string; discipline: string; drawType: string
@@ -307,12 +310,20 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'o
     ? Math.round((stats.completedMatches / stats.totalMatches) * 100)
     : 0
 
+  const logoId = tournament.branding?.logoImageId
   return (
+    <BrandScope id={tournament.id} branding={tournament.branding}>
     <div className="space-y-6">
 
       <header className="space-y-3">
         <BackLink perfil={perfil} />
-        <h1 className="font-heading text-3xl font-bold leading-tight md:text-4xl">{tournament.name}</h1>
+        <div className="flex items-center gap-3">
+          {logoId && (
+            // eslint-disable-next-line @next/next/no-img-element -- logo do campeonato, já comprimido no envio
+            <img src={`${API_URL}/images/${logoId}`} alt={`Logo de ${tournament.name}`} className="size-14 shrink-0 rounded-lg object-contain md:size-16" />
+          )}
+          <h1 className="font-heading text-3xl font-bold leading-tight md:text-4xl">{tournament.name}</h1>
+        </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
           <StatusBadge status={tournament.status} />
           <span className="flex items-center gap-1.5">
@@ -517,5 +528,6 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'o
       </Tabs>
 
     </div>
+    </BrandScope>
   )
 }
