@@ -173,6 +173,50 @@ export function podiumsImageHeight(podium: readonly PodiumCategory[]): number {
   return L.padding * 2 + L.header + L.gap + L.panelPadding * 2 + L.panelTitle + body + hiddenLine + L.gap + L.footer
 }
 
+/** Página do PDF dos pódios: 1080 x 1920 (9:16), a proporção de uma tela de celular em pé. */
+export const PODIUM_PAGE = {
+  width: 1080,
+  height: 1920,
+  /** Cabeçalho reduzido das páginas seguintes (marca e nome do torneio). */
+  continuationHeader: 130,
+  /** Limite de categorias no PDF (o resto fica na página do torneio). */
+  maxCategories: 60,
+} as const
+
+export interface PodiumPage {
+  rows: { categories: PodiumCategory[]; height: number }[]
+  /** Posição da página (0 = primeira, com o cabeçalho completo) e total de páginas. */
+  index: number
+  count: number
+}
+
+/** Reparte as categorias em páginas 9:16: cada linha de blocos inteira numa página, sem cortar nome de atleta. */
+export function podiumPages(podium: readonly PodiumCategory[]): PodiumPage[] {
+  const L = PODIUMS_LAYOUT
+  const shown = podium.slice(0, PODIUM_PAGE.maxCategories)
+  const rows: PodiumPage['rows'] = []
+  for (let i = 0; i < shown.length; i += L.columns) {
+    const categories = shown.slice(i, i + L.columns)
+    rows.push({ categories, height: Math.max(...categories.map(podiumBlockHeight)) })
+  }
+  const fixed = L.padding * 2 + L.gap * 2 + L.panelPadding * 2 + L.panelTitle + L.footer
+  const space = (first: boolean) => PODIUM_PAGE.height - fixed - (first ? L.header : PODIUM_PAGE.continuationHeader)
+  const pages: PodiumPage['rows'][] = [[]]
+  let used = 0
+  for (const row of rows) {
+    const current = pages[pages.length - 1]!
+    const need = row.height + (current.length > 0 ? L.rowGap : 0)
+    if (current.length > 0 && used + need > space(pages.length === 1)) {
+      pages.push([row])
+      used = row.height
+    } else {
+      current.push(row)
+      used += need
+    }
+  }
+  return pages.map((pageRows, index) => ({ rows: pageRows, index, count: pages.length }))
+}
+
 /** Campeão para o texto de compartilhamento: só quando há uma única categoria com pódio. */
 export function singleChampion(podium: readonly PodiumCategory[]): string {
   return podium.length === 1 ? (podium[0]?.first.join(' / ') ?? '') : ''

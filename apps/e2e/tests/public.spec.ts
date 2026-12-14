@@ -465,4 +465,18 @@ test.describe('compartilhar', () => {
     expect(res.headers()['content-disposition']).toContain('attachment')
     await expect(page.getByRole('link', { name: 'Baixar imagem (story)' })).toBeVisible()
   })
+
+  test('o link "Baixar pódios em PDF" entrega um PDF 9:16 de celular', async ({ page, request }) => {
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+    const href = await page.getByRole('link', { name: 'Baixar pódios em PDF (celular)' }).getAttribute('href')
+    expect(href).toContain(`/t/${prepared.tournament.slug}/podios-pdf`)
+    const res = await request.get(new URL(href ?? '', page.url()).toString())
+    expect(res.status()).toBe(200)
+    expect(res.headers()['content-type']).toBe('application/pdf')
+    expect(res.headers()['content-disposition']).toMatch(/attachment; filename="[a-z0-9-]+-podios\.pdf"/)
+    const pdf = (await res.body()).toString('latin1')
+    expect(pdf.startsWith('%PDF-1.4')).toBe(true)
+    expect(pdf).toContain('/MediaBox [0 0 405 720]')
+    expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true)
+  })
 })
