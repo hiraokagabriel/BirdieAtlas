@@ -412,7 +412,8 @@ test.describe('compartilhar', () => {
     await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}?aba=chaves`)
     await page.getByRole('button', { name: 'Compartilhar' }).click()
 
-    const status = page.getByRole('main').getByRole('status')
+    // Só a região do compartilhar: o esqueleto da chave também tem role=status e aparece enquanto a página carrega.
+    const status = page.locator('main p[role="status"]')
     await expect(status).toHaveText('Link copiado para a área de transferência.')
     await expect(page.getByText('Link copiado', { exact: true })).toBeVisible()
     const clipboard = await page.evaluate(() => navigator.clipboard.readText())
@@ -434,7 +435,7 @@ test.describe('compartilhar', () => {
     })
     await page.goto(`${PROFILE_PATH}/a/${champion.id}`)
     await page.getByRole('button', { name: 'Compartilhar' }).click()
-    await expect(page.getByRole('main').getByRole('status')).toHaveText('Compartilhado.')
+    await expect(page.locator('main p[role="status"]')).toHaveText('Compartilhado.')
     const shared = await page.evaluate(() => Reflect.get(window, '__shared') as { url: string; title: string }[])
     expect(shared).toHaveLength(1)
     expect(shared[0]?.url).toBe(page.url())
@@ -452,7 +453,7 @@ test.describe('compartilhar', () => {
     })
     await page.goto(`${PROFILE_PATH}/ranking`)
     await page.getByRole('button', { name: 'Compartilhar' }).click()
-    await expect(page.getByRole('main').getByRole('status')).toContainText('Não foi possível copiar o link.')
+    await expect(page.locator('main p[role="status"]')).toContainText('Não foi possível copiar o link.')
   })
 
   test('os links "Baixar imagem" apontam para o PNG de compartilhamento', async ({ page, request }) => {
@@ -465,6 +466,15 @@ test.describe('compartilhar', () => {
     expect(res.headers()['content-type']).toContain('image/png')
     expect(res.headers()['content-disposition']).toContain('attachment')
     await expect(page.getByRole('link', { name: 'Baixar imagem (story)' })).toBeVisible()
+  })
+
+  test('a página do torneio abre sem buscar o torneio e o resumo no navegador (o servidor já entrega)', async ({ page }) => {
+    const calls: string[] = []
+    page.on('request', (r) => { if (r.url().startsWith(API_URL)) calls.push(new URL(r.url()).pathname) })
+    await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
+    await expect(page.getByRole('heading', { level: 1, name: prepared.tournament.name })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expect(calls.filter((p) => p.includes('/by-slug/') || p.endsWith('/public-summary'))).toEqual([])
   })
 
   test('o link "Baixar pódios em PDF" entrega um PDF 9:16 de celular', async ({ page, request }) => {

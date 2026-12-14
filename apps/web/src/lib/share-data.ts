@@ -2,6 +2,7 @@ import { cache } from 'react'
 import type { TournamentBranding } from '@birdie-atlas/validators'
 import { unstable_rethrow } from 'next/navigation'
 import { ApiError, PUBLIC_REVALIDATE_S, apiFetch } from '@/lib/api'
+import type { PublicSummary } from '@/lib/public-summary'
 import { fetchAthleteProfile } from '@/lib/public-athlete'
 import { loadRankingBoards, type RankingBoard } from '@/lib/public-data'
 import {
@@ -44,22 +45,24 @@ interface TournamentDto {
   branding?: TournamentBranding | null
 }
 
-interface PublicSummaryDto {
-  tournament: TournamentDto
-  categories: { id: string; name: string }[]
-  stats: { totalCategories: number; totalAthletes: number; totalMatches: number; completedMatches: number }
-}
-
 interface CategoryRegistrationDto extends PlacedRegistration {
   id: string
 }
 
+/**
+ * Torneio e resumo públicos por slug, uma vez por requisição (a página, os metadados e a imagem compartilham). `null` para rascunho:
+ * não é público, e nem a imagem nem os metadados revelam que ele existe. Erro da API sobe para quem chamou.
+ */
+export const loadPublicSummary = cache(async (tenant: string, slug: string): Promise<PublicSummary | null> => {
+  const tournament = await apiFetch<TournamentDto>(`/tournaments/by-slug/${encodeURIComponent(slug)}`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
+  if (tournament.status === 'draft') return null
+  return apiFetch<PublicSummary>(`/tournaments/${encodeURIComponent(tournament.id)}/public-summary`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
+})
+
 export const loadTournamentShare = cache(async (tenant: string, slug: string): Promise<ShareLoad<TournamentCardModel>> => {
   try {
-    const tournament = await apiFetch<TournamentDto>(`/tournaments/by-slug/${encodeURIComponent(slug)}`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
-    // Rascunho não é público: nem a imagem nem os metadados revelam que ele existe.
-    if (tournament.status === 'draft') return { status: 'not_found' }
-    const summary = await apiFetch<PublicSummaryDto>(`/tournaments/${encodeURIComponent(tournament.id)}/public-summary`, { tenant, revalidate: PUBLIC_REVALIDATE_S })
+    const summary = await loadPublicSummary(tenant, slug)
+    if (!summary) return { status: 'not_found' }
 
     // A colocação final só existe com o torneio encerrado.
     const registrationsByCategory = new Map<string, readonly PlacedRegistration[]>()

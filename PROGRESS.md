@@ -215,6 +215,7 @@ Depois do plano: `finalPlacement` gravado no encerramento (PR #18) e lint do web
 | Imagem de pódios em PNG com a identidade visual e o logo do torneio | ✅ |
 | Cartões 1200x630 e story do torneio com a identidade visual e o logo | ✅ |
 | Primeira visita rápida: perfil, lista de perfis e placar da home em cache (sem esperar a API acordar) e aviso "servidor acordando" | ✅ |
+| Página do torneio abre com o resumo já buscado no servidor (sem as duas chamadas em fila no navegador) | ✅ |
 | Corrigir resultado de grupo depois de a eliminatória estar preenchida; se muda um classificado, pede confirmação e ressorteia a eliminatória (`GROUPS_RESEED_REQUIRED`, `reseed: true`) | ✅ |
 
 ## Phase 7 — Admin
