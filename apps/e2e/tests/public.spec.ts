@@ -481,7 +481,7 @@ test.describe('compartilhar', () => {
     expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true)
   })
 
-  test('o PDF dos pódios usa a cor e o logo do torneio', async ({ page, request }) => {
+  test('o PDF e a imagem de pódios usam a cor e o logo do torneio', async ({ page, request }) => {
     await page.goto(`${PROFILE_PATH}/t/${prepared.tournament.slug}`)
     // Logo de verdade: PNG vermelho gerado pelo navegador, o mesmo formato que o recortador envia.
     const png = await page.evaluate(() => {
@@ -525,6 +525,29 @@ test.describe('compartilhar', () => {
       const mark = pixel(80, 130)
       expect(mark[0]).toBeGreaterThan(200)
       expect(mark[1]).toBeLessThan(60)
+
+      // A imagem de pódios em PNG tem a mesma identidade: cor no canto e logo no lugar da marca.
+      const img = await request.get(`${PROFILE_PATH}/t/${prepared.tournament.slug}/share-image?format=podiums`)
+      expect(img.status()).toBe(200)
+      expect(img.headers()['content-type']).toContain('image/png')
+      // O navegador decodifica o PNG e lê os pixels pelo canvas.
+      const pixels = await page.evaluate(async (b64) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+        const canvas = document.createElement('canvas')
+        canvas.width = bitmap.width
+        canvas.height = bitmap.height
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(bitmap, 0, 0)
+        const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3)
+        return { width: bitmap.width, corner: at(2, 2), logo: at(80, 130) }
+      }, (await img.body()).toString('base64'))
+      expect(pixels.width).toBe(1080)
+      const [r, g, b] = pixels.corner
+      expect([Math.abs(r! - 0), Math.abs(g! - 68), Math.abs(b! - 204)].every((d) => d < 12)).toBe(true)
+      const logoPx = pixels.logo
+      expect(logoPx[0]).toBeGreaterThan(200)
+      expect(logoPx[1]).toBeLessThan(60)
     } finally {
       await put(null)
     }

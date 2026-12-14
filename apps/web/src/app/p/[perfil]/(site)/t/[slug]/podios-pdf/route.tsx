@@ -1,5 +1,4 @@
 import { ImageResponse } from 'next/og'
-import { API_URL } from '@/lib/api'
 import { shareTheme } from '@/lib/branding'
 import { buildImagePdf, decodePng } from '@/lib/pdf-images'
 import { PODIUM_PAGE, podiumPages } from '@/lib/share-cards'
@@ -7,6 +6,7 @@ import { getSiteUrl, shareImageFilename } from '@/lib/share'
 import { loadTournamentShare } from '@/lib/share-data'
 import { PodiumsCard } from '@/lib/share-image/cards'
 import { loadBrandFonts } from '@/lib/share-image/fonts'
+import { loadShareLogo } from '@/lib/share-image/logo'
 
 // PDF com os pódios do torneio em páginas 9:16 (1080 x 1920 px, 405 x 720 pt), o tamanho de uma tela de celular em pé.
 // Cada página é a mesma imagem de `share-image?format=podiums`, repartida sem cortar categoria. `?download=1` baixa o arquivo.
@@ -14,19 +14,6 @@ export const runtime = 'nodejs'
 
 const CACHE_OK = 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
 const SIZE = { width: PODIUM_PAGE.width, height: PODIUM_PAGE.height }
-
-/** Logo do torneio como data URL (o Satori busca a imagem sozinho, mas sem limite de tempo). Qualquer falha devolve `null` e a página sai sem logo. */
-async function loadLogo(imageId: string | null | undefined): Promise<string | null> {
-  if (!imageId) return null
-  try {
-    const res = await fetch(`${API_URL}/images/${encodeURIComponent(imageId)}`, { signal: AbortSignal.timeout(4000) })
-    const mime = res.headers.get('content-type')
-    if (!res.ok || !mime?.startsWith('image/')) return null
-    return `data:${mime};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`
-  } catch {
-    return null
-  }
-}
 
 export async function GET(request: Request, { params }: { params: Promise<{ perfil: string; slug: string }> }) {
   const { perfil, slug } = await params
@@ -39,7 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ perf
   const pages = podiumPages(load.card.podium)
   const fonts = await loadBrandFonts()
   const theme = shareTheme(load.card.branding)
-  const logo = await loadLogo(load.card.branding?.logoImageId)
+  const logo = await loadShareLogo(load.card.branding?.logoImageId)
   const renderPages = async (withLogo: string | null) => {
     const images = []
     for (const page of pages) {
