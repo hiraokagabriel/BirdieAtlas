@@ -29,7 +29,7 @@ import { profilePath } from '@/lib/profile'
 import { useProfileSlug } from '@/lib/use-profile-slug'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BrandScope } from '@/components/branding/brand-scope'
-import type { TournamentBranding } from '@birdie-atlas/validators'
+import type { PublicSummary, PublicTournament as Tournament } from '@/lib/public-summary'
 
 /** Dados vindos do servidor (page.tsx) para o controle de compartilhar. */
 export type TournamentShare = { title: string; text: string }
@@ -37,23 +37,6 @@ export type TournamentShare = { title: string; text: string }
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-type Tournament = {
-  id: string; name: string; slug: string; status: string; level: string
-  startDate: string; endDate: string
-  city: string | null; state: string | null; location: string | null
-  branding?: TournamentBranding | null
-}
-type CategorySummary = {
-  id: string; name: string; discipline: string; drawType: string
-  registrationCount: number; athleteCount: number
-  matchCount: number; completedMatchCount: number
-  hasPublishedDraw: boolean
-}
-type PublicSummary = {
-  tournament: Tournament
-  categories: CategorySummary[]
-  stats: { totalCategories: number; totalAthletes: number; totalMatches: number; completedMatches: number }
-}
 type Draw   = { id: string; published: boolean; config?: { groupCount?: number; advancePerGroup?: number; rounds?: number } | null }
 type Match  = {
   id: string; round: number; position: number; status: string
@@ -209,14 +192,16 @@ function RegistrationsList({ categoryId, isDoubles, slug }: { categoryId: string
 // ---------------------------------------------------------------------------
 type TabValue = 'overview' | 'bracket' | 'registrations' | 'schedule'
 
-export function TournamentView({ slug, share, initialCategoryId, initialTab = 'overview' }: {
+export function TournamentView({ slug, share, initialSummary, initialCategoryId, initialTab = 'overview' }: {
   slug: string
   share: TournamentShare
+  /** Resumo já buscado no servidor: com ele a tela abre sem as duas chamadas em fila ao carregar. */
+  initialSummary?: PublicSummary
   initialCategoryId?: string
   initialTab?: TabValue
 }) {
   const perfil = useProfileSlug()
-  const [summary, setSummary]   = useState<PublicSummary | null>(null)
+  const [summary, setSummary]   = useState<PublicSummary | null>(initialSummary ?? null)
   const [notFound, setNotFound] = useState(false)
   const [tab, setTab]           = useState<TabValue>(initialTab)
   const [activeCategoryId, setActiveCategoryId] = useState('')
@@ -239,12 +224,13 @@ export function TournamentView({ slug, share, initialCategoryId, initialTab = 'o
   const liveByMatchId = useMemo(() => new Map(liveState.matches.map((m) => [m.matchId, m])), [liveState.matches])
   const loadedCategoryRef = useRef('')
 
-  // 1. Busca torneio pelo slug, depois o summary
+  // 1. Sem resumo do servidor (rascunho, oculto ou API fora do ar no servidor): busca torneio pelo slug, depois o summary
   useEffect(() => {
+    if (initialSummary) return
     apiFetch<Tournament>(`/tournaments/by-slug/${slug}`)
       .then((t) => apiFetch<PublicSummary>(`/tournaments/${t.id}/public-summary`).then(setSummary))
       .catch(() => setNotFound(true))
-  }, [slug])
+  }, [slug, initialSummary])
 
   // 1b. Partida encerrada ao vivo: atualiza contagens e progresso sem trocar a tela por skeleton
   useEffect(() => {

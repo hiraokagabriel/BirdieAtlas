@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { TournamentView } from '@/components/public/tournament-view'
+import type { PublicSummary } from '@/lib/public-summary'
 import { shareImagePath } from '@/lib/share'
-import { loadTournamentShare } from '@/lib/share-data'
+import { loadPublicSummary, loadTournamentShare } from '@/lib/share-data'
 import { profilePath } from '@/lib/profile'
 import { shareMetadata } from '@/lib/share-metadata'
 
@@ -37,5 +38,8 @@ export default async function PublicTournamentPage({ params, searchParams }: Pag
     load.status === 'ok'
       ? { title: load.title, text: load.description }
       : { title: 'Torneio · BirdieAtlas', text: 'Chave e resultados no BirdieAtlas.' }
-  return <TournamentView slug={slug} share={share} initialCategoryId={typeof categoria === 'string' ? categoria : undefined} initialTab={initialTab} />
+  // Resumo pronto do servidor: a tela abre sem as duas chamadas em fila no navegador. Falhou (rascunho, oculto, API fora do ar):
+  // a tela busca sozinha, com o token de admin se houver.
+  const initialSummary: PublicSummary | undefined = await loadPublicSummary(perfil, slug).then((s) => s ?? undefined, () => undefined)
+  return <TournamentView slug={slug} share={share} {...(initialSummary ? { initialSummary } : {})} initialCategoryId={typeof categoria === 'string' ? categoria : undefined} initialTab={initialTab} />
 }
