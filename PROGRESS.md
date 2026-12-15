@@ -1,6 +1,6 @@
 # BirdieAtlas — Progresso
 
-> Atualizado em 12/12/2026.
+> Atualizado em 14/12/2026.
 > Regras e contratos: [`docs/ESPECIFICACAO_COMPLETA.md`](docs/ESPECIFICACAO_COMPLETA.md). Decisões do redesign: [`docs/REDESIGN.md`](docs/REDESIGN.md).
 > Atualize este arquivo no PR que concluir ou abrir um item.
 >
@@ -10,6 +10,10 @@
 
 Tudo mesclado até #178 (landing L1 a L6, guia e flash na `main`). Abaixo, só o que falta.
 
+- **Primeira visita rápida e identidade do torneio (13 e 14/12/2026, #188 a #194):** identidade visual por torneio (cores com checagem de contraste, logo com recorte, `images`, migration `0029`) aplicada ao PDF 9:16 dos pódios, à imagem de pódios e aos cartões 1200x630 e story. Desempenho do portal: cache de 20 s no perfil e na lista de perfis, aviso "servidor acordando" (4 s), agenda pública com uma chamada (`GET /tournaments/:id/brackets`) e resumo do torneio buscado no servidor.
+  - **Medido na produção** (Copa Pinheiros, 31 categorias, navegador embutido): antes, 106 chamadas à API e a última terminava em 23,3 s; depois do #193, 14 chamadas e 5,2 s; depois do #194, nenhuma chamada a `by-slug` e `public-summary` no navegador. Visita a frio (18 min sem requisição): HTML em 1,75 s (era 0,58 s morno), 12 chamadas, última em 6,4 s, `brackets` em 3,6 s.
+  - **Limite da medição:** a visita a frio não reproduziu um Render dormindo de verdade (nada de 30 s ou mais); o deploy recente pode ter deixado a instância ativa. O pior caso segue sem medida.
+  - **Pendências:** `brackets` é chamado duas vezes na página do torneio (agenda e busca de placares) e a aba de chaves faz uma chamada de resultado por partida; ping externo para manter a API acordada (ver "Primeira visita fria" em `docs/PRODUCAO.md`); identidade nos cartões de atleta e ranking ficou de fora (precisa de identidade no perfil ou de um torneio como contexto); o teste `teste-3o-lugar-cancelado` (E2E de cancelar 3º lugar) segue guardado no stash.
 - **Landing page (`/`) — concluída (12/12/2026)** ([`docs/PLANO_LANDING.md`](docs/PLANO_LANDING.md)). Só web, sem migration. Fatias:
   - **L1 (#137):** `/` vira a landing (grupo `app/(landing)`): cartão suspenso, link "conheça", rodapé; seta "‹" no portal e logo indo à home do perfil.
   - **L2 (chegou à `main` com o #172):** caminho "Sou atleta" no cartão: busca por perfil, lista de perfis, "Ao vivo agora" (`freshLiveMatches`, cache de 60 s), estados e escolha guardada.

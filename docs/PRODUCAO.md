@@ -72,6 +72,14 @@ A partir daí, cada merge na `main` com CI verde roda o workflow **Deploy** (`.g
    - CSV baixa com nome certo; o QR do telão aponta para o endereço da Vercel; o PWA instala.
 4. `TRUST_PROXY`: o log da API mostra o IP de cada requisição. Abra o site e compare com o seu IP público (ex.: <https://ifconfig.me>). Se aparecer um IP interno do Render, aumente o valor até aparecer o seu.
 
+## Primeira visita fria
+
+No plano gratuito a API (Render) e o banco (Neon) dormem depois de alguns minutos sem uso, e quem abre o site nesse momento espera a API acordar. O portal já reduz isso (cache de 20 s no perfil, na lista e na home, página do torneio com o resumo vindo do servidor, aviso "servidor acordando" depois de 4 s), mas o que sobra depende de a API estar acordada.
+
+- Medição de 14/12/2026 na Copa Pinheiros, depois de 18 minutos sem requisição: HTML em 1,75 s, última chamada em 6,4 s e `GET /tournaments/:id/brackets` em 3,6 s. Morno: 0,58 s e 4,1 s. Um Render dormindo de verdade não foi reproduzido; o pior caso segue sem medida.
+- Para tirar a espera da primeira visita, use um ping externo (UptimeRobot ou parecido) a cada 5 a 10 minutos em `https://<api>/health`, que mantém a API acordada. `/health` não consulta o banco: para manter o Neon acordado, aponte o ping para uma rota pública barata que leia o banco (por exemplo `GET /tenants/by-slug/<perfil>`; o cache em memória da API pode atender repetições sem tocar o banco, então confira se o primeiro acesso depois do sono ainda é rápido). Isso é feito fora do repositório e dentro dos limites do plano gratuito; o plano pago do Render elimina o sono.
+- Para medir de novo: espere mais de 15 minutos sem nenhuma requisição, abra a página do torneio e leia `performance.getEntriesByType('resource')` filtrando pelo endereço da API.
+
 ## Restauração e dados
 
 A migração dos dados locais e o backup automático cifrado são a Fase 4 do plano (§7). Não rode `pnpm db:restore` nem `db:seed` contra o Neon.
